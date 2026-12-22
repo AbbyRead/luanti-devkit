@@ -1,0 +1,245 @@
+-- Injectable devtools and the showcase worldmod, with a stubbed core.
+
+local dir = debug.getinfo(1, "S").source:match("^@(.*)/spec/[^/]*$") or "."
+
+describe("devtools", function()
+    local commands, items, joins, privs, settings, singleplayer
+
+    local function load_part(name, ...)
+        return assert(loadfile(dir .. "/devtools/" .. name))(...)
+    end
+
+    before_each(function()
+        commands, items, joins, privs, settings, singleplayer = {}, {}, {}, {}, {}, false
+        local noop = function() end
+        _G.core = {
+            registered_chatcommands = commands,
+            registered_nodes = {},
+            registered_craftitems = {},
+            registered_tools = {},
+            get_translator = function() return function(s) return s end end,
+            get_current_modname = function() return "showcase" end,
+            get_modpath = function() return "unused" end,
+            get_mod_storage = function() return { get_int = function() return 0 end } end,
+            registered_abms = {},
+            register_chatcommand = function(name, def) commands[name] = def end,
+            register_node = function(name, def) items[name] = def end,
+            register_craftitem = function(name, def) items[name] = def end,
+            register_tool = function(name, def) items[name] = def end,
+            register_on_player_receive_fields = noop,
+            register_on_leaveplayer = noop,
+            register_on_joinplayer = function(fn) joins[#joins + 1] = fn end,
+            register_on_mods_loaded = noop,
+            register_on_shutdown = noop,
+            register_globalstep = noop,
+            get_all_craft_recipes = function(name) return name == "g:crafted" and {} or nil end,
+            is_singleplayer = function() return singleplayer end,
+            get_player_privs = function() return {} end,
+            set_player_privs = function(name, p) privs[name] = p end,
+            log = noop,
+            settings = {
+                get = function(_, k) return settings[k] end,
+                get_bool = function(_, k) return settings[k] == "true" end,
+            },
+        }
+    end)
+
+    it("names registrations after the given mod and uses its command hook", function()
+        local seen = {}
+        local opts = { modname = "x", command = function(name) seen[#seen + 1] = name end }
+        load_part("item_browser.lua", {}, opts)
+        load_part("entity_spawner.lua", opts)
+        load_part("node_tools.lua", opts)
+        assert.is_not_nil(items["x:node_remover"])
+        assert.is_not_nil(items["x:item_browser"])
+        assert.is_not_nil(items["x:entity_spawner"])
+        assert.same({ "item_browser", "entity_spawner", "entity_spawner_all", "node_remover", "place_node" }, seen)
+    end)
+
+    it("applies the core accessibility rule", function()
+        core.registered_nodes["g:plain"] = { description = "Plain" }
+        core.registered_nodes["g:blank"] = {}
+        core.registered_nodes["g:hidden"] = { description = "H", groups = { not_in_creative_inventory = 1 } }
+        core.registered_nodes["g:crafted"] = { description = "C", groups = { not_in_creative_inventory = 1 } }
+        local nodes = load_part("core_registry.lua").build().nodes
+        assert.is_true(nodes["g:plain"].player_accessible)
+        assert.is_true(nodes["g:crafted"].player_accessible)
+        assert.is_false(nodes["g:hidden"].player_accessible)
+        assert.is_false(nodes["g:blank"].player_accessible)
+        assert.equals("g", nodes["g:plain"].modname)
+    end)
+
+    describe("node tools", function()
+        local tools
+
+        before_each(function()
+            _G.vector = {
+                add = function(a, b) return { x = a.x + b.x, y = a.y + b.y, z = a.z + b.z } end,
+                multiply = function(a, n) return { x = a.x * n, y = a.y * n, z = a.z * n } end,
+                round = function(a)
+                    return { x = math.floor(a.x + 0.5), y = math.floor(a.y + 0.5), z = math.floor(a.z + 0.5) }
+                end,
+            }
+            tools = load_part("node_tools.lua", {})
+        end)
+
+        after_each(function() _G.vector = nil end)
+
+        it("targets the node that far along the view", function()
+            local eye = { x = 0.2, y = 1.6, z = -0.3 }
+            assert.same({ x = 0, y = 2, z = 5 }, tools.target_pos(eye, { x = 0, y = 0, z = 1 }, 5))
+            assert.same({ x = 0, y = -1, z = 0 }, tools.target_pos(eye, { x = 0, y = -1, z = 0 }, 3))
+        end)
+
+        it("needs a node name and a whole distance in range", function()
+            assert.same({ "m:n", 7 }, { tools.parse_param(" m:n  7 ") })
+            for _, bad in ipairs({ "", "m:n", "7", "m:n 0", "m:n 201", "m:n 1.5", "m:n -2", "m:n 2 x" }) do
+                assert.is_nil(tools.parse_param(bad), bad)
+            end
+        end)
+    end)
+
+    describe("freeze", function()
+        local conf, store, loaded, abm, timer, falls
+
+        before_each(function()
+            conf, store, falls = {}, {}, 0
+            abm = { action = function() return "ran" end }
+            timer = { on_timer = function() return false end }
+            core.registered_abms = { abm }
+            core.registered_nodes = { ["g:t"] = timer }
+            core.check_for_falling = function() falls = falls + 1 end
+            core.check_single_for_falling = function() return true end
+            core.register_on_mods_loaded = function(fn) loaded = fn end
+            core.register_on_shutdown = function() end
+            core.serialize = function(t) return t end
+            core.deserialize = function(t) return t ~= "" and t or nil end
+            core.settings.has = function(_, k) return conf[k] ~= nil end
+            core.settings.get = function(_, k) return conf[k] end
+            core.settings.set = function(_, k, v) conf[k] = v end
+            core.settings.remove = function(_, k) conf[k] = nil end
+            _G.sbz_api = { enable_switching_station_globalstep = true }
+        end)
+
+        after_each(function() _G.sbz_api = nil end)
+
+        local function load_freeze()
+            local storage = {
+                get_string = function(_, k) return store[k] or "" end,
+                set_string = function(_, k, v) store[k] = v end,
+            }
+            local freeze = load_part("freeze.lua", { storage = storage })
+            loaded()
+            return freeze
+        end
+
+        it("holds the world and restores it", function()
+            local freeze = load_freeze()
+            assert.equals("ran", abm.action())
+            freeze.set(true)
+            assert.is_nil(abm.action())
+            assert.is_true(timer.on_timer())
+            core.check_for_falling()
+            assert.equals(0, falls)
+            assert.is_false(core.check_single_for_falling())
+            assert.equals("0", conf.liquid_loop_max)
+            assert.is_false(sbz_api.enable_switching_station_globalstep)
+            freeze.set(false)
+            assert.equals("ran", abm.action())
+            assert.is_false(timer.on_timer())
+            assert.is_nil(conf.liquid_loop_max)
+            assert.is_true(sbz_api.enable_switching_station_globalstep)
+        end)
+
+        it("starts from the setting, then from the saved state", function()
+            settings.showcase_freeze = "true"
+            conf.liquid_loop_max = "500"
+            local freeze = load_freeze()
+            assert.is_true(freeze.is_frozen())
+            freeze.set(false)
+            assert.equals("500", conf.liquid_loop_max)
+            assert.is_false(load_freeze().is_frozen())
+        end)
+    end)
+
+    describe("light", function()
+        local light
+
+        before_each(function()
+            _G.vector = {
+                new = function(x, y, z) return { x = x, y = y, z = z } end,
+                copy = function(a) return { x = a.x, y = a.y, z = a.z } end,
+                add = function(a, n) return { x = a.x + n, y = a.y + n, z = a.z + n } end,
+                subtract = function(a, n) return { x = a.x - n, y = a.y - n, z = a.z - n } end,
+                combine = function(a, b, f) return { x = f(a.x, b.x), y = f(a.y, b.y), z = f(a.z, b.z) } end,
+            }
+            light = load_part("light.lua", { storage = {} })
+        end)
+
+        after_each(function() _G.vector = nil end)
+
+        it("pads the grid box, or the player without a grid", function()
+            local lo, hi = light.area({ { x = 0, y = 2, z = 0 }, { x = 4, y = -1, z = 1 } })
+            assert.same({ x = -8, y = -9, z = -8 }, lo)
+            assert.same({ x = 12, y = 10, z = 9 }, hi)
+            lo = light.area({}, { x = 0, y = 0, z = 0 })
+            assert.same({ x = -24, y = -24, z = -24 }, lo)
+            assert.is_nil(light.area({}))
+        end)
+
+        it("cuts a box into aligned chunks that cover it once", function()
+            local lo, hi = { x = -20, y = 0, z = 5 }, { x = 60, y = 3, z = 9 }
+            local total = 0
+            for _, c in ipairs(light.chunks(lo, hi)) do
+                total = total + (c.hi.x - c.lo.x + 1) * (c.hi.y - c.lo.y + 1) * (c.hi.z - c.lo.z + 1)
+            end
+            assert.equals(81 * 4 * 5, total)
+        end)
+    end)
+
+    describe("showcase worldmod", function()
+        -- The installed worldmod holds its modules in one folder.
+        local function load_showcase()
+            local real = loadfile
+            _G.loadfile = function(path)
+                local name = path:match("^unused/(.+)$")
+                if not name then return real(path) end
+                return real(dir .. (name == "node_grid.lua" and "/" or "/devtools/") .. name)
+            end
+            local ok, err = pcall(load_part, "showcase/init.lua")
+            _G.loadfile = real
+            assert(ok, err)
+        end
+
+        it("prefixes commands and keeps existing ones", function()
+            settings.devkit_command_prefix = "dk_"
+            local own = {}
+            commands.dk_node_grid = own
+            load_showcase()
+            assert.equals(own, commands.dk_node_grid)
+            local names = { "node_grid_clear", "item_browser", "entity_spawner", "entity_spawner_all" }
+            names[#names + 1] = "node_remover"
+            names[#names + 1] = "place_node"
+            names[#names + 1] = "freeze"
+            names[#names + 1] = "light"
+            for _, name in ipairs(names) do
+                assert.is_not_nil(commands["dk_" .. name], name)
+            end
+        end)
+
+        it("grants privileges only to the local player or server owner", function()
+            settings.name = "owner"
+            load_showcase()
+            local function join(name)
+                joins[#joins]({ get_player_name = function() return name end })
+            end
+            join("guest")
+            join("owner")
+            assert.is_nil(privs.guest)
+            assert.is_true(privs.owner.server)
+            singleplayer = true
+            join("singleplayer")
+            assert.is_true(privs.singleplayer.server)
+        end)
+    end)
+end)

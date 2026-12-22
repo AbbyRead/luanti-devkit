@@ -1,0 +1,8 @@
+# Ignore Python bytecode cache directories
+__pycache__/
+
+# macOS and Windows system files
+.DS_Store   # Ignore macOS Finder metadata files
+Thumbs.db   # Ignore Windows thumbnail cache files
+._*         # Ignore macOS AppleDouble resource fork files
+__MACOSX/   # Ignore macOS metadata directories created in ZIP archives

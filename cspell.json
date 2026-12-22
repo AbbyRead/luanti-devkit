@@ -1,0 +1,13 @@
+{
+    "version": "0.2",
+    "language": "en",
+    "dictionaryDefinitions": [
+        {
+            "name": "cspell-dict",
+            "path": "./cspell-dict.txt",
+            "addWords": true
+        }
+    ],
+    "dictionaries": ["cspell-dict"],
+    "ignorePaths": []
+}
