@@ -1,0 +1,104 @@
+# Setup
+
+[Index](../README.md) | [Command Reference](COMMANDS.md) | [Troubleshooting](TROUBLESHOOTING.md)
+
+You need `git`, `python3` (3.8+) and a Luanti **server**. On macOS also:
+
+    brew install gnu-sed coreutils
+
+The runner calls `sed -i` and `timeout` the GNU way, so put the GNU names first
+on `PATH` (not checked on macOS):
+
+    export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+
+The runner looks for `$LUANTI_BIN`, then `bin/luantiserver` in the folders above
+the tools, then `luantiserver` on `PATH`. See what you have:
+
+    echo "$LUANTI_BIN"; command -v luantiserver
+
+`LUANTI_BIN` may point at a server build or at a normal client build (for
+example `/Applications/luanti.app/Contents/MacOS/luanti` on macOS): if
+`--help` lists `--server`, the runner passes it, so no wrapper is needed. It
+prints the binary and mode on stderr. Client builds are untested here.
+
+# First Run
+
+From the game folder, with `devkit` (this repo's script, or a symlink to it) on
+`PATH`:
+
+    devkit run 4 boot
+
+Expected:
+
+    4 boot: ok - suite passed (verified headless)
+
+No window should appear.
+
+# Choosing the Game (ROOT)
+
+ROOT is the game repo under test. The first of these wins:
+
+1. `--root DIR` or `--root=DIR`, anywhere before a `--`
+   (`devkit scan --dry-run --root DIR`).
+2. `$DEVKIT_ROOT`.
+3. The folder of `$DEVKIT_PROJECT`.
+4. A search upward from the current folder: any folder with
+   `devkit_project.json` wins, else the nearest one with `mods/` and `.git`.
+   Then the same search from the devkit folder, then the current folder.
+
+A ROOT named by 1 or 2 must be a git repo. Relative output paths stay relative
+to where you run the command.
+
+    ./devkit --root ~/games/skyblock_zero run HEAD boot
+
+# Project Files
+
+All are optional. Paths are relative to ROOT:
+
+| `devkit_project.json` key | Default name | Used for |
+| --- | --- | --- |
+| `headless_suites` | `suites` | The game's own [suites](WRITING_SUITES.md). |
+| `headless_adapter` | `adapter.lua` | Game adapter for dumps. |
+| `headless_conf` | `server.conf` | Extra server settings for runs. |
+| `headless_worlds` | `worlds` | Saved fixture worlds; `fixture_names/` sits beside this folder. |
+
+An unset `headless_*` key takes its name from `util_headless/` if that has it,
+else from `migration/headless/`. A new file goes in `util_headless/` when that
+folder exists, else in `migration/headless/`. When a project has both folders,
+`devkit` says once per run which files it uses.
+
+Other tools that launch `devkit` may record its folder under `devkit_dir`;
+`devkit` accepts that key and ignores it.
+
+The adapter is a Lua file that returns a table of game-specific functions, such
+as `version`, `is_dev` and `dump_extra` (see `dump.lua`).
+
+A tool that wraps devkit can add dump sections without replacing that adapter:
+set `DEVKIT_DUMP_EXTRA` to one or more Lua files (absolute paths, `:`-separated),
+each returning `{ dump_extra = function(dump, lib) ... end }`. They run after the
+adapter's, in order. An error is recorded like the adapter's.
+
+It can add suites too: set `DEVKIT_SUITES_PATH` to one or more folders (absolute
+paths, `:`-separated). Generic and project suites of the same name win. A suite
+that needs a setting before mods load puts `-- conf: key = value` in its
+`<suite>_defs.lua`.
+
+## Compatibility Names
+
+Callers that still use the old names keep working:
+
+- Env vars: `$MIGRATE_PROJECT`, `$MIGRATE_HEADLESS_PORT`, `$MIGRATE_HEADLESS_CONF`,
+  `$MIGRATE_FIXTURE_MAX_KB` and `$MIGRATE_FIXTURE_NAMES`. The `DEVKIT_` name wins.
+- Project file: `migrate_project.json`. `devkit_project.json` wins.
+- Settings lines: `migrate_selftest_*`, `migrate_dump_*`, `migrate_load_*`,
+  `migrate_fixture_*` and `migrate_devkit_lib`. Among settings lines the last one
+  wins. Suites also see each `devkit_*` setting of the first four groups under its
+  old name.
+- Old fixture worlds: leftover `migrate_selftest` worldmods are removed per run.
+
+The runner mod is `devkit_selftest`: a suite that calls
+`core.get_modpath("migrate_selftest")` must use that name.
+
+For one run, `DEVKIT_HEADLESS_CONF` adds settings, one `key = value` per line:
+
+    DEVKIT_HEADLESS_CONF='sbz_visual_names = A,B' devkit run HEAD visual

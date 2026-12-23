@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 """Front door for the devkit commands. Run from the game repo, or name it.
 
-    devkit run REF SUITE [ARGS...]                   run a headless suite on any git ref
-    devkit suites                                    list suites and the input each needs
-    devkit fixture [--timeout SEC] [--out DIR] [--save] REF
-    devkit play [--remove] REF                       add or remove a playable worktree
-    devkit release ...                               make installed games and worlds
-    devkit scan run|reopen|index|list ...            per-tag worlds scan
+`devkit help` lists the commands. `devkit help COMMAND` and `devkit COMMAND --help`
+show the options of one command; neither needs a valid ROOT. `devkit help scan index`
+works too. An unknown command is named on stderr and exits 64.
 
-`devkit COMMAND --help` shows the options of one command.
+`--root DIR` or `--root=DIR` works anywhere before a `--`, for every command;
+words after `--` are left alone. Giving it twice or empty is a usage error.
 
-The game repo (ROOT) is `--root DIR` (before COMMAND), else $DEVKIT_ROOT, else
-the dir of $MIGRATE_PROJECT, else found upward from the current directory.
+The game repo (ROOT) is `--root DIR`, else $DEVKIT_ROOT, else
+the dir of $DEVKIT_PROJECT, else found upward from the current directory.
 """
 
 import contextlib
@@ -21,19 +19,46 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import devkit_fixture  # noqa: E402
+import devkit_installs  # noqa: E402
 import devkit_play  # noqa: E402
 import devkit_release  # noqa: E402
 import devkit_run  # noqa: E402
-# Import after devkit_run: it puts headless/ first, which holds the live world_scan.
+import devkit_sync  # noqa: E402
+# Import after devkit_run: it puts headless/, which holds world_scan, on sys.path.
 import world_scan  # noqa: E402
 import paths  # noqa: E402
 
-USAGE = "usage: " + "\n       ".join((
-    "devkit [--root DIR] COMMAND ...",
-    devkit_run.USAGE, devkit_run.SUITES_USAGE, devkit_fixture.USAGE,
-    "devkit play [--remove] REF",
-    devkit_release.USAGE,
-    "devkit scan run|reopen|index|list [OPTIONS] [REF...]"))
+SHORT_USAGE = "usage: devkit [--root DIR] COMMAND ..."
+HELP_FLAGS = ("-h", "--help")
+# One line per help topic, in the order shown.
+DESCRIPTIONS = (
+    ("run", "run a headless suite (default boot) on any git ref"),
+    ("suites", "list the suites and the input each needs"),
+    ("fixture", "build and verify a legacy-world fixture of a ref"),
+    ("play", "add a playable worktree of a ref"),
+    ("release", "make installed games and laid-out worlds of releases"),
+    ("remove", "delete what play and release made"),
+    ("update", "refresh the dev tools of release worlds"),
+    ("scan", "build a world per ref, then reopen it"),
+    ("scan index", "write a table of the scan records"),
+    ("sync", "update ROOT's submodules (may use the network)"),
+    ("help", "show this list, or the options of COMMAND"),
+)
+USAGE = """%s
+       devkit help [COMMAND]
+
+Commands:
+%s
+
+ROOT (the game repo under test) is the first of:
+  --root DIR or --root=DIR, anywhere before `--`
+  $DEVKIT_ROOT
+  the folder of $DEVKIT_PROJECT
+  a search upward from the current directory, then from the devkit folder
+  the current directory
+
+`devkit help COMMAND` or `devkit COMMAND --help` shows all options.""" % (
+    SHORT_USAGE, "\n".join("  %-11s %s" % row for row in DESCRIPTIONS))
 
 COMMANDS = {
     "run": devkit_run.main,
@@ -41,21 +66,35 @@ COMMANDS = {
     "fixture": devkit_fixture.main,
     "play": devkit_play.main,
     "release": devkit_release.main,
+    "remove": devkit_installs.remove_main,
+    "update": devkit_installs.update_main,
     "scan": world_scan.main,
+    "sync": devkit_sync.main,
 }
 
 
 def split_root(words):
-    """Return (ROOT or None, remaining words); ROOT comes from a leading --root."""
-    if words[:1] == ["--root"]:
-        if len(words) < 2 or not words[1]:
+    """Return (ROOT or None, remaining words); take --root from anywhere before `--`.
+
+    Raise ValueError when --root is repeated or has no directory.
+    """
+    cut = words.index("--") if "--" in words else len(words)
+    root, rest = None, []
+    before = iter(words[:cut])
+    for word in before:
+        name, equals, value = word.partition("=")
+        if name != "--root":
+            rest.append(word)
+            continue
+        if not equals:
+            value = next(before, "")
+        # A second --root in the value position is a repeat, not a directory.
+        if root is not None or (not equals and value.partition("=")[0] == "--root"):
+            raise ValueError("--root given more than once")
+        if not value:
             raise ValueError("--root needs a directory")
-        return words[1], words[2:]
-    if words and words[0].startswith("--root="):
-        if words[0] == "--root=":
-            raise ValueError("--root needs a directory")
-        return words[0][len("--root="):], words[1:]
-    return None, words
+        root = value
+    return root, rest + words[cut:]
 
 
 @contextlib.contextmanager
@@ -76,6 +115,37 @@ def pinned_root(root):
                 os.environ[key] = value
 
 
+def unknown_command(word):
+    """Name the bad WORD on stderr; return the usage exit code."""
+    print("devkit: unknown command: %s\n%s\nRun `devkit help` for the list of commands."
+          % (word, SHORT_USAGE), file=sys.stderr)
+    return devkit_run.EXIT["usage"]
+
+
+def command_help(words):
+    """Run the help path of a command; it needs no ROOT."""
+    try:
+        return COMMANDS[words[0]](words[1:], root=None)
+    except SystemExit as e:  # scan lets argparse exit
+        return e.code
+
+
+def help_main(topic):
+    """`devkit help [COMMAND]`: print the list or one command's options."""
+    if topic and topic[-1] in HELP_FLAGS:
+        topic = topic[:-1]
+    if topic in ([], ["help"]):
+        print(USAGE)
+        return 0
+    if topic[0] not in COMMANDS:
+        return unknown_command(topic[0])
+    extra = topic[2:] if topic[:2] == ["scan", "index"] else topic[1:]
+    if extra:
+        print("devkit help: unexpected word: %s\nusage: devkit help [COMMAND]" % extra[0], file=sys.stderr)
+        return devkit_run.EXIT["usage"]
+    return command_help(topic + ["--help"])
+
+
 def main(argv=None, root=None):
     """Dispatch ARGV to a command; return the exit code."""
     words = list(sys.argv[1:] if argv is None else argv)
@@ -84,12 +154,19 @@ def main(argv=None, root=None):
     except ValueError as e:
         print("devkit: %s\n%s" % (e, USAGE), file=sys.stderr)
         return devkit_run.EXIT["usage"]
-    if words[:1] in (["-h"], ["--help"]):
+    if words[:1] == ["help"]:
+        return help_main(words[1:])
+    if words and words[0] in HELP_FLAGS:
         print(USAGE)
         return 0
-    if not words or words[0] not in COMMANDS:
+    if not words:
         print(USAGE, file=sys.stderr)
         return devkit_run.EXIT["usage"]
+    if words[0] not in COMMANDS:
+        return unknown_command(words[0])
+    options = words[2:] if words[:2] == ["scan", "index"] else words[1:]
+    if len(options) == 1 and options[0] in HELP_FLAGS:
+        return command_help(words)
     named = flag or os.environ.get(paths.ROOT_ENV)
     if flag:
         root = flag

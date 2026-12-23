@@ -2,7 +2,7 @@
 
 A game without a built-in entry gets names derived from its own name. `play` and
 `release` both install a ref as <prefix><name>, with versions zero-padded so Luanti
-sorts them (3 -> sbz_003), so either `--remove` finds it.
+sorts them (3 -> sbz_003), so `devkit remove` finds either.
 """
 
 import collections

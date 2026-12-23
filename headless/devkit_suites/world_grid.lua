@@ -9,7 +9,7 @@
 -- center=X,Y,Z (default 0,0,0) or origin=X,Y,Z (minimum corner).
 -- No game functions or chat commands: runs on any ref.
 
-local summary_lib = dofile(core.get_modpath("migrate_selftest") .. "/world_summary.lua")
+local summary_lib = dofile(core.get_modpath("devkit_selftest") .. "/world_summary.lua")
 
 ---Return the node-name list of the dump module, or nil without one.
 local function adapter_names(ctx, seen)

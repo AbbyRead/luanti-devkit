@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print a free UDP port; run.sh uses it when MIGRATE_HEADLESS_PORT is unset."""
+"""Print a free UDP port; run.sh uses it when DEVKIT_HEADLESS_PORT is unset."""
 
 import socket
 

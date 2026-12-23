@@ -1,38 +1,31 @@
 #!/usr/bin/env python3
 """Make installed games and laid-out worlds of releases: `devkit release`.
 
-    devkit release --into DIR [--layout NAME] [--center X,Y,Z] [--timeout SEC]
-                           [--browser] [--freeze] [--light] REF... | --all
-    devkit release --into DIR --update [REF... | --all]
-    devkit release --into DIR --remove REF...
+    devkit release [--root DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
+                   [--timeout SEC] [--browser] [--freeze] [--light] REF... | --all
 
-DIR is a Luanti user folder (holds games/ and worlds/). For each REF it makes
+DIR is a Luanti user folder (holds games/ and worlds/), by default $DEVKIT_INTO.
+For each REF it makes
 DIR/games/<prefix><REF> (a copy of the ref, not a worktree) and
 DIR/worlds/<world prefix><REF> (`sbz_` and `SBZ_` for Skyblock: Zero; see devkit_profile.py)
 with the showcase worldmod (devtools/showcase/) and a node grid. --all means
 every tag. --layout is diagonal (default),
 spiral (Skyblock: Zero only) or chains. --browser puts an item browser node
-next to spawn. --freeze builds and leaves the world frozen (/freeze). --light bakes full
+next to spawn.
+--timeout SEC is the server limit per ref (10..270, default 200). --freeze builds and leaves the world frozen (/freeze). --light bakes full
 light over the grid (/light). Existing folders are left alone. Both are built in a staging folder
 and moved into place only when the build worked; a failed one stays in
 DIR/.devkit_release/<REF>/ with its build.log.
 
 A version REF (3, 45.1) is zero-padded in folder names, name and title (sbz_003,
 SBZ_045.1) and drawn on the copy of menu/icon.png, which needs ImageMagick
-(`magick` or `convert`). An older unpadded install counts as existing; --update
-and --remove find both spellings and need no ImageMagick.
-
---update replaces the showcase worldmod of existing worlds with the current
-one (default: every such world). Maps and games are not touched, and no server
-runs. Close the world first.
-
---remove deletes the game and world made for each REF, including everything built
-in that world. It refuses, deleting neither, when one of them was not made by
-`release`. REF need not exist in git any more. Close the world first.
+(`magick` or `convert`). An older unpadded install counts as existing; `devkit
+update` and `devkit remove` (devkit_installs.py) find both spellings.
 
 Exit codes: 0 ok, 1 a ref failed, 64 bad usage, 70 tool error, 130 interrupted.
 """
 
+import argparse
 import io
 import os
 import re
@@ -52,10 +45,13 @@ import free_port  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
-USAGE = ("devkit release --into DIR [--layout NAME] [--center X,Y,Z] [--timeout SEC] "
-         "[--browser] [--freeze] [--light] [--update | --remove] [--all | REF...]")
+USAGE = ("devkit release [--root DIR] [--into DIR] [--layout NAME] [--center X,Y,Z] [--timeout SEC] "
+         "[--browser] [--freeze] [--light] [--all | REF...]")
+INTO_ENV = "DEVKIT_INTO"
+MOVED = {"update": "--update is now `devkit update [--into DIR] [REF...]`",
+         "remove": "--remove is now `devkit remove [--into DIR] REF...`"}
 LAYOUTS = ("diagonal", "spiral", "chains")  # mirrors node_grid.lua
-DEFAULT_TIMEOUT = 200
+DEFAULT_TIMEOUT = dr.DEFAULT_TIMEOUT
 OPTIONS = ("browser", "freeze", "light")  # opt-in build switches: --NAME sets showcase_NAME
 STAGING = ".devkit_release"
 MOD = "showcase"
@@ -228,33 +224,6 @@ def build(root, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_runner
     return line
 
 
-def update(into, names, profile):
-    """Refresh the worldmod of the named worlds; return the failed names."""
-    failed = []
-    for name in names:
-        world = os.path.join(into, "worlds", profile.world_prefix + name)
-        if not is_showcase_world(world):
-            print("%s: FAIL no showcase world at %s" % (name, world), flush=True)
-            failed.append(name)
-            continue
-        try:
-            install_mod(world)
-        except OSError as e:
-            print("%s: FAIL %s" % (name, e), flush=True)
-            failed.append(name)
-            continue
-        print("%s: updated" % name, flush=True)
-    return failed
-
-
-def showcase_worlds(into, profile):
-    worlds = os.path.join(into, "worlds")
-    names = os.listdir(worlds) if os.path.isdir(worlds) else []
-    prefix = profile.world_prefix
-    return sorted(n[len(prefix):] for n in names
-                  if n.startswith(prefix) and is_showcase_world(os.path.join(worlds, n)))
-
-
 def is_release_game(game, name, profile):
     """True when GAME is the copy `release` made for NAME (not a worktree)."""
     if os.path.lexists(os.path.join(game, ".git")):
@@ -287,9 +256,9 @@ def skip_reason(into, ref, profile):
             if name == names[0]:
                 return "%s exists" % path
             if os.path.isfile(os.path.join(path, ".git")):
-                how = "run `devkit play --remove %s`" % ref
+                how = "run `devkit remove %s`" % ref
             elif ours(path, name, profile):
-                how = ("run `devkit release --into %s --remove %s` "
+                how = ("run `devkit remove --into %s %s` "
                        "(deletes what you built there)" % (shlex.quote(into), ref))
             else:
                 how = "move or delete it yourself"
@@ -298,106 +267,62 @@ def skip_reason(into, ref, profile):
     return None
 
 
-def remove(into, ref, profile):
-    """Delete what `release` made for REF; return "removed ..." or "FAIL ..."."""
-    names = devkit_profile.install_names(ref)
-    parts = [(path, name, ours) for name in names
-             for path, ours in zip(install_paths(into, name, profile), (is_release_game, is_release_world))]
-    found = [part for part in parts if os.path.lexists(part[0])]
-    for path, name, ours in found:  # check all before deleting any
-        if os.path.islink(path) or not ours(path, name, profile):
-            hint = ""
-            if os.path.isfile(os.path.join(path, ".git")):
-                hint = " (a worktree; try `devkit play --remove %s`)" % ref
-            return "FAIL not made by release, nothing removed: %s%s" % (path, hint)
-    doomed = [part[0] for part in found]
-    stages = [os.path.join(into, STAGING, name) for name in names]  # left by a failed build
-    doomed += [stage for stage in stages if os.path.isdir(stage)]
-    if not doomed:
-        return "FAIL nothing to remove (no %s)" % " or ".join(part[0] for part in parts)
-    for path in doomed:
-        shutil.rmtree(path)
-    return "removed %s" % ", ".join(doomed)
-
-
-def update_names(into, refs, profile):
-    """World suffixes --update touches for REFS: every installed spelling."""
-    names = []
-    for ref in refs:
-        wanted = devkit_profile.install_names(ref)
-        have = [n for n in wanted if os.path.lexists(install_paths(into, n, profile)[1])]
-        names += [n for n in have or wanted[:1] if n not in names]
-    return names
+def resolve_into(flag):
+    """The absolute user folder from --into, else $DEVKIT_INTO; None when neither is set."""
+    if flag is None:
+        flag = os.environ.get(INTO_ENV) or None
+    elif not flag:
+        raise dr.UsageError("--into needs a directory")
+    return os.path.abspath(os.path.expanduser(flag)) if flag else None
 
 
 def build_parser():
     ap = dr._Parser(prog="devkit release", usage=USAGE, description=__doc__.split("\n")[0])
-    ap.add_argument("--into", metavar="DIR", help="Luanti user folder (holds games/, worlds/)")
-    ap.add_argument("--all", action="store_true", help="every tag (with --update: every showcase world)")
-    ap.add_argument("--update", action="store_true", help="only refresh the dev tools of existing worlds")
-    ap.add_argument("--remove", action="store_true", help="delete the games and worlds made for REFs")
+    ap.add_argument("--into", metavar="DIR", help="Luanti user folder, holds games/, worlds/ (default $DEVKIT_INTO)")
+    ap.add_argument("--all", action="store_true", help="every tag")
+    ap.add_argument("--update", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--remove", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--layout", choices=LAYOUTS, help="grid arrangement (default diagonal)")
     ap.add_argument("--center", metavar="X,Y,Z", help="grid center (default 0,0,0)")
     ap.add_argument("--browser", action="store_true", help="put an item browser node next to spawn")
     ap.add_argument("--freeze", action="store_true", help="start the world frozen (toggle with /freeze)")
     ap.add_argument("--light", action="store_true", help="light up the grid (toggle with /light)")
-    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="limit per ref")
+    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="server limit per ref, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     ap.add_argument("refs", metavar="REF", nargs="*", help="tags, branches or commits")
+    ap.add_argument_group("game selection", paths.ROOT_NOTE)
     return ap
 
 
 def parse_args(argv):
     """Return the validated namespace; raise UsageError."""
     args = build_parser().parse_args(list(argv))
+    for flag, message in MOVED.items():
+        if getattr(args, flag):
+            raise dr.UsageError(message)
+    args.into = resolve_into(args.into)
     if not args.into:
-        raise dr.UsageError("missing --into DIR")
+        raise dr.UsageError("missing --into DIR (or set $%s)" % INTO_ENV)
     for ref in args.refs:
         if not dr.REF_RE.match(ref):
             raise dr.UsageError("bad ref: %s" % ref)
-    if args.remove and (args.update or args.all):
-        raise dr.UsageError("--remove takes REFs only, not --update or --all")
     if args.all and args.refs:
         raise dr.UsageError("give REFs or --all, not both")
-    if not (args.update or args.all or args.refs):
+    if not (args.all or args.refs):
         raise dr.UsageError("missing REF (or --all)")
-    for flag in ("update", "remove"):
-        if getattr(args, flag):
-            for opt in ("center", "layout") + OPTIONS:
-                if getattr(args, opt):
-                    raise dr.UsageError("--%s has no effect with --%s" % (opt, flag))
     args.layout = args.layout or LAYOUTS[0]
     args.center = args.center or "0,0,0"
     if not CENTER_RE.match(args.center):
         raise dr.UsageError("--center must be X,Y,Z integers")
-    if args.timeout < 10:
-        raise dr.UsageError("--timeout must be at least 10")
+    if not dr.MIN_TIMEOUT <= args.timeout <= dr.MAX_TIMEOUT:
+        raise dr.UsageError("--timeout must be %d..%d" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     return args
 
 
 def run(root, args):
     """Do what ARGS ask; return the exit code."""
-    into = os.path.abspath(os.path.expanduser(args.into))
+    into = args.into
     root = os.path.abspath(root)
     profile = devkit_profile.load(root)
-    if args.remove:
-        failed = []
-        for ref in args.refs:
-            try:
-                result = remove(into, ref, profile)
-            except OSError as e:
-                result = "FAIL %s" % e
-            print("%s: %s" % (ref, result), flush=True)
-            if result.startswith("FAIL"):
-                failed.append(ref)
-        return EXIT["unsupported"] if failed else EXIT["ok"]
-    if args.update:
-        names = update_names(into, args.refs, profile) or showcase_worlds(into, profile)
-        if not names:
-            print("devkit release: no showcase worlds in %s" % into, file=sys.stderr)
-            return EXIT["usage"]
-        failed = update(into, names, profile)
-        return EXIT["unsupported"] if failed else EXIT["ok"]
-
     refs = args.refs
     if args.all:
         refs = subprocess.check_output(["git", "-C", root, "tag", "--sort=v:refname"],

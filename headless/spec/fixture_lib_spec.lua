@@ -1,5 +1,5 @@
 -- busted spec: run from the repo root, `busted headless/spec`.
-local lib = dofile("headless/migrate_selftest/fixture_lib.lua")
+local lib = dofile("headless/selftest/fixture_lib.lua")
 
 local function stack(name, count)
     return {

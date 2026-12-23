@@ -1,6 +1,6 @@
--- Registry dump for migration checks: serializer and generic collector.
+-- Registry dump for comparing versions: serializer and generic collector.
 -- The headless runner and game tools load it with loadfile; no mod is required.
--- A game with migrate also gets its report in `dump.migrate`:
+-- Load it as:
 --   assert(loadfile(path))({ adapter = adapter })
 --
 -- Player-accessible rule (field "player_accessible"):
@@ -11,12 +11,15 @@
 -- Adapter fields read here (all optional): `version`, `is_dev`, and
 -- `dump_extra(dump, lib)`, called last to add game facts through `lib.unlock`,
 -- `lib.add_recipes`, `lib.craft_summaries` and `lib.collect_entities`.
+-- Option `extras`: more `{ dump_extra = fn }` tables, run after the adapter's,
+-- so another tool can add its own sections without replacing the adapter.
 -- Option `devkit = true` (injected harness only): a failing `dump_extra` is
 -- recorded in `dump.meta.dump_extra_error` instead of aborting the build.
 
 local opts = ... or {}
 local adapter = opts.adapter or {}
 local devkit = opts.devkit == true
+local extras = opts.extras or {}
 
 local M = {}
 
@@ -416,38 +419,6 @@ function M.unlock(dump, names)
     end
 end
 
----Resolved migrate state (see migrate.report), or { present = false }
----when the mod is not loaded (old tags).
----@return table
-local function collect_migrate()
-    local api = rawget(_G, "migrate")
-    if type(api) ~= "table" or type(api.report) ~= "function" then return { present = false } end
-    local ok, report, status = pcall(function()
-        return api.report(), api.status()
-    end)
-    if not ok then return { present = false, error = tostring(report) } end
-    report.present = true
-    report.counts = { entries = status.entries, errors = status.errors, warnings = status.warnings }
-    for _, entry in ipairs(report.entries) do
-        entry.from = M.array(entry.from)
-    end
-    report.entries = M.array(report.entries)
-    report.gates = M.array(report.gates)
-    report.findings = M.array(report.findings)
-    report.skipped = M.array(report.skipped)
-    report.dropped = M.array(report.dropped)
-    return report
-end
-
----`meta.baked` (PLAN 6.2): { mod, game_version, source_hash } of the bake marker, or nil.
----@return table?
-local function collect_baked()
-    local api = rawget(_G, "migrate")
-    if type(api) ~= "table" or type(api.baked) ~= "function" then return nil end
-    local ok, info = pcall(api.baked)
-    return ok and info or nil
-end
-
 ---Add recipes to the made_by / used_in lists of the dumped items, keeping them sorted.
 ---@param dump table
 ---@param recipes table[] `{ kind, items, output }`, itemstrings or ItemStacks
@@ -531,7 +502,6 @@ function M.build(label, commit)
     dump.abms = collect_abms()
     dump.crafts = M.array()
     M.add_recipes(dump, core_recipes())
-    dump.migrate = collect_migrate()
     local function fact(name)
         local ok, value = pcall(function() return adapter[name]() end)
         if ok then return value end
@@ -544,16 +514,19 @@ function M.build(label, commit)
         engine = core.get_version().string,
         schema = 2, -- 2: visual fields + made_by/used_in
         mods = M.array(M.sorted_strings(core.get_modnames())),
-        baked = collect_baked(),
     }
-    if adapter.dump_extra then
-        if devkit then
-            local ok, err = pcall(adapter.dump_extra, dump, M)
-            if not ok then dump.meta.dump_extra_error = tostring(err) end
-        else
-            adapter.dump_extra(dump, M)
-        end
+    local errors = {}
+    local function run_extra(source)
+        if not source.dump_extra then return end
+        if not devkit then return source.dump_extra(dump, M) end
+        local ok, err = pcall(source.dump_extra, dump, M)
+        if not ok then errors[#errors + 1] = tostring(err) end
     end
+    run_extra(adapter)
+    for _, extra in ipairs(extras) do
+        run_extra(extra)
+    end
+    if errors[1] then dump.meta.dump_extra_error = table.concat(errors, "; ") end
     return dump
 end
 
@@ -588,7 +561,7 @@ function M.write(label)
     label = label ~= nil and label ~= "" and label or default_label()
     if not M.valid_label(label) then return false, "Invalid label, use letters, digits, '_', '.', '-' (max 64)." end
 
-    local commit = core.settings:get("migrate_dump_commit")
+    local commit = (core.settings:get("devkit_dump_commit") or core.settings:get("migrate_dump_commit"))
     local dump = M.build(label, commit ~= "" and commit or nil)
     local path = core.get_worldpath() .. "/registry_" .. label .. ".json"
     if not core.safe_file_write(path, M.encode(dump) .. "\n") then return false, "Could not write " .. path end

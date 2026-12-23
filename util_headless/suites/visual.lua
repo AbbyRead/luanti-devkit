@@ -1,13 +1,13 @@
--- Suite visual: dump the fields migrate's retire needs for named items,
--- nodes and entities, plus description, groups and recipes found at runtime.
+-- Suite visual: dump the visual fields of named items, nodes and entities,
+-- plus description, groups and recipes found at runtime.
 -- Run it inside the last tag that had the names.
 --
--- Settings (MIGRATE_HEADLESS_CONF):
+-- Settings (DEVKIT_HEADLESS_CONF):
 --   sbz_visual_names  comma separated names to dump
---   sbz_visual_label  tag name (never game_version); default migrate_selftest_label
+--   sbz_visual_label  tag name (never game_version); default devkit_selftest_label
 --   (the dump module comes from ctx.dump_lib)
 -- Output: <world>/visual_<label>.json
--- needs: setting sbz_visual_names; run: MIGRATE_HEADLESS_CONF='sbz_visual_names = A,B' devkit run {ref} visual
+-- needs: setting sbz_visual_names; run: DEVKIT_HEADLESS_CONF='sbz_visual_names = A,B' devkit run {ref} visual
 
 local VISUAL_KEYS = {
     "tiles",
@@ -151,7 +151,7 @@ local function describe(name)
 end
 
 return function(ctx)
-    local label = setting("sbz_visual_label") or setting("migrate_selftest_label") or "dev"
+    local label = setting("sbz_visual_label") or setting("devkit_selftest_label") or "dev"
     if not label:match("^[%w_.%-]+$") then
         ctx.fail("bad label: " .. label)
         return false, {}

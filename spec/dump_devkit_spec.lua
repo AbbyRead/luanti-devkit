@@ -74,6 +74,32 @@ describe("dump.lua dump_extra handling", function()
         assert.is_nil(err)
     end)
 
+    it("runs extras after the adapter, without replacing it", function()
+        local seen = {}
+        local lib = load_dump({
+            devkit = true,
+            adapter = { dump_extra = function() seen[#seen + 1] = "adapter" end },
+            extras = { { dump_extra = function(dump, l)
+                seen[#seen + 1] = "extra"
+                dump.meta.added = l.array()
+            end }, {} },
+        })
+        local dump = lib.build("t")
+        assert.same({ "adapter", "extra" }, seen)
+        assert.same({}, dump.meta.added)
+    end)
+
+    it("keeps every error when the adapter and an extra both fail", function()
+        local lib = load_dump({
+            devkit = true,
+            adapter = { dump_extra = function() error("boom") end },
+            extras = { { dump_extra = function() error("bang") end } },
+        })
+        local err = lib.build("t").meta.dump_extra_error
+        assert.truthy(err:find("boom", 1, true))
+        assert.truthy(err:find("bang", 1, true))
+    end)
+
     it("builds with no adapter", function()
         local dump = load_dump({ devkit = true }).build("t")
         assert.is_nil(dump.meta.dump_extra_error)

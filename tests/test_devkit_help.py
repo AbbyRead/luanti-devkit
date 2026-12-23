@@ -1,0 +1,89 @@
+"""`devkit help`, per-command --help and unknown commands.
+
+Run: python3 tests/test_devkit_help.py
+"""
+
+import contextlib
+import io
+import os
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import devkit  # noqa: E402
+import paths  # noqa: E402
+
+# Every option each help topic must describe, besides -h, --help and --root.
+OPTIONS = {
+    "run": ("--timeout", "--out", "--keep-world", "--from-world"),
+    "suites": ("--all",),
+    "fixture": ("--timeout", "--out", "--save"),
+    "play": (),
+    "release": ("--into", "--all", "--layout", "--center", "--browser", "--freeze", "--light",
+                "--timeout"),
+    "remove": ("--into",),
+    "update": ("--into",),
+    "scan": ("--dry-run", "--no-reopen", "--out", "--timeout", "--budget", "--force", "--settle",
+             "--scope"),
+    "scan index": ("--out", "--file"),
+    "sync": (),
+}
+
+
+def call(argv):
+    """Return (exit code, stdout, stderr) of devkit.main with a ROOT that is no repo."""
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, {paths.ROOT_ENV: "/nonexistent", "COLUMNS": "80"}), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        rc = devkit.main(argv)
+    return rc, out.getvalue(), err.getvalue()
+
+
+class HelpTest(unittest.TestCase):
+    def test_overview_describes_every_command_and_root(self):
+        rc, out, err = call(["help"])
+        self.assertEqual((rc, err), (0, ""))
+        for argv in (["--help"], ["-h"], ["help", "help"], ["help", "--help"]):
+            self.assertEqual(call(argv), (0, out, ""), argv)
+        for name, text in devkit.DESCRIPTIONS:
+            self.assertIn("  %-11s %s\n" % (name, text), out)
+        for text in ("--root DIR", "$DEVKIT_ROOT", "$DEVKIT_PROJECT"):
+            self.assertIn(text, out)
+
+    def test_every_command_is_listed_and_covered(self):
+        listed = {name for name, _ in devkit.DESCRIPTIONS}
+        self.assertEqual(listed, set(devkit.COMMANDS) | {"scan index", "help"})
+        self.assertEqual(set(OPTIONS), listed - {"help"})
+
+    def test_command_help_describes_its_options(self):
+        for topic, options in OPTIONS.items():
+            words = topic.split()
+            rc, out, err = call(["help"] + words)
+            self.assertEqual((rc, err), (0, ""), topic)
+            self.assertIn("usage: devkit %s [--root DIR]" % topic, out)
+            for flag in ("-h", "--help"):
+                self.assertEqual(call(words + [flag]), (0, out, ""), topic)
+            # Look below the description, so the usage line alone does not count.
+            listing = out.split("options:\n", 1)[1]
+            for option in options:
+                self.assertRegex(listing, r"(?m)^  %s\b" % option, topic)
+            self.assertIn("game selection:\n", listing)
+            self.assertIn("--root=DIR", listing)
+
+    def test_unknown_command_is_named(self):
+        for argv, word in ((["frob"], "frob"), (["frob", "--help"], "frob"),
+                           (["help", "frob"], "frob"), (["--frob"], "--frob")):
+            rc, out, err = call(argv)
+            self.assertEqual((rc, out), (64, ""), argv)
+            self.assertIn("devkit: unknown command: %s\n" % word, err)
+
+    def test_extra_word_after_help_is_a_usage_error(self):
+        for argv in (["help", "run", "x"], ["help", "scan", "bogus"], ["help", "scan", "index", "x"]):
+            rc, out, err = call(argv)
+            self.assertEqual((rc, out), (64, ""), argv)
+            self.assertIn("unexpected word: %s\n" % argv[-1], err)
+
+
+if __name__ == "__main__":
+    unittest.main()

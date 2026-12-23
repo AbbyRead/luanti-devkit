@@ -5,8 +5,7 @@
 -- accessible = false, because map LBMs match them too.
 -- Fails ("devkit: dump_extra: ...") when the adapter's dump_extra errored, but
 -- still runs and writes results. results.meta: devkit_version, accessibility_rule.
--- Output: results.* in selftest_census.json; rendered by
--- util/migration/inventory_census.py.
+-- Output: results.* in selftest_census.json.
 --
 -- Uses the injected node_grid.lua (ctx.devkit) and the injected dump module:
 -- no game functions or chat commands, so it runs on any ref.

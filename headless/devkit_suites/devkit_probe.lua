@@ -44,7 +44,7 @@ end
 -- Plan, place and clear a grid of every registered node with the injected
 -- node_grid.lua (no game commands).
 local function sect_grid(_, done)
-    local dir = core.settings:get("migrate_selftest_suites_dir") or ""
+    local dir = core.settings:get("devkit_selftest_suites_dir") or ""
     local chunk, err = loadfile(dir .. "/node_grid.lua")
     if not chunk then return done({ ok = false, stage = "load", reason = short(err) }) end
 
@@ -180,7 +180,7 @@ local function sect_dump(ctx)
     local with_adapter = try("with_adapter")
 
     -- Core-rule-only dump: no adapter, so no dump_extra.
-    local plain_lib = loadfile(core.settings:get("migrate_dump_lib") or "")
+    local plain_lib = loadfile(core.settings:get("devkit_dump_lib") or "")
     if plain_lib then
         local ok, plain = pcall(plain_lib, { adapter = {} })
         if ok and plain then
@@ -258,7 +258,7 @@ end
 local function sect_swap(_, done)
     local calls = rawget(_G, "devkit_probe_calls")
     local def_err = rawget(_G, "devkit_probe_defs_error")
-    if not calls or def_err or not core.registered_nodes["migrate_selftest:devkit_cb"] then
+    if not calls or def_err or not core.registered_nodes["devkit_selftest:devkit_cb"] then
         return done({ ok = false, reason = "probe node not registered: " .. tostring(def_err) })
     end
     local base = ORIGIN * 2 + 4
@@ -267,16 +267,16 @@ local function sect_swap(_, done)
     local res = {}
     local ran, err = pcall(function()
         local c0 = { calls.construct, calls.destruct, calls.after_place }
-        core.swap_node(p_swap, { name = "migrate_selftest:devkit_cb" })
-        res.swap_sticks = core.get_node(p_swap).name == "migrate_selftest:devkit_cb"
+        core.swap_node(p_swap, { name = "devkit_selftest:devkit_cb" })
+        res.swap_sticks = core.get_node(p_swap).name == "devkit_selftest:devkit_cb"
         res.swap_construct = calls.construct - c0[1]
-        core.set_node(p_set, { name = "migrate_selftest:devkit_cb" })
+        core.set_node(p_set, { name = "devkit_selftest:devkit_cb" })
         res.set_construct = calls.construct - c0[1] - res.swap_construct
         core.remove_node(p_set)
         res.remove_destruct = calls.destruct - c0[2]
         core.swap_node(p_swap, { name = "air" })
         res.swap_air_destruct = calls.destruct - c0[2] - res.remove_destruct
-        core.swap_node(p_swap, { name = "migrate_selftest:devkit_cb" })
+        core.swap_node(p_swap, { name = "devkit_selftest:devkit_cb" })
     end)
     if not ran then
         res.ok, res.reason = false, short(err)
@@ -284,7 +284,7 @@ local function sect_swap(_, done)
     end
     -- A swapped node must survive a few server steps.
     core.after(1, function()
-        res.swap_sticks_later = core.get_node(p_swap).name == "migrate_selftest:devkit_cb"
+        res.swap_sticks_later = core.get_node(p_swap).name == "devkit_selftest:devkit_cb"
         res.ok = res.swap_sticks and res.swap_sticks_later == true
         if not res.ok then res.reason = "swapped node did not stick" end
         done(res)

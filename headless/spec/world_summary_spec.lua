@@ -1,5 +1,5 @@
 -- busted spec: run from the repo root, `busted headless/spec`.
-local lib = dofile("headless/migrate_selftest/world_summary.lua")
+local lib = dofile("headless/selftest/world_summary.lua")
 
 local regs = {
     ["a:stone"] = { drawtype = "normal" },

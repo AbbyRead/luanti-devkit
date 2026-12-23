@@ -1,6 +1,6 @@
 -- Pure helpers for suite `world_grid`: skip reasons and the per-tag summary.
 -- No engine globals, so busted can test this with fakes. The summary is the
--- contract read by tools/headless/world_scan.py (`format` bumps on change).
+-- contract read by headless/world_scan.py (`format` bumps on change).
 
 local M = { FORMAT = 2 }
 

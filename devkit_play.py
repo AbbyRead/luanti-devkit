@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Add or remove a playable worktree of any git ref: `devkit play`.
+"""Add a playable worktree of any git ref: `devkit play`.
 
-    devkit play REF            add ../<prefix><REF> (detached worktree)
-    devkit play --remove REF   remove a worktree this command made
+    devkit play [--root DIR] REF            add ../<prefix><REF> (detached worktree)
 
 `devkit run` is headless; `play` is for looking at an old release in Luanti.
 It only adds a worktree beside the game folder and prints how to open it. It
@@ -10,10 +9,8 @@ never launches anything. The prefix comes from devkit_profile.py (`sbz_` for
 Skyblock: Zero), as for `devkit release`. A version REF is zero-padded in the
 folder name (sbz_003); name and title stay as the ref has them, so the worktree
 stays clean. Refuses when the folder or an older unpadded one already exists.
-`--remove` also finds the older unpadded and <prefix>play_<REF> folders. It
-deletes only a worktree this command made (marker file in the worktree's git
-admin dir, so the tree stays clean) and refuses when it has local changes.
-For a `devkit release` copy it names the command that removes it.
+`devkit remove` (devkit_installs.py) removes it again; it trusts the marker
+file written here in the worktree's git admin dir, so the tree stays clean.
 Warns when the parent folder is not named `games`.
 
 Ctrl-C or SIGTERM while adding removes the unfinished worktree.
@@ -35,8 +32,11 @@ import devkit_run as dr  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
-MARKER = "migrate_devkit_play"
-USAGE = "usage: devkit play REF\n       devkit play --remove REF"
+MARKER = "devkit_play"
+# Worktrees added before the rename stay removable.
+MARKERS = (MARKER, "migrate_devkit_play")
+USAGE = "usage: devkit play [--root DIR] REF"
+MOVED = "--remove is now `devkit remove [--into DIR] REF...`"
 
 
 def folder_name(ref, profile):
@@ -46,14 +46,17 @@ def folder_name(ref, profile):
 def build_parser():
     ap = dr._Parser(prog="devkit play", usage=USAGE[len("usage: "):],
                     description=__doc__.split("\n")[0])
-    ap.add_argument("--remove", action="store_true", help="remove the worktree made for REF")
+    ap.add_argument("--remove", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("ref", metavar="REF", nargs="?", help="branch, tag or commit")
+    ap.add_argument_group("game selection", paths.ROOT_NOTE)
     return ap
 
 
 def parse_args(argv):
     """Return the validated namespace; raise UsageError."""
     args = build_parser().parse_args(list(argv))
+    if args.remove:
+        raise dr.UsageError(MOVED)
     if not args.ref:
         raise dr.UsageError("missing REF")
     if not dr.REF_RE.match(args.ref):
@@ -98,7 +101,7 @@ def add(root, ref, git_fn=None, out=None, err=None):
         if not os.path.lexists(old):
             continue
         hint = release_hint(old, ref, profile) or (
-            "Remove it with `devkit play --remove %s` if this command made it." % ref)
+            "Remove it with `devkit remove %s` if devkit made it." % ref)
         print("devkit play: %s already exists; nothing changed.\n  %s" % (old, hint), file=err)
         return EXIT["usage"]
     rc, sha = git_fn(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
@@ -115,7 +118,7 @@ def add(root, ref, git_fn=None, out=None, err=None):
             with open(os.path.join(adm, MARKER), "w") as f:
                 f.write(ref + "\n")
         else:
-            print("devkit play: warning: no marker written; --remove will refuse this worktree", file=err)
+            print("devkit play: warning: no marker written; `devkit remove` will refuse this worktree", file=err)
     except KeyboardInterrupt:
         discard(root, folder, git_fn)
         print("devkit play: interrupted; %s %s" % (
@@ -130,7 +133,7 @@ def add(root, ref, git_fn=None, out=None, err=None):
           "  1. Restart Luanti if it is running (the game list is read at start).\n"
           "  2. The game list now has a second \"%s\" (same title; Luanti shows no path).\n"
           "     Pick the new one and make a new world.\n"
-          "To remove it: devkit play --remove %s" % (profile.title, ref), file=out)
+          "To remove it: devkit remove %s" % (profile.title, ref), file=out)
     return EXIT["ok"]
 
 
@@ -149,65 +152,18 @@ def release_hint(folder, ref, profile):
     games = os.path.dirname(folder)
     into = os.path.dirname(games) if os.path.basename(games) == "games" else "DIR"
     return ("`devkit release` made it. Remove it and its world with:\n"
-            "    devkit release --into %s --remove %s" % (shlex.quote(into), ref))
+            "    devkit remove --into %s %s" % (shlex.quote(into), ref))
 
 
 def marked_ref(adm):
     """The ref `add` recorded in the admin dir ADM, or None."""
-    try:
-        with open(os.path.join(adm, MARKER)) as f:
-            return f.read().strip()
-    except (OSError, TypeError):
-        return None
-
-
-def remove_one(root, folder, ref, legacy, profile, git_fn, out, err):
-    """Remove the worktree at FOLDER; return an exit code."""
-    def refuse(msg):
-        print("devkit play: %s\n  %s: nothing removed." % (msg, folder), file=err)
-        return EXIT["usage"]
-
-    if not os.path.isdir(folder):
-        return refuse("not a folder")
-    if not registered(root, folder, git_fn):
-        return refuse(release_hint(folder, ref, profile) or "not a worktree of this repo")
-    adm = admin_dir(folder, git_fn)
-    made = marked_ref(adm) if adm else None
-    # An old <prefix>play_4 is also the new name of ref "play_4": trust only the recorded ref.
-    if made is None or (legacy and made != ref):
-        return refuse("not made by `devkit play %s`" % ref)
-    rc, text = git_fn(folder, "status", "--porcelain")
-    if rc:
-        print("devkit play: git status failed:\n%s" % text.strip(), file=err)
-        return EXIT["error"]
-    if text.strip():
-        return refuse("local changes (commit, stash or discard them first)")
-    rc, text = git_fn(root, "worktree", "remove", folder)
-    if rc:
-        print("devkit play: git worktree remove failed:\n%s" % text.strip(), file=err)
-        return EXIT["error"]
-    git_fn(root, "worktree", "prune")
-    print("removed %s" % folder, file=out)
-    return EXIT["ok"]
-
-
-def remove(root, ref, git_fn=None, out=None, err=None):
-    """Remove the worktree(s) made for REF; return an exit code."""
-    out, err = out or sys.stdout, err or sys.stderr
-    git_fn = git_fn or dr.git
-    root = os.path.abspath(root)
-    parent = os.path.dirname(root)
-    profile = devkit_profile.load(root)
-    names = devkit_profile.install_names(ref)
-    wanted = [(os.path.join(parent, profile.prefix + n), False) for n in names]
-    wanted.append((os.path.join(parent, profile.prefix + "play_" + names[-1]), True))
-    found = [(f, legacy) for f, legacy in wanted if os.path.lexists(f)]
-    if not found:
-        print("devkit play: no such folder: %s\n  nothing removed. For a `devkit release` install use\n"
-              "  `devkit release --into DIR --remove %s`." % (wanted[0][0], ref), file=err)
-        return EXIT["usage"]
-    codes = [remove_one(root, f, ref, legacy, profile, git_fn, out, err) for f, legacy in found]
-    return EXIT["ok"] if EXIT["ok"] in codes else codes[0]
+    for name in MARKERS:
+        try:
+            with open(os.path.join(adm, name)) as f:
+                return f.read().strip()
+        except (OSError, TypeError):
+            pass
+    return None
 
 
 def main(argv, root=None, **kw):
@@ -220,8 +176,6 @@ def main(argv, root=None, **kw):
         print("devkit play: %s\n%s" % (e, USAGE), file=sys.stderr)
         return EXIT["usage"]
     root = paths.resolve_root(root)
-    if args.remove:
-        return remove(root, args.ref, **kw)
     restore = dr.install_handlers()
     try:
         return add(root, args.ref, **kw)

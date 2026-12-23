@@ -1,6 +1,6 @@
 -- Worldmod that makes a release world inspectable: dev chat commands, item
 -- browser, entity spawner, node tools and, on the first build, a node grid. Engine API only.
--- tools/devkit_release.py copies it into <world>/worldmods/showcase with the
+-- devkit_release.py copies it into <world>/worldmods/showcase with the
 -- modules it loads. Settings:
 --   devkit_command_prefix  prefix for the chat commands (letters, digits, _)
 --   showcase_build         true: lay out the world once, report, shut down

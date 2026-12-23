@@ -1,16 +1,20 @@
-"""Resolve project paths for the migration scripts (stdlib only).
+"""Resolve project paths for devkit (stdlib only).
 
-Root: $DEVKIT_ROOT, else dir of $MIGRATE_PROJECT, else the nearest dir above START holding
-migrate_project.json, else one holding mods/ and .git. Keys in the config are
+Root: $DEVKIT_ROOT, else dir of $DEVKIT_PROJECT, else the nearest dir above START holding
+devkit_project.json, else one holding mods/ and .git. The old names $MIGRATE_PROJECT and
+migrate_project.json still work. Keys in the config are
 paths relative to the root (or absolute); omitted keys use neutral defaults.
 Optional files are never required to exist.
 """
 import json
 import os
+import sys
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
-CONFIG_NAME = "migrate_project.json"
-ENV = "MIGRATE_PROJECT"
+CONFIG_NAME = "devkit_project.json"
+# Accept the pre-devkit file name; the new one wins.
+CONFIG_NAMES = (CONFIG_NAME, "migrate_project.json")
+ENV = "DEVKIT_PROJECT"
 ROOT_ENV = "DEVKIT_ROOT"
 
 DEFAULTS = {
@@ -21,19 +25,57 @@ DEFAULTS = {
     "progress": "migration/PROGRESS.md",
     "mods_dir": "mods",
     "index_dir": "migration/index",
-    "headless_worlds": "util_headless/worlds",
-    "headless_suites": "util_headless/suites",
+    "headless_worlds": "migration/headless/worlds",
+    "headless_suites": "migration/headless/suites",
     "headless_adapter": "migration/headless/adapter.lua",
-    "headless_conf": "util_headless/server.conf",
+    "headless_conf": "migration/headless/server.conf",
     "project_tests": "migration/tests",
     "baked_mod": "mods/legacy_content",
     "game_version_file": "migration/game_version.lua",
     "tools": TOOLS,
 }
 KEYS = tuple(DEFAULTS)
-# Config keys that hold an object, not a path. `baked_glue` feeds `migrate bake`
-# (bake.py validates it); it is not part of source_hash: re-bake after changing it.
+# Config keys that hold an object, not a path. devkit ignores `baked_glue`; it and
+# the migration keys above stay accepted so shared project files keep loading.
 OBJECT_KEYS = ("baked_glue",)
+# Accepted and ignored: tells other tools where devkit is installed.
+IGNORED_KEYS = ("devkit_dir",)
+
+
+# headless_* files left unset in the config come from the first of these folders
+# that holds them; new ones go in the first folder that exists, else the last.
+HEADLESS_BASES = ("util_headless", "migration/headless")
+HEADLESS_ITEMS = {
+    "headless_worlds": "worlds",
+    "headless_suites": "suites",
+    "headless_adapter": "adapter.lua",
+    "headless_conf": "server.conf",
+}
+_warned = set()
+
+
+def headless_default(root, key):
+    """The default path of headless KEY, relative to ROOT."""
+    item = HEADLESS_ITEMS[key]
+    for base in HEADLESS_BASES:
+        if os.path.exists(os.path.join(root, base, item)):
+            return base + "/" + item
+    for base in HEADLESS_BASES:
+        if os.path.isdir(os.path.join(root, base)):
+            return base + "/" + item
+    return HEADLESS_BASES[-1] + "/" + item
+
+
+def _warn_both(root, keys_set):
+    """Say once per process which folder wins when a project has both."""
+    if root in _warned or set(HEADLESS_ITEMS) <= set(keys_set):
+        return
+    if not all(os.path.isdir(os.path.join(root, b)) for b in HEADLESS_BASES):
+        return
+    _warned.add(root)
+    used = ", ".join(headless_default(root, k) for k in HEADLESS_ITEMS if k not in keys_set)
+    sys.stderr.write("warning: %s has both %s/ and %s/; using %s. Merge them or set the headless_* keys.\n"
+                     % (root, HEADLESS_BASES[0], HEADLESS_BASES[1], used))
 
 
 class Project:
@@ -46,7 +88,9 @@ class Project:
         self.root = os.path.abspath(root)
         self.config = config
         for key in KEYS:
-            val = (data or {}).get(key, DEFAULTS[key])
+            val = (data or {}).get(key)
+            if val is None:
+                val = headless_default(self.root, key) if key in HEADLESS_ITEMS else DEFAULTS[key]
             setattr(self, key, os.path.normpath(os.path.join(self.root, val)))
         glue = (data or {}).get("baked_glue", {})
         if not isinstance(glue, dict):
@@ -58,11 +102,25 @@ class Project:
         return os.path.relpath(path, self.root).replace(os.sep, "/")
 
 
+def getenv(name, env=None):
+    """$DEVKIT_<name>, else the legacy $MIGRATE_<name>; "" when neither is set."""
+    env = os.environ if env is None else env
+    return env.get("DEVKIT_" + name) or env.get("MIGRATE_" + name) or ""
+
+
+def _config_in(d):
+    for name in CONFIG_NAMES:
+        path = os.path.join(d, name)
+        if os.path.isfile(path):
+            return path
+    return None
+
+
 def _walk_up(start):
     d = os.path.abspath(start)
     found_game = None
     while True:
-        if os.path.isfile(os.path.join(d, CONFIG_NAME)):
+        if _config_in(d):
             return d
         if found_game is None and os.path.isdir(os.path.join(d, "mods")) and os.path.exists(os.path.join(d, ".git")):
             found_game = d
@@ -77,7 +135,7 @@ def find_root(start=None):
     env = os.environ.get(ROOT_ENV)
     if env:
         return os.path.abspath(env)
-    env = os.environ.get(ENV)
+    env = getenv("PROJECT")
     if env:
         return os.path.dirname(os.path.abspath(env))
     for s in ([start] if start else [os.getcwd(), TOOLS]):
@@ -88,30 +146,37 @@ def find_root(start=None):
 
 
 def load(root=None, config=None):
-    """Project for ROOT (default: found) and CONFIG (default: $MIGRATE_PROJECT or ROOT/migrate_project.json)."""
-    config = config or os.environ.get(ENV)
+    """Project for ROOT (default: found) and CONFIG (default: $DEVKIT_PROJECT or ROOT/devkit_project.json)."""
+    config = config or getenv("PROJECT")
     if config:
         config = os.path.abspath(config)
         root = root or os.path.dirname(config)
     root = root or find_root() or os.getcwd()
     if not config:
-        cand = os.path.join(root, CONFIG_NAME)
-        config = cand if os.path.isfile(cand) else None
+        config = _config_in(root)
     data = {}
     if config:
         with open(config, encoding="utf-8") as f:
             data = json.load(f)
         if not isinstance(data, dict):
             raise ValueError("%s: expected a JSON object" % config)
-        bad = sorted(set(data) - set(KEYS) - set(OBJECT_KEYS))
+        bad = sorted(set(data) - set(KEYS) - set(OBJECT_KEYS) - set(IGNORED_KEYS))
         if bad:
             raise ValueError("%s: unknown keys: %s" % (config, ", ".join(bad)))
-    return Project(root, config, data)
+    project = Project(root, config, data)
+    _warn_both(project.root, data)
+    return project
 
 
 def resolve_root(root=None):
     """ROOT as given, else the found repo root, else the current directory."""
     return os.path.abspath(root) if root else (find_root() or os.getcwd())
+
+
+# Shared by the --help texts; devkit.py takes --root off before a command sees it.
+ROOT_NOTE = ("--root DIR or --root=DIR picks the game repo (ROOT); it may go anywhere before `--`. "
+             "Without it: $%s, else the folder of $%s, else a search upward from the current directory."
+             % (ROOT_ENV, ENV))
 
 
 SPECIAL = ("root", "config")
@@ -120,7 +185,6 @@ SPECIAL = ("root", "config")
 def main(argv=None):
     """CLI: paths.py --get KEY [--rel] [--root DIR] [--start DIR]; print one path."""
     import argparse
-    import sys
 
     ap = argparse.ArgumentParser(description="Print one resolved project path.")
     ap.add_argument("--get", required=True, metavar="KEY", help="one of: " + ", ".join(SPECIAL + KEYS))

@@ -1,4 +1,4 @@
--- Node grid for migration checks: layout, filter parsing, batched placement and
+-- Node grid for testing: layout, filter parsing, batched placement and
 -- the on_construct pass. Engine API (`core.*`) only: no game globals, no mod
 -- dependencies. Like dump.lua it is loaded with loadfile, so it also works on
 -- any release:
@@ -19,7 +19,7 @@
 --
 -- Options (all optional):
 --   accessible_nodes  function returning a list of node names. A dump module
---                     (migrate_dump_lib) works as is. Without one, or when it
+--                     (devkit_dump_lib) works as is. Without one, or when it
 --                     fails, the core rule applies: description present, not
 --                     hidden from creative, unless it is a craft output.
 --                     A failing adapter is recorded in `meta.adapter_error`.

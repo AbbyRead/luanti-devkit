@@ -13,14 +13,10 @@ and the HEAD dump, and writes `<out-dir>/<TAG>.json` (default
      "items":    [{"name", "kind", "status", "target"}],  every registered item
      "entities": [{"name", "status"}]}
 
-Legacy means registered in TAG and, in HEAD, either not registered (status
-`alias` with its final `target`, or `gone`) or, for entities only, a stub that
-HEAD still registers (status `stub`). `items` includes the nodes (a node is an
+Legacy means registered in TAG and not registered in HEAD (status `alias` with
+its final `target`, or `gone`; entities are always `gone`). `items` includes the nodes (a node is an
 item too); `kind` is node, craftitem, tool or other. Builtin names and names
-without a `mod:name` shape are skipped, like history_names.py does.
-
-HEAD stub entities are read from `compat_inventory.py --root DIR` (the
-"Stub and legacy-namespace entities" table), so they follow the source.
+without a `mod:name` shape are skipped.
 
 Exit codes: 0 ok, 2 bad input.
 """
@@ -29,7 +25,6 @@ import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,27 +74,7 @@ def final_target(aliases, name):
     return None if name in seen else name
 
 
-def stub_entities(root):
-    """Names in compat_inventory's stub table for the repo at ROOT."""
-    script = os.path.join(HERE, "compat_inventory.py")
-    if not os.path.isfile(script):  # ships with migrate; without it there are no stubs
-        return []
-    res = subprocess.run([sys.executable, script, "--root", root], capture_output=True, text=True)
-    if res.returncode not in (0, 1):
-        fail("compat_inventory.py failed: %s" % res.stderr.strip()[:200])
-    names = []
-    inside = False
-    for line in res.stdout.splitlines():
-        if line.startswith("## "):
-            inside = line.startswith("## Stub and legacy-namespace")
-            continue
-        m = re.match(r"^\| `?([^`|\s]+:[^`|\s]+)`? \|", line)
-        if inside and m:
-            names.append(m.group(1))
-    return names
-
-
-def legacy(tag_dump, head_dump, stubs):
+def legacy(tag_dump, head_dump):
     """Return (items, nodes, entities) lists for one tag."""
     head_items = registered_items(head_dump)
     aliases = head_dump.get("aliases") or {}
@@ -118,8 +93,6 @@ def legacy(tag_dump, head_dump, stubs):
             continue
         if name not in head_ents:
             ents.append({"name": name, "status": "gone"})
-        elif name in stubs:
-            ents.append({"name": name, "status": "stub"})
     return items, nodes, ents
 
 
@@ -127,7 +100,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("tags", nargs="*", default=DEFAULT_TAGS)
     ap.add_argument("--head", default=None)
-    ap.add_argument("--root", default=None, help="repo root for the stub scan")
+    ap.add_argument("--root", default=None, help="game repo root")
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--dumps", default=None)
     args = ap.parse_args(argv)
@@ -138,11 +111,10 @@ def main(argv=None):
     args.out_dir = args.out_dir or os.path.join(proj.headless_worlds, "..", "fixture_names")
 
     head = load(args.head)
-    stubs = set(stub_entities(args.root))
     os.makedirs(args.out_dir, exist_ok=True)
     for tag in args.tags:
         dump = load(os.path.join(args.dumps, "registry_%s.json" % tag))
-        items, nodes, ents = legacy(dump, head, stubs)
+        items, nodes, ents = legacy(dump, head)
         out = {"tag": tag, "nodes": nodes, "items": items, "entities": ents}
         path = os.path.join(args.out_dir, "%s.json" % tag)
         with open(path, "w", encoding="utf-8") as f:

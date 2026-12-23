@@ -16,6 +16,7 @@ import devkit_profile  # noqa: E402
 import devkit_release as rel  # noqa: E402
 
 SBZ = devkit_profile.BUILTIN["skyblock_zero"]
+os.environ.pop(rel.INTO_ENV, None)  # the tests must not depend on the caller's setting
 
 
 class Temp(unittest.TestCase):
@@ -26,18 +27,55 @@ class Temp(unittest.TestCase):
     def path(self, *parts):
         return os.path.join(self.tmp, *parts)
 
+    def install(self, ref):
+        """A game and world as `release` leaves them."""
+        game = self.path("games", "sbz_" + ref)
+        os.makedirs(game)
+        with open(os.path.join(game, "game.conf"), "w") as f:
+            f.write("name = sbz_%s\ntitle = SBZ_%s\n" % (ref, ref))
+        world = self.path("worlds", "SBZ_" + ref)
+        rel.install_mod(world)
+        with open(os.path.join(world, "world.mt"), "w") as f:
+            f.write(rel.world_mt(ref, SBZ))
+        return game, world
+
 
 class ArgTests(unittest.TestCase):
     def test_defaults(self):
         args = rel.parse_args(["--into", "d", "1", "46.1"])
         self.assertEqual((args.center, args.refs), ("0,0,0", ["1", "46.1"]))
 
+    def test_timeout_range_and_default(self):
+        base = ["--into", "d", "1"]
+        self.assertEqual(rel.parse_args(base).timeout, 200)
+        for good in ("10", "270"):
+            self.assertEqual(rel.parse_args(["--timeout", good] + base).timeout, int(good))
+        for bad in ("9", "271"):
+            with self.assertRaisesRegex(rel.dr.UsageError, "10..270", msg=bad):
+                rel.parse_args(["--timeout", bad] + base)
+
     def test_refused(self):
         for argv in (["1"], ["--into", "d"], ["--into", "d", "--all", "1"],
                      ["--into", "d", "--center", "1,2", "1"], ["--into", "d", "-x"],
-                     ["--into", "d", "--update", "--center", "0,0,0"]):
+                     ["--into=", "1"]):
             with self.assertRaises(rel.dr.UsageError, msg=argv):
                 rel.parse_args(argv)
+
+    def test_into_defaults_to_the_env_var(self):
+        with mock.patch.dict(os.environ, {rel.INTO_ENV: "d"}):
+            self.assertEqual(rel.parse_args(["1"]).into, os.path.abspath("d"))
+            self.assertEqual(rel.parse_args(["--into", "e", "1"]).into, os.path.abspath("e"))
+        with mock.patch.dict(os.environ, {rel.INTO_ENV: ""}), self.assertRaises(rel.dr.UsageError):
+            rel.parse_args(["1"])
+
+    def test_old_flags_name_the_new_command(self):
+        for flag, command in (("--update", "devkit update [--into DIR] [REF...]"),
+                              ("--remove", "devkit remove [--into DIR] REF...")):
+            for argv in ([flag], [flag, "1"], ["--into", "d", flag, "--all"],
+                         ["--into", "d", flag, "--layout", "spiral", "1"]):
+                with self.assertRaises(rel.dr.UsageError, msg=argv) as raised:
+                    rel.parse_args(argv)
+                self.assertIn(command, str(raised.exception))
 
 
 class ConfTests(unittest.TestCase):
@@ -66,7 +104,7 @@ class ConfTests(unittest.TestCase):
     def test_layout_option(self):
         self.assertEqual(rel.parse_args(["--into", "d", "v1"]).layout, "diagonal")
         self.assertEqual(rel.parse_args(["--into", "d", "--layout", "spiral", "v1"]).layout, "spiral")
-        for bad in (["--layout", "ring", "v1"], ["--layout", "spiral", "--update"]):
+        for bad in (["--layout", "ring", "v1"], ["--layout", "spiral"]):
             with self.assertRaises((rel.dr.UsageError, SystemExit)), contextlib.redirect_stderr(io.StringIO()):
                 rel.parse_args(["--into", "d"] + bad)
 
@@ -86,18 +124,6 @@ class ModTests(Temp):
         self.assertFalse(os.path.exists(os.path.join(mod, "stale.lua")))
         self.assertEqual(os.listdir(os.path.join(world, "worldmods")), [rel.MOD])
         self.assertTrue(rel.is_showcase_world(world))
-
-    def test_update_keeps_other_files_and_refuses_foreign_worlds(self):
-        world = self.path("worlds", "SBZ_1")
-        rel.install_mod(world)
-        with open(os.path.join(world, "map.sqlite"), "w") as f:
-            f.write("map")
-        os.makedirs(self.path("worlds", "SBZ_2"))
-        self.assertEqual(rel.showcase_worlds(self.tmp, SBZ), ["1"])
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(rel.update(self.tmp, ["1", "2"], SBZ), ["2"])
-        with open(os.path.join(world, "map.sqlite")) as f:
-            self.assertEqual(f.read(), "map")
 
 
 class BuildTests(Temp):
@@ -138,61 +164,6 @@ class BuildTests(Temp):
         self.assertTrue(line.startswith("FAIL timed out"))
 
 
-class RemoveTests(Temp):
-    def install(self, ref):
-        game = self.path("games", "sbz_" + ref)
-        os.makedirs(game)
-        with open(os.path.join(game, "game.conf"), "w") as f:
-            f.write("name = sbz_%s\ntitle = SBZ_%s\n" % (ref, ref))
-        world = self.path("worlds", "SBZ_" + ref)
-        rel.install_mod(world)
-        with open(os.path.join(world, "world.mt"), "w") as f:
-            f.write(rel.world_mt(ref, SBZ))
-        return game, world
-
-    def test_removes_game_world_and_staging_of_one_ref(self):
-        game, world = self.install("1")
-        other = self.install("2")
-        stage = self.path(rel.STAGING, "1")
-        os.makedirs(stage)
-        self.assertTrue(rel.remove(self.tmp, "1", SBZ).startswith("removed"))
-        self.assertFalse(any(os.path.exists(p) for p in (game, world, stage)))
-        self.assertTrue(all(os.path.isdir(p) for p in other))
-
-    def test_removes_a_half_left_over(self):
-        game, world = self.install("1")
-        shutil.rmtree(game)
-        self.assertTrue(rel.remove(self.tmp, "1", SBZ).startswith("removed"))
-        self.assertFalse(os.path.exists(world))
-
-    def test_refuses_both_when_one_is_foreign(self):
-        game, world = self.install("1")
-        with open(os.path.join(game, ".git"), "w") as f:
-            f.write("gitdir: x\n")
-        line = rel.remove(self.tmp, "1", SBZ)
-        self.assertIn("devkit play --remove 1", line)
-        self.assertTrue(os.path.isdir(game) and os.path.isdir(world))
-        os.remove(os.path.join(game, ".git"))
-        shutil.rmtree(os.path.join(world, "worldmods"))
-        self.assertTrue(rel.remove(self.tmp, "1", SBZ).startswith("FAIL"))
-        self.assertTrue(os.path.isdir(game) and os.path.isdir(world))
-
-    def test_nothing_to_remove(self):
-        self.assertIn("nothing to remove", rel.remove(self.tmp, "9", SBZ))
-
-    def test_cli(self):
-        self.install("1")
-        args = rel.parse_args(["--into", self.tmp, "--remove", "1", "9"])
-        with mock.patch.object(rel.devkit_profile, "load", lambda root: SBZ), \
-                contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(rel.run("root", args), rel.EXIT["unsupported"])
-        self.assertEqual(os.listdir(self.path("games")), [])
-        for bad in (["--remove"], ["--remove", "--all"], ["--remove", "--update", "1"],
-                    ["--remove", "--layout", "spiral", "1"]):
-            with self.assertRaises(rel.dr.UsageError, msg=bad):
-                rel.parse_args(["--into", "d"] + bad)
-
-
 class NameTests(unittest.TestCase):
     def test_versions_are_padded(self):
         for ref, name in (("3", "003"), ("45.1", "045.1"), ("003", "003"), ("100", "100")):
@@ -202,29 +173,17 @@ class NameTests(unittest.TestCase):
         self.assertEqual(devkit_profile.install_names("100"), ["100"])
 
     def test_other_refs_are_unchanged(self):
-        for ref in ("migrate", "v3", "1d5074f1", "1234567", "3~1"):
+        for ref in ("main", "v3", "1d5074f1", "1234567", "3~1"):
             self.assertIsNone(devkit_profile.version_of(ref), ref)
             self.assertEqual(devkit_profile.install_names(ref), [devkit_profile.safe_name(ref)])
 
 
 class OldNameTests(Temp):
-    install = RemoveTests.install
-
     def test_skip_names_the_removal_command(self):
         game, _ = self.install("3")
         reason = rel.skip_reason(self.tmp, "3", SBZ)
         self.assertIn(game, reason)
-        self.assertIn("--remove 3", reason)
-
-    def test_remove_finds_both_spellings(self):
-        paths = self.install("3") + self.install("003")
-        self.assertTrue(rel.remove(self.tmp, "3", SBZ).startswith("removed"))
-        self.assertFalse(any(os.path.exists(p) for p in paths))
-
-    def test_update_finds_old_names(self):
-        self.install("3")
-        self.assertEqual(rel.update_names(self.tmp, ["3"], SBZ), ["3"])
-        self.assertEqual(rel.update_names(self.tmp, ["4"], SBZ), ["004"])
+        self.assertIn("devkit remove --into %s 3" % self.tmp, reason)
 
 
 class IconTests(Temp):
@@ -244,10 +203,8 @@ class IconTests(Temp):
         self.assertIn("ImageMagick is required", err)
         self.assertEqual(os.listdir(self.tmp), [])
 
-    def test_not_needed_for_other_refs_or_removal(self):
-        self.assertNotIn("ImageMagick", self.run_release("migrate")[1])
-        for flag in ("--remove", "--update"):
-            self.assertNotIn("ImageMagick", self.run_release(flag, "3")[1])
+    def test_not_needed_for_other_refs(self):
+        self.assertNotIn("ImageMagick", self.run_release("main")[1])
 
     def test_install_help_per_os(self):
         for platform, word in (("darwin", "brew"), ("linux", "apt"), ("win32", "winget")):

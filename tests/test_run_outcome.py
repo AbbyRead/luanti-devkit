@@ -122,15 +122,15 @@ class ClassifyRunTest(unittest.TestCase):
         return ro.classify_run(text)["reason"]
 
     def test_error_is_first_line_without_run_dir(self):
-        run = "/tmp/devkit_run.0l4lt3kc/migrate_headless.vJSzQb"
-        tail = "...ate_headless.vJSzQb/world/suites_extra/s.lua:59: boom"
+        run = "/tmp/devkit_run.0l4lt3kc/devkit_headless.vJSzQb"
+        tail = "...kit_headless.vJSzQb/world/suites_extra/s.lua:59: boom"
         for err in (run + "/world/suites_extra/s.lua:59: boom", tail):
             res = {"ok": False, "errors": [err + "\nstack traceback:\n\t" + tail]}
             self.assertEqual(self.reason(res, run), "world/suites_extra/s.lua:59: boom")
 
     def test_foreign_short_paths_are_kept(self):
         for text in ("...other/world/a.lua:1: x", "wait...", ".../mods/a.lua:2: y"):
-            self.assertEqual(ro.strip_run_dir(text, "/tmp/r/migrate_headless.ab"), text)
+            self.assertEqual(ro.strip_run_dir(text, "/tmp/r/devkit_headless.ab"), text)
 
     def test_errors_beyond_two_are_counted(self):
         res = {"ok": False, "errors": ["e%d" % i for i in range(9)]}

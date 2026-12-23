@@ -13,10 +13,10 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
+import devkit  # noqa: E402
 import devkit_play as dp  # noqa: E402
 import devkit_profile  # noqa: E402
 import devkit_run as dr  # noqa: E402
-import migrate  # noqa: E402
 
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@x", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
@@ -62,7 +62,7 @@ class AddTest(Base):
         self.assertTrue(os.path.isfile(os.path.join(self.folder, "game.conf")))
         self.assertIn(self.folder, out)
         self.assertIn("Restart Luanti", out)
-        self.assertIn("--remove v1", out)
+        self.assertIn("devkit remove v1", out)
         head = subprocess.run(["git", "-C", self.folder, "symbolic-ref", "-q", "HEAD"],
                               stdout=subprocess.PIPE).returncode
         self.assertNotEqual(head, 0, "HEAD must be detached")
@@ -91,7 +91,6 @@ class AddTest(Base):
         os.rmdir(old)
         self.assertEqual(self.call(dp.add, "3")[0], 0)
         self.assertTrue(os.path.isdir(os.path.join(self.parent, "sbz_003")))
-        self.assertEqual(self.call(dp.remove, "3")[0], 0)
 
     def test_ref_is_sanitized_in_the_folder_name(self):
         profile = devkit_profile.load(self.root)
@@ -125,88 +124,6 @@ class OddParentTest(Base):
         self.assertTrue(os.path.isdir(self.folder))
 
 
-class RemoveTest(Base):
-    def test_removes_what_add_made(self):
-        self.call(dp.add, "v1")
-        rc, out, err = self.call(dp.remove, "v1")
-        self.assertEqual((rc, err), (0, ""))
-        self.assertFalse(os.path.exists(self.folder))
-        listing = subprocess.run(["git", "-C", self.root, "worktree", "list"], stdout=subprocess.PIPE,
-                                 universal_newlines=True).stdout
-        self.assertNotIn("sbz_v1", listing)
-
-    def test_refuses_local_changes(self):
-        self.call(dp.add, "v1")
-        with open(os.path.join(self.folder, "game.conf"), "a") as f:
-            f.write("x\n")
-        rc, _, err = self.call(dp.remove, "v1")
-        self.assertEqual(rc, 64)
-        self.assertIn("local changes", err)
-        self.assertTrue(os.path.isdir(self.folder))
-
-    def test_refuses_untracked_files(self):
-        self.call(dp.add, "v1")
-        open(os.path.join(self.folder, "new.txt"), "w").close()
-        rc, _, err = self.call(dp.remove, "v1")
-        self.assertEqual(rc, 64)
-        self.assertTrue(os.path.isdir(self.folder))
-
-    def test_refuses_worktree_it_did_not_make(self):
-        sh(self.root, "worktree", "add", "--detach", self.folder, "v1")
-        rc, _, err = self.call(dp.remove, "v1")
-        self.assertEqual(rc, 64)
-        self.assertIn("not made by", err)
-        self.assertTrue(os.path.isdir(self.folder))
-
-    def test_refuses_plain_folder(self):
-        os.makedirs(self.folder)
-        rc, _, err = self.call(dp.remove, "v1")
-        self.assertEqual(rc, 64)
-        self.assertIn("not a worktree of this repo", err)
-        self.assertTrue(os.path.isdir(self.folder))
-
-    def test_refuses_missing_folder(self):
-        rc, _, err = self.call(dp.remove, "v1")
-        self.assertEqual(rc, 64)
-        self.assertIn("no such folder", err)
-
-    def test_clean_checkout_survives_add_after_remove(self):
-        self.call(dp.add, "v1")
-        self.call(dp.remove, "v1")
-        rc, _, _ = self.call(dp.add, "v1")
-        self.assertEqual(rc, 0)
-
-
-    def legacy(self, name, ref):
-        """A worktree as the old `play` made it."""
-        folder = os.path.join(self.parent, name)
-        sh(self.root, "worktree", "add", "--detach", folder, "v1")
-        with open(os.path.join(dp.admin_dir(folder, dr.git), dp.MARKER), "w") as f:
-            f.write(ref + "\n")
-        return folder
-
-    def test_removes_the_old_play_folder_name(self):
-        folder = self.legacy("sbz_play_v1", "v1")
-        rc, _, err = self.call(dp.remove, "v1")
-        self.assertEqual((rc, err), (0, ""))
-        self.assertFalse(os.path.exists(folder))
-
-    def test_keeps_the_worktree_of_a_ref_named_like_the_old_folder(self):
-        folder = self.legacy("sbz_play_v1", "play_v1")
-        rc, _, _ = self.call(dp.remove, "v1")
-        self.assertEqual(rc, 64)
-        self.assertTrue(os.path.isdir(folder))
-
-    def test_names_the_command_for_a_release_copy(self):
-        os.makedirs(self.folder)
-        with open(os.path.join(self.folder, "game.conf"), "w") as f:
-            f.write("name = sbz_v1\ntitle = SBZ_v1\n")
-        rc, _, err = self.call(dp.remove, "v1")
-        self.assertEqual(rc, 64)
-        self.assertIn("devkit release --into %s --remove v1" % self.tmp.name, err)
-        self.assertTrue(os.path.isdir(self.folder))
-
-
 class ProfileTest(unittest.TestCase):
     def load(self, conf):
         with tempfile.TemporaryDirectory() as root:
@@ -230,19 +147,24 @@ class CliTest(Base):
         return rc, err.getvalue()
 
     def test_usage_errors(self):
-        for argv in ([], ["--remove"], ["bad ref"], ["--bogus", "v1"], ["-x"]):
+        for argv in ([], ["bad ref"], ["--bogus", "v1"], ["-x"]):
             rc, err = self.run_main(*argv)
             self.assertEqual(rc, 64, argv)
             self.assertIn("usage: devkit play", err)
 
     def test_front_door_dispatches_play(self):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            rc = migrate.main(["--root", self.root, "devkit", "play", "v1"])
+            rc = devkit.main(["--root", self.root, "play", "v1"])
             self.assertEqual(rc, 0)
             self.assertTrue(os.path.isdir(self.folder))
-            rc = migrate.main(["--root", self.root, "devkit", "play", "--remove", "v1"])
-        self.assertEqual(rc, 0)
-        self.assertFalse(os.path.exists(self.folder))
+
+    def test_old_remove_flag_names_the_new_command(self):
+        self.run_main("v1")
+        for argv in (["--remove", "v1"], ["v1", "--remove"], ["--remove"]):
+            rc, err = self.run_main(*argv)
+            self.assertEqual(rc, 64, argv)
+            self.assertIn("devkit remove [--into DIR] REF...", err)
+        self.assertTrue(os.path.isdir(self.folder))
 
 
 class InterruptTest(Base):

@@ -1,23 +1,33 @@
--- migrate_selftest: headless suite runner. Lives in <world>/worldmods (copied by
--- headless/run.sh), so it works inside old tags unchanged. The name is historic:
--- the game needs no migrate mod.
+-- devkit_selftest: headless suite runner. Lives in <world>/worldmods (copied by
+-- headless/run.sh), so it works inside old tags unchanged.
 
-local modpath = core.get_modpath("migrate_selftest")
+local modpath = core.get_modpath("devkit_selftest")
 local worldpath = core.get_worldpath()
 local settings = core.settings
 
-local suite_name = settings:get("migrate_selftest_suite") or "boot"
-local timeout = tonumber(settings:get("migrate_selftest_timeout")) or 120
-local settle_steps = tonumber(settings:get("migrate_selftest_steps")) or 5
-local radius = tonumber(settings:get("migrate_selftest_emerge")) or 32
-local label = settings:get("migrate_selftest_label")
+-- Compat: mirror devkit_* settings to migrate_* for outside suites that read the old names.
+local MIRRORED = { selftest = true, dump = true, load = true, fixture = true }
+for _, key in ipairs(settings:get_names()) do
+    local rest = key:match("^devkit_(.+)$")
+    if rest and MIRRORED[rest:match("^%a+")] then settings:set("migrate_" .. rest, settings:get(key)) end
+end
+
+local suite_name = settings:get("devkit_selftest_suite") or "boot"
+local timeout = tonumber(settings:get("devkit_selftest_timeout")) or 120
+local settle_steps = tonumber(settings:get("devkit_selftest_steps")) or 5
+local radius = tonumber(settings:get("devkit_selftest_emerge")) or 32
+local label = settings:get("devkit_selftest_label")
 
 -- Suites come from ./suites, then from the extra dir run.sh copied into the world
--- (migrate_selftest_suites_dir). A suite may ship <name>_defs.lua beside it: it
+-- (devkit_selftest_suites_dir). A suite may ship <name>_defs.lua beside it: it
 -- registers content, so it runs now, at load time ("-- depends:" orders it, see run.sh).
 local suites_dirs = { modpath .. "/suites" }
-local extra_dir = settings:get("migrate_selftest_suites_dir")
+local extra_dir = settings:get("devkit_selftest_suites_dir")
 if extra_dir and extra_dir ~= "" then suites_dirs[#suites_dirs + 1] = extra_dir end
+-- Then the DEVKIT_SUITES_PATH dirs (world copies suites_path_N, see run.sh).
+for n = 1, tonumber(settings:get("devkit_selftest_path_count")) or 0 do
+    suites_dirs[#suites_dirs + 1] = worldpath .. "/suites_path_" .. n
+end
 
 ---@param name string
 ---@param suffix string
@@ -43,13 +53,13 @@ local finished = false
 local mods_loaded = false
 local started_at = os.time()
 
--- Optional game adapter (migrate_dump_adapter, a world copy), for dumps and
+-- Optional game adapter (devkit_dump_adapter, a world copy), for dumps and
 -- the version facts of the result file.
 local adapter_cache
 local function load_adapter()
     if adapter_cache == nil then
         adapter_cache = false
-        local path = settings:get("migrate_dump_adapter")
+        local path = settings:get("devkit_dump_adapter")
         if path and path ~= "" then
             local chunk, err = loadfile(path)
             local ok, res = false, err
@@ -57,7 +67,7 @@ local function load_adapter()
             if ok and type(res) == "table" then
                 adapter_cache = res
             else
-                core.log("error", "[migrate_selftest] cannot load adapter " .. path .. ": " .. tostring(res))
+                core.log("error", "[devkit_selftest] cannot load adapter " .. path .. ": " .. tostring(res))
             end
         end
     end
@@ -73,22 +83,40 @@ local function adapter_fact(name)
     if ok then return value end
 end
 
----Load the registry dump module (world copy at migrate_dump_lib) with the adapter.
+-- Extra dump sections (world copies dump_extra_N.lua, see run.sh). A file that
+-- does not load fails the dump through dump_extra_error.
+local function load_extras()
+    local list = {}
+    for i = 1, tonumber(settings:get("devkit_dump_extra_count")) or 0 do
+        local path = worldpath .. "/dump_extra_" .. i .. ".lua"
+        local chunk, err = loadfile(path)
+        local ok, res = false, err
+        if chunk then ok, res = pcall(chunk) end
+        if not (ok and type(res) == "table" and type(res.dump_extra) == "function") then
+            local why = "cannot load dump extra " .. i .. ": " .. tostring(ok and "no dump_extra function" or res)
+            res = { dump_extra = function() error(why, 0) end }
+        end
+        list[#list + 1] = res
+    end
+    return list
+end
+
+---Load the registry dump module (world copy at devkit_dump_lib) with the adapter.
 ---@return table? lib
 ---@return string? err
 local function dump_lib()
-    local chunk, err = loadfile(settings:get("migrate_dump_lib") or "")
+    local chunk, err = loadfile(settings:get("devkit_dump_lib") or "")
     if not chunk then return nil, "cannot load dump.lua: " .. tostring(err) end
-    return chunk({ adapter = load_adapter() or {}, devkit = true })
+    return chunk({ adapter = load_adapter() or {}, extras = load_extras(), devkit = true })
 end
 
----Load the node_grid module (world copy at migrate_devkit_lib). Never raises.
+---Load the node_grid module (world copy at devkit_lib). Never raises.
 ---@param opts table? passed to node_grid.lua (e.g. accessible_nodes)
 ---@return table grid module, or { ok = false, reason = string }
 local function devkit(opts)
-    local path = settings:get("migrate_devkit_lib") or ""
+    local path = settings:get("devkit_lib") or ""
     if path == "" then
-        return { ok = false, reason = "migrate_devkit_lib is not set" }
+        return { ok = false, reason = "devkit_lib is not set" }
     end
     -- Mod security raises on blocked paths instead of returning nil, err.
     local loaded, chunk, err = pcall(loadfile, path)
@@ -103,9 +131,9 @@ local function devkit(opts)
     return grid
 end
 
--- Words of `migrate_selftest_args` (from `devkit run REF SUITE ARGS`).
+-- Words of `devkit_selftest_args` (from `devkit run REF [SUITE] [ARGS] [-- ARGS]`).
 local suite_args = {}
-for word in (settings:get("migrate_selftest_args") or ""):gmatch("%S+") do
+for word in (settings:get("devkit_selftest_args") or ""):gmatch("%S+") do
     suite_args[#suite_args + 1] = word
 end
 
@@ -128,10 +156,10 @@ local function finish(ok, results)
     }
     local path = worldpath .. "/selftest_" .. suite_name .. ".json"
     if not core.safe_file_write(path, core.write_json(out, true)) then
-        core.log("error", "[migrate_selftest] could not write " .. path)
+        core.log("error", "[devkit_selftest] could not write " .. path)
     end
-    core.log("action", "[migrate_selftest] " .. suite_name .. (out.ok and " ok" or " FAILED"))
-    core.request_shutdown("migrate_selftest finished", false, 0)
+    core.log("action", "[devkit_selftest] " .. suite_name .. (out.ok and " ok" or " FAILED"))
+    core.request_shutdown("devkit_selftest finished", false, 0)
 end
 
 local function read_log()
@@ -191,21 +219,6 @@ local function emerge_then(done)
     if not ok then
         errors[#errors + 1] = "emerge failed: " .. tostring(err)
         finish(false)
-    end
-end
-
--- Opt-in (migrate_selftest_lenient_migrate = true): log the strict-mode abort of
--- migrate.finish() instead of dying, so a dump can show the findings.
--- finish() raises after it stored its findings and logged them.
-local migrate = rawget(_G, "migrate")
-if settings:get_bool("migrate_selftest_lenient_migrate", false) and type(migrate) == "table" and type(migrate.finish) == "function" then
-    local finish_migrate = migrate.finish
-    migrate.finish = function(...)
-        local ok, err = pcall(finish_migrate, ...)
-        if not ok then
-            core.log("warning", "[migrate_selftest] migrate.finish aborted (ignored): " .. tostring(err):sub(1, 200))
-        end
-        return {}
     end
 end
 

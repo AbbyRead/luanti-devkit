@@ -79,7 +79,7 @@ class ScanSignalTest(unittest.TestCase):
         write(fake, FAKE_SERVER, 0o755)
         self.env = dict(os.environ, LUANTI_BIN=fake, FAKE_PIDS=self.pids, TMPDIR=self.work,
                         PYTHON=sys.executable, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
-        for key in ("MIGRATE_PROJECT", "MIGRATE_HEADLESS_CONF", "MIGRATE_HEADLESS_PORT"):
+        for key in ("DEVKIT_PROJECT", "DEVKIT_HEADLESS_CONF", "DEVKIT_HEADLESS_PORT"):
             self.env.pop(key, None)
         self.git("init", "-q")
         self.git("add", "-A")
@@ -96,9 +96,9 @@ class ScanSignalTest(unittest.TestCase):
             if alive(pid):
                 os.kill(int(pid), signal.SIGKILL)
 
-    def start(self, cmd, sigint):
+    def start(self, sigint):
         p = subprocess.Popen(
-            [sys.executable, os.path.join(TOOLS, "migrate.py"), "devkit", "scan", cmd, "--out", self.out,
+            [sys.executable, os.path.join(TOOLS, "devkit.py"), "scan", "--out", self.out,
              "v1", "HEAD"], cwd=self.repo, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True, start_new_session=True, preexec_fn=lambda: signal.signal(signal.SIGINT, sigint))
         self.addCleanup(self.reap, p)
@@ -119,8 +119,9 @@ class ScanSignalTest(unittest.TestCase):
     def assert_interrupted(self, p, mode="grid"):
         out, err = p.communicate(timeout=WAIT)
         self.assertEqual(p.returncode, 130, err)
-        self.assertEqual(out, "")
-        self.assertIn("interrupted; done 0, tool errors 0, left 2", err)
+        # A grid pass with nothing to do reports before the reopen pass starts.
+        self.assertEqual(out, "" if mode == "grid" else "grid: done 0, tool errors 0, left 0\n")
+        self.assertIn("interrupted; %s: done 0, tool errors 0, left 2" % mode, err)
         self.assertNotIn("Traceback", err)
         for pid in lines(self.pids):
             self.assertFalse(alive(pid), "server %s leaked" % pid)
@@ -130,13 +131,14 @@ class ScanSignalTest(unittest.TestCase):
                          [] if mode == "grid" else ["keep"])
 
     def check(self, sig, group, sigint=signal.SIG_DFL, times=1):
-        p = self.start("run", sigint)
+        p = self.start(sigint)
         self.wait_for(self.pids, p)
         for _ in range(times):
             (os.killpg if group else os.kill)(p.pid, sig)
             time.sleep(0.05)
         self.assert_interrupted(p)
         self.assertEqual(len(lines(self.pids)), 1, "a further ref was started")
+        self.assertFalse(os.path.exists(os.path.join(self.out, ws.RECORD_DIRS["reopen"])), "reopen pass started")
         with open(os.path.join(self.out, "HEAD.world_grid.outcome.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["outcome"], "interrupted")
 
@@ -173,7 +175,7 @@ fi
 exec "%s" "$@"
 """ % (real, real, mark, real), 0o755)
         self.env["PATH"] = os.path.join(self.tmp, "bin") + os.pathsep + self.env["PATH"]
-        p = self.start("run", signal.SIG_DFL)
+        p = self.start(signal.SIG_DFL)
         self.wait_for(mark, p)
         os.killpg(p.pid, signal.SIGINT)
         self.assert_interrupted(p)
@@ -191,7 +193,7 @@ fi
 exec "%s" "$@"
 """ % (mark, real), 0o755)
         self.env["PATH"] = os.path.join(self.tmp, "bin") + os.pathsep + self.env["PATH"]
-        p = self.start("run", signal.SIG_DFL)
+        p = self.start(signal.SIG_DFL)
         self.wait_for(mark, p)
         os.killpg(p.pid, signal.SIGINT)
         os.remove(os.path.join(self.tmp, "bin", "git"))  # assert_interrupted runs git
@@ -200,10 +202,11 @@ exec "%s" "$@"
 
     def test_reopen(self):
         for tag in ("v1", "HEAD"):
-            write(ws.record_path(self.out, tag), json.dumps({"tag": tag, "outcome": "ok", "run_id": "1"}))
+            write(ws.record_path(self.out, tag), json.dumps({"tag": tag, "outcome": "ok", "run_id": "1",
+                                                        "settle": ws.DEFAULT_SETTLE, "scope": "accessible"}))
             write(os.path.join(self.out, "worlds", tag + "." + ws.SUITE, "world.mt"), "gameid = x\n")
         write(os.path.join(self.out, ws.RECORD_DIRS["reopen"], "keep"), "")
-        p = self.start("reopen", signal.SIG_DFL)
+        p = self.start(signal.SIG_DFL)
         self.wait_for(self.pids, p)
         os.killpg(p.pid, signal.SIGINT)
         self.assert_interrupted(p, "reopen")

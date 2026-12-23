@@ -3,6 +3,7 @@
 Run: python3 tests/test_paths.py
 """
 
+import io
 import json
 import os
 import shutil
@@ -10,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS_DIR = os.path.dirname(HERE)
@@ -26,19 +28,11 @@ LAYOUT = {
     "index_dir": "manual",
     "headless_worlds": "hl/worlds",
 }
-# Logs its arguments and the cwd; real python3 only for paths.py and dumplib.py.
-SPY = """#!/bin/sh
-case "$1" in
-  *dumplib.py|*paths.py) exec python3 "$@" ;;
-esac
-echo "$(pwd) $*" >> "$SPY_LOG"
-exit 0
-"""
-
-
 def run(cmd, cwd, env=None):
     e = dict(os.environ)
+    e.pop("DEVKIT_PROJECT", None)
     e.pop("MIGRATE_PROJECT", None)
+    e.pop("DEVKIT_ROOT", None)
     e.update(env or {})
     return subprocess.run(cmd, cwd=cwd, env=e, capture_output=True, text=True)
 
@@ -48,7 +42,7 @@ class ProjectTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = os.path.realpath(tmp.name)
-        with open(os.path.join(self.root, "migrate_project.json"), "w") as f:
+        with open(os.path.join(self.root, "devkit_project.json"), "w") as f:
             json.dump(LAYOUT, f)
         self.sub = os.path.join(self.root, "a", "b")
         os.makedirs(self.sub)
@@ -69,7 +63,7 @@ class PathsCliTest(ProjectTest):
         self.assertEqual(self.get("reports", "--rel").stdout.strip(), "out/reports")
         self.assertEqual(self.get("root").stdout.strip(), self.root)
         self.assertEqual(self.get("tools").stdout.strip(), TOOLS_DIR)
-        self.assertEqual(self.get("config").stdout.strip(), os.path.join(self.root, "migrate_project.json"))
+        self.assertEqual(self.get("config").stdout.strip(), os.path.join(self.root, "devkit_project.json"))
 
     def test_unknown_key_fails(self):
         r = self.get("nope")
@@ -79,18 +73,25 @@ class PathsCliTest(ProjectTest):
     def test_env_overrides_cwd(self):
         other = tempfile.TemporaryDirectory()
         self.addCleanup(other.cleanup)
-        r = self.get("dumps", cwd=other.name, env={"MIGRATE_PROJECT": os.path.join(self.root, "migrate_project.json")})
+        r = self.get("dumps", cwd=other.name, env={"DEVKIT_PROJECT": os.path.join(self.root, "devkit_project.json")})
         self.assertEqual(r.stdout.strip(), os.path.join(self.root, LAYOUT["dumps"]))
 
     def test_bad_config_key_fails(self):
-        with open(os.path.join(self.root, "migrate_project.json"), "w") as f:
+        with open(os.path.join(self.root, "devkit_project.json"), "w") as f:
             json.dump({"dumpz": "x"}, f)
         r = self.get("dumps")
         self.assertEqual(r.returncode, 2)
         self.assertIn("unknown keys", r.stderr)
 
+    def test_devkit_location_key_is_ignored(self):
+        with open(os.path.join(self.root, "devkit_project.json"), "w") as f:
+            json.dump(dict(LAYOUT, devkit_dir="../elsewhere"), f)
+        r = self.get("dumps")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(r.stdout.strip(), os.path.join(self.root, LAYOUT["dumps"]))
+
     def test_defaults_without_config(self):
-        os.remove(os.path.join(self.root, "migrate_project.json"))
+        os.remove(os.path.join(self.root, "devkit_project.json"))
         os.makedirs(os.path.join(self.root, "mods"))
         os.makedirs(os.path.join(self.root, ".git"))
         r = self.get("reports", "--rel")
@@ -104,69 +105,81 @@ class PathsCliTest(ProjectTest):
 
 
 @unittest.skipUnless(shutil.which("bash"), "needs bash")
-class ShellTest(ProjectTest):
+class HeadlessDefaultsTest(unittest.TestCase):
     def setUp(self):
-        super().setUp()
-        self.spy = os.path.join(self.root, "spy.sh")
-        with open(self.spy, "w") as f:
-            f.write(SPY)
-        os.chmod(self.spy, 0o755)
-        self.log = os.path.join(self.root, "spy.log")
-        for label in ("45", "HEAD"):
-            with open(os.path.join(self.root, LAYOUT["dumps"], "registry_%s.json" % label), "w") as f:
-                json.dump({"meta": {"label": label}, "nodes": {}, "lbms": [], "aliases": {}}, f)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = os.path.realpath(tmp.name)
 
-    def spy_env(self):
-        return {"PYTHON": self.spy, "SPY_LOG": self.log}
+    def mk(self, rel):
+        path = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, "a").close()
 
-    def need_tool(self, *name):
-        if not os.path.isfile(os.path.join(TOOLS_DIR, *name)):
-            self.skipTest("migrate tool not in this repo: " + "/".join(name))
+    def load(self):
+        err = io.StringIO()
+        with mock.patch.object(sys, "stderr", err), mock.patch.dict(os.environ):
+            os.environ.pop("DEVKIT_PROJECT", None)
+            os.environ.pop("MIGRATE_PROJECT", None)
+            project = paths.load(root=self.root)
+        return project, err.getvalue()
 
-    def test_check_from_subdirectory(self):
-        self.need_tool("check.sh")
-        r = run(["bash", os.path.join(TOOLS_DIR, "check.sh"), "--no-lua"], self.sub, self.spy_env())
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        with open(self.log) as f:
-            lines = f.read().splitlines()
-        self.assertTrue(lines and all(ln.startswith(self.root + " ") for ln in lines), lines)
-        self.assertTrue(any(os.path.join(self.root, LAYOUT["dumps"]) in ln for ln in lines))
-        self.assertTrue(any(ln.endswith("-s %s -p test_*.py" % os.path.join(TOOLS_DIR, "tests")) for ln in lines))
-        self.assertIn("All migration checks passed.", r.stdout)
+    def got(self):
+        project = self.load()[0]
+        return [project.rel(getattr(project, k)) for k in paths.HEADLESS_ITEMS]
 
-    def test_check_with_env_from_elsewhere(self):
-        self.need_tool("check.sh")
-        other = tempfile.TemporaryDirectory()
-        self.addCleanup(other.cleanup)
-        env = self.spy_env()
-        env["MIGRATE_PROJECT"] = os.path.join(self.root, "migrate_project.json")
-        r = run(["bash", os.path.join(TOOLS_DIR, "check.sh"), "--no-lua"], other.name, env)
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        with open(self.log) as f:
-            self.assertTrue(all(ln.startswith(self.root + " ") for ln in f.read().splitlines()))
+    def under(self, *bases):
+        return ["%s/%s" % (b, i) for b, i in zip(bases, paths.HEADLESS_ITEMS.values())]
 
-    def test_check_all_from_subdirectory(self):
-        self.need_tool("check_all.sh")
-        out = os.path.join(self.root, "out_all")
-        r = run(["bash", os.path.join(TOOLS_DIR, "check_all.sh"), "-o", out], self.sub, self.spy_env())
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("Dumps: 2 found", r.stdout)
+    def test_neither_folder(self):
+        self.assertEqual(self.got(), self.under(*["migration/headless"] * 4))
 
+    def test_one_folder(self):
+        for base in paths.HEADLESS_BASES:
+            with self.subTest(base):
+                self.mk(base + "/x")
+                self.assertEqual(self.got(), self.under(*[base] * 4))
+                self.assertEqual(self.load()[1], "")
+                shutil.rmtree(os.path.join(self.root, base.split("/")[0]))
+
+    def test_split_layout_keeps_every_file(self):
+        for rel in ("util_headless/suites/a.lua", "migration/headless/adapter.lua",
+                    "migration/headless/server.conf", "util_headless/server.conf"):
+            self.mk(rel)
+        u, m = paths.HEADLESS_BASES
+        self.assertEqual(self.got(), self.under(u, u, m, u))
+
+    def test_both_folders_warn_once(self):
+        self.mk("util_headless/x")
+        self.mk("migration/headless/x")
+        self.assertIn("has both util_headless/ and migration/headless/", self.load()[1])
+        self.assertEqual(self.load()[1], "")
+
+
+class ShellTest(ProjectTest):
     def test_headless_scripts_read_worlds_from_config(self):
         hl = os.path.join(TOOLS_DIR, "headless")
-        if os.path.isfile(os.path.join(hl, "load.sh")):  # migrate only
-            r = run(["bash", os.path.join(hl, "load.sh"), "replay", "T1", "off"], self.sub)
-            self.assertEqual(r.returncode, 2)
-            self.assertIn(os.path.join(self.root, "hl", "worlds", "T1"), r.stderr)
         r = run(["bash", os.path.join(hl, "fixture.sh"), "T1", self.root], self.sub)
         self.assertEqual(r.returncode, 3)  # missing data
         self.assertIn(os.path.join(self.root, "hl", "fixture_names", "T1.json"), r.stderr)
 
-    def test_migrate_front_door_from_subdirectory(self):
-        self.need_tool("migrate")
-        r = run([os.path.join(TOOLS_DIR, "migrate"), "--help"], self.sub)
+    def test_legacy_config_name_and_env(self):
+        old = os.path.join(self.root, "migrate_project.json")
+        os.rename(os.path.join(self.root, "devkit_project.json"), old)
+        self.assertEqual(self.get("config").stdout.strip(), old)
+        with tempfile.TemporaryDirectory() as other:
+            r = self.get("config", cwd=other, env={"MIGRATE_PROJECT": old})
+            self.assertEqual(r.stdout.strip(), old)
+
+    def test_new_config_name_wins(self):
+        with open(os.path.join(self.root, "migrate_project.json"), "w") as f:
+            f.write("{}")
+        self.assertTrue(self.get("config").stdout.strip().endswith("devkit_project.json"))
+
+    def test_front_door_from_subdirectory(self):
+        r = run([os.path.join(TOOLS_DIR, "devkit"), "--help"], self.sub)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("usage", r.stdout.lower())
+        self.assertIn("usage: devkit", r.stdout)
 
 
 if __name__ == "__main__":

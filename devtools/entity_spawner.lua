@@ -10,7 +10,8 @@
 --   assert(loadfile(path))(opts)
 -- opts.modname prefixes registered names (default: the current mod);
 -- opts.command registers chat commands (default: core.register_chatcommand).
--- Needs the texture entity_spawner.png in a loaded mod's textures/.
+-- Uses entity_spawner.png from a loaded mod's textures/ (not included in devkit;
+-- without it the tool shows the unknown-item texture).
 
 local opts = ... or {}
 local MODNAME = opts.modname or core.get_current_modname()

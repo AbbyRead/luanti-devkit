@@ -3,7 +3,7 @@
 local calls = { construct = 0, destruct = 0, after_place = 0 }
 rawset(_G, "devkit_probe_calls", calls)
 
-local ok, err = pcall(core.register_node, "migrate_selftest:devkit_cb", {
+local ok, err = pcall(core.register_node, "devkit_selftest:devkit_cb", {
     description = "devkit probe node",
     tiles = { "blank.png" },
     groups = { dig_immediate = 3 },

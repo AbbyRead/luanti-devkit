@@ -290,24 +290,25 @@ class GitRefsTest(unittest.TestCase):
             out = os.path.join(d, "o")
             buf = io.StringIO()
             with redirect_stdout(buf):
-                ws.main(["list", "--out", out], root=d)
-                ws.main(["list", "--out", out, "HEAD"], root=d)
-            self.assertEqual(buf.getvalue(), "2\n10\nHEAD\n")
+                ws.main(["--dry-run", "--no-reopen", "--out", out], root=d)
+                ws.main(["--dry-run", "--no-reopen", "--out", out, "HEAD"], root=d)
+            self.assertEqual(buf.getvalue(), "grid 2\ngrid 10\ngrid HEAD\n")
             buf = io.StringIO()
             with redirect_stdout(buf):
-                ws.main(["list", "--out", out, "--scope", "all", "--settle", "15", "2"], root=d)
-            self.assertEqual(buf.getvalue().strip(), "2")
+                ws.main(["--dry-run", "--out", out, "--scope", "all", "--settle", "15", "2"], root=d)
+            self.assertEqual(buf.getvalue(), "grid 2\nreopen 2 (if grid ok)\n")
+            self.assertFalse(os.path.exists(out), "a dry run writes nothing")
 
     def test_bad_settle_is_a_usage_error(self):
         err = io.StringIO()
         with self.assertRaises(SystemExit), redirect_stderr(err):
-            ws.main(["list", "--settle", "31"], root=".")
-        self.assertIn("usage: devkit scan list", err.getvalue())
-        self.assertIn("devkit scan list: error:", err.getvalue())
+            ws.main(["--settle", "31"], root=".")
+        self.assertIn("usage: devkit scan", err.getvalue())
+        self.assertIn("devkit scan: error:", err.getvalue())
         self.assertNotIn("world_scan", err.getvalue())
 
 
-class ListTest(unittest.TestCase):
+class DryRunTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -318,23 +319,73 @@ class ListTest(unittest.TestCase):
 
     def listed(self, *argv):
         buf = io.StringIO()
-        with redirect_stdout(buf):
-            self.assertEqual(ws.main(["list", "--out", self.out, *argv], root="."), 0)
-        return buf.getvalue()
+        with redirect_stdout(buf), mock.patch.object(ws, "run_tag") as run_tag:
+            self.assertEqual(ws.main(["--dry-run", "--out", self.out, *argv], root="."), 0)
+        run_tag.assert_not_called()
+        return buf.getvalue().splitlines()
 
-    def record(self, tag, settle):
-        os.makedirs(os.path.join(self.out, "records"), exist_ok=True)
-        with open(ws.record_path(self.out, tag), "w", encoding="utf-8") as f:
-            json.dump({"tag": tag, "outcome": "ok", "settle": settle, "scope": "accessible"}, f)
+    def record(self, tag, mode="grid", **kw):
+        rec = {"tag": tag, "outcome": "ok", "settle": 2, "scope": "accessible", "run_id": "g" + tag}
+        rec.update(kw)
+        os.makedirs(os.path.join(self.out, ws.RECORD_DIRS[mode]), exist_ok=True)
+        with open(ws.record_path(self.out, tag, mode), "w", encoding="utf-8") as f:
+            json.dump(rec, f)
 
     def test_one_ref_per_line_in_scan_order(self):
-        self.assertEqual(self.listed("4", "1", "HEAD", "3", "2"), "1\nHEAD\n2\n4\n3\n")
+        order = ["1", "HEAD", "2", "4", "3"]
+        self.assertEqual(self.listed("4", "1", "HEAD", "3", "2"),
+                         ["grid " + t for t in order] + ["reopen %s (if grid ok)" % t for t in order])
+        self.assertEqual(os.listdir(self.out), [])
 
-    def test_settle_filters_only_when_given(self):
-        self.record("4", 5)
-        self.assertEqual(self.listed("4"), "")
-        self.assertEqual(self.listed("--settle", "5", "4"), "")
-        self.assertEqual(self.listed("--settle", "2", "4"), "4\n")
+    def test_settle_defaults_like_a_real_scan(self):
+        self.record("4", settle=5)
+        self.assertEqual(self.listed("4"), ["grid 4", "reopen 4 (if grid ok)"])
+        self.assertEqual(self.listed("--settle", "5", "4"), ["reopen 4"])
+
+    def test_skip_rules_of_both_passes(self):
+        self.record("1")  # built, not reopened
+        self.record("2")  # done
+        self.record("2", "reopen", grid_run_id="g2")
+        self.record("3")  # world made again since the reopen
+        self.record("3", "reopen", grid_run_id="old")
+        self.record("4", outcome="unbootable")  # no world to reopen
+        refs = ["1", "2", "3", "4"]
+        self.assertEqual(self.listed(*refs), ["reopen 1", "reopen 3"])
+        self.assertEqual(self.listed("--no-reopen", *refs), [])
+        self.assertEqual(len(self.listed("--force", *refs)), 8)
+
+    def test_lists_what_a_scan_then_runs(self):
+        self.record("1")
+        self.record("2", settle=9)
+        listed = [line.replace(" (if grid ok)", "") for line in self.listed("1", "2", "3")]
+        ran = []
+
+        def run_tag(root, tag, out, timeout, runner, mode, settle, scope, **kw):
+            ran.append("%s %s" % (mode, tag))
+            rec = ws.build_record(tag, {"outcome": "ok"}, ws.parse_summary(summary()),
+                                  grid_run_id=kw.get("grid_run_id"))
+            return rec, ""
+
+        with mock.patch.object(ws, "run_tag", run_tag), redirect_stdout(io.StringIO()):
+            self.assertEqual(ws.main(["--out", self.out, "1", "2", "3"], root="."), 0)
+        self.assertEqual(ran, listed)
+        self.assertEqual(self.listed("1", "2", "3"), [])
+
+
+class RemovedWordTest(unittest.TestCase):
+    def test_old_words_exit_64_and_name_the_new_form(self):
+        new = {"run": "`devkit scan [REF...]`", "reopen": "`devkit scan [REF...]`",
+               "list": "`devkit scan --dry-run [REF...]`"}
+        for word, form in new.items():
+            for argv in ([word], [word, "--force", "1"], [word, "--help"], ["--force", word],
+                         ["--dry-run", "1", word]):
+                err = io.StringIO()
+                with self.subTest(argv=argv), redirect_stderr(err), mock.patch.object(ws, "scan") as scan, \
+                        mock.patch.object(ws, "bad_ref_text") as check:
+                    self.assertEqual(ws.main(argv, root="."), 64)
+                    self.assertIn("`%s` was removed; use %s" % (word, form), err.getvalue())
+                    scan.assert_not_called()
+                    check.assert_not_called()
 
 
 class IndexTest(unittest.TestCase):
@@ -401,6 +452,144 @@ class IndexTest(unittest.TestCase):
         self.assertIn("Repo HEAD:", text.split("\n")[2])
 
 
+class ExitCodeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.out = self.tmp.name
+        patcher = mock.patch.object(ws, "bad_ref_text", return_value="")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def call(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            rc = ws.main([*argv, "--out", self.out], root=".")
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_tool_error_exits_70_after_the_remaining_refs(self):
+        grid = {t: {"tag": t, "outcome": "ok", "run_id": t, "settle": 2, "scope": "accessible"}
+                for t in ("1", "2", "3")}
+        for mode in ("grid", "reopen"):
+            ran = []
+
+            def run_tag(root, tag, out, timeout, runner, mode, *args, **kw):
+                ran.append((mode, tag))
+                return None, "error: checkout"
+
+            # In the reopen case the grid records are current, so only reopen has work.
+            records = grid if mode == "reopen" else {}
+            with self.subTest(mode=mode), mock.patch.object(ws, "run_tag", run_tag), \
+                    mock.patch.object(ws, "load_records", lambda out, m="grid": records if m == "grid" else {}):
+                rc, out, _ = self.call("1", "2", "3")
+                self.assertEqual(rc, 70)
+                self.assertEqual(sorted(ran), [(mode, t) for t in ("1", "2", "3")])
+                self.assertIn("%s: done 0, tool errors 3, left 0" % mode, out)
+
+    def test_failed_grid_run_is_not_reopened_from_its_old_world(self):
+        old = {t: {"tag": t, "outcome": "ok", "run_id": t, "settle": 9, "scope": "accessible"} for t in ("1", "2")}
+        ran = []
+
+        def run_tag(root, tag, out, timeout, runner, mode, *args, **kw):
+            ran.append((mode, tag))
+            if (mode, tag) == ("grid", "1"):
+                return None, "error: checkout"
+            return ws.build_record(tag, {"outcome": "ok"}, ws.parse_summary(summary())), ""
+
+        records = lambda out, mode="grid": old if mode == "grid" else {}  # noqa: E731
+        with mock.patch.object(ws, "run_tag", run_tag), mock.patch.object(ws, "load_records", records):
+            rc, _, _ = self.call("1", "2")
+        self.assertEqual(rc, 70)
+        self.assertEqual(ran, [("grid", "1"), ("grid", "2"), ("reopen", "2")])
+
+    def test_no_reopen_runs_the_grid_pass_only(self):
+        rec = ws.build_record("1", {"outcome": "ok"}, ws.parse_summary(summary()))
+        with mock.patch.object(ws, "run_tag", return_value=(rec, "")) as run_tag:
+            rc, out, _ = self.call("--no-reopen", "1")
+        self.assertEqual((rc, run_tag.call_count), (0, 1))
+        self.assertNotIn("reopen", out)
+
+    def test_budget_is_shared_by_both_passes(self):
+        now = [1000.0]
+        ran = []
+
+        def run_tag(root, tag, out, timeout, runner, mode, *args, **kw):
+            ran.append((mode, tag))
+            now[0] += 10
+            rec = ws.build_record(tag, {"outcome": "ok"}, ws.parse_summary(summary()),
+                                  grid_run_id=kw.get("grid_run_id"))
+            return rec, ""
+
+        with mock.patch.object(ws, "run_tag", run_tag), mock.patch.object(ws.time, "time", lambda: now[0]):
+            rc, out, _ = self.call("--budget", "25", "1", "2")
+            self.assertEqual((rc, ran), (0, [("grid", "1"), ("grid", "2"), ("reopen", "1")]))
+            self.assertIn("reopen: done 1, tool errors 0, left 1", out)
+            del ran[:]
+            self.call("--budget", "25", "1", "2")
+        self.assertEqual(ran, [("reopen", "2")])  # a rerun resumes
+
+    def test_one_tool_error_among_good_refs_exits_70(self):
+        rec = ws.build_record("1", {"outcome": "unbootable", "kind": "hang"})
+        results = [(None, "driver timeout"), (rec, ""), (rec, "")]
+        with mock.patch.object(ws, "run_tag", side_effect=results):
+            rc, out, _ = self.call("1", "2", "3")
+        self.assertEqual(rc, 70)
+        self.assertIn("grid: done 2, tool errors 1, left 0", out)
+
+    def test_recorded_failures_and_budget_stop_exit_0(self):
+        rec = ws.build_record("1", {"outcome": "unbootable", "kind": "hang"})
+        with mock.patch.object(ws, "run_tag", return_value=(rec, "")):
+            self.assertEqual(self.call("1")[0], 0)
+        rc, out, _ = self.call("--budget", "-1", "2")
+        self.assertEqual(rc, 0)
+        self.assertIn("left 1", out)
+
+    def test_interrupt_wins_over_tool_errors(self):
+        got = []
+
+        def run_tag(root, tag, *args, **kw):
+            if got:
+                os.kill(os.getpid(), ws.signal.SIGINT)
+            got.append(tag)
+            return None, "error: checkout"
+
+        with mock.patch.object(ws, "run_tag", run_tag):
+            rc, _, err = self.call("1", "2", "3")
+        self.assertEqual(rc, 130)
+        self.assertEqual(len(got), 2)
+        self.assertIn("grid: done 0, tool errors 1, left 2", err)
+
+    def test_timeout_range_is_checked_before_any_ref(self):
+        for extra in ((), ("--dry-run",)):
+            for bad in ("-1", "0", "9", "271"):
+                with self.subTest(extra=extra, timeout=bad), mock.patch.object(ws, "scan") as scan:
+                    rc, out, err = self.call(*extra, "--timeout", bad, "1")
+                    self.assertEqual((rc, out), (64, ""))
+                    self.assertEqual(err, "devkit scan: --timeout must be 10..270\n")
+                    scan.assert_not_called()
+
+    def test_timeout_bounds_are_accepted(self):
+        res = {"done": [], "errors": {}, "left": [], "no_world": [], "interrupted": False}
+        for good in ("10", "270"):
+            with self.subTest(timeout=good), mock.patch.object(ws, "scan", return_value=res) as scan:
+                self.assertEqual(self.call("--timeout", good, "1")[0], 0)
+                self.assertEqual(scan.call_args[0][3], int(good))
+
+
+class DefaultsTest(unittest.TestCase):
+    def test_timeout_default_is_the_run_default(self):
+        self.assertEqual(ws.scan_parser().parse_args([]).timeout, 200)
+
+    def test_out_defaults_under_the_run_folder(self):
+        with mock.patch.object(tempfile, "gettempdir", return_value="/t"):
+            want = os.path.join(ws.devkit_run.default_out_dir(), "scan")
+            self.assertEqual(want, os.path.join("/t", "devkit_out", "scan"))
+            self.assertEqual(ws.scan_parser().parse_args([]).out, want)
+            with mock.patch.object(ws, "build_index", return_value="") as build:
+                self.assertEqual(ws.index_main([], "."), 0)
+            self.assertEqual(build.call_args[0][1], os.path.abspath(want))
+
+
 class UnknownRefTest(unittest.TestCase):
     HINT = "(see `git tag` / `git branch -a`)"
 
@@ -421,24 +610,24 @@ class UnknownRefTest(unittest.TestCase):
             rc = ws.main([*argv], root=self.repo)
         return rc, out.getvalue(), err.getvalue()
 
-    def test_every_subcommand_names_the_unknown_ref_and_exits_64(self):
-        for cmd in ("run", "reopen", "list"):
-            with self.subTest(cmd=cmd), mock.patch.object(ws, "scan") as scan:
-                rc, out, err = self.call(cmd, "--out", self.out, "2", "nope")
+    def test_scan_and_dry_run_name_the_unknown_ref_and_exit_64(self):
+        for extra in ((), ("--dry-run",)):
+            with self.subTest(extra=extra), mock.patch.object(ws, "scan") as scan:
+                rc, out, err = self.call(*extra, "--out", self.out, "2", "nope")
                 self.assertEqual(rc, 64)
                 self.assertEqual(out, "")
-                self.assertEqual(err, "devkit scan %s: unknown ref: nope %s\n" % (cmd, self.HINT))
+                self.assertEqual(err, "devkit scan: unknown ref: nope %s\n" % self.HINT)
                 scan.assert_not_called()
 
     def test_malformed_ref_is_rejected_before_git_sees_it(self):
-        rc, _, err = self.call("run", "--out", self.out, "--", "-x")
-        self.assertEqual((rc, err), (64, "devkit scan run: bad ref: -x\n"))
+        rc, _, err = self.call("--out", self.out, "--", "-x")
+        self.assertEqual((rc, err), (64, "devkit scan: bad ref: -x\n"))
 
     def test_known_refs_and_the_default_tag_set_still_work(self):
-        rc, out, err = self.call("list", "--out", self.out, "2", "HEAD")
-        self.assertEqual((rc, out, err), (0, "2\nHEAD\n", ""))
-        rc, out, _ = self.call("list", "--out", self.out)
-        self.assertEqual((rc, out), (0, "2\n"))
+        rc, out, err = self.call("--dry-run", "--no-reopen", "--out", self.out, "2", "HEAD")
+        self.assertEqual((rc, out, err), (0, "grid 2\ngrid HEAD\n", ""))
+        rc, out, _ = self.call("--dry-run", "--no-reopen", "--out", self.out)
+        self.assertEqual((rc, out), (0, "grid 2\n"))
 
 
 if __name__ == "__main__":

@@ -1,28 +1,33 @@
 #!/usr/bin/env python3
 """Per-tag test worlds: run suites `world_grid` and `world_reopen` on git refs and index them.
 
-    devkit scan run    [--out DIR] [--timeout SEC] [--budget SEC] [--force]
-                       [--settle SEC] [--scope accessible|all] [REF...]
-    devkit scan reopen [--out DIR] [--timeout SEC] [--budget SEC] [--force]
-                       [--scope accessible|all] [REF...]
-    devkit scan index  [--out DIR] [--file PATH]
-    devkit scan list   [--out DIR] [--settle SEC] [--scope S] [REF...]
+    devkit scan [--root DIR] [--dry-run] [--no-reopen] [--out DIR] [--timeout SEC]
+                [--budget SEC] [--force] [--settle SEC] [--scope accessible|all] [REF...]
+    devkit scan index [--root DIR] [--out DIR] [--file PATH]
 
-`run` makes one foreground `devkit run --keep-world` call per ref, in the
-order oldest, newest, 2nd oldest, ... so a partial scan covers both ends. It is
-resumable: a ref whose record has the same settle and scope is skipped unless
---force. Without REF arguments it takes every git tag; HEAD or a branch name is
-used only when named. --budget SEC stops before starting a ref once SEC seconds
-have passed (use it to fit one bash call; re-run to continue). A tool failure
+A scan has two passes. The grid pass runs suite `world_grid` with `--keep-world`
+on each ref; the reopen pass then starts each ref from its kept world
+(`--from-world`) and counts the placed nodes that persisted (suite
+`world_reopen`). `--no-reopen` leaves out the second pass.
+
+Each pass makes one foreground `devkit run` call per ref, in the order oldest,
+newest, 2nd oldest, ... so a partial scan covers both ends. It is resumable: the
+grid pass skips a ref whose record has the same settle and scope, and a ref is
+reopened again only when its world was made again. --force redoes both. Without
+REF arguments it takes every git tag; HEAD or a branch name is used only when
+named. --budget SEC covers both passes: no ref starts once SEC seconds have
+passed (use it to fit one bash call; re-run to continue). A tool failure
 (checkout, runner) writes no record, so the ref is retried later.
+--timeout SEC is the server limit per ref, with the range of `devkit run`
+(10..270, default 200); a value outside it is a usage error before any ref runs.
 
-`list` prints the refs `run` would start, one per line, in that same order; it
-prints nothing when none are left. Without --settle a record of any settle time
-counts as done; with it, only a record of that settle time does.
+Records and worlds go to --out DIR (default $TMPDIR/devkit_out/scan). The former
+default, $TMPDIR/world_scan, is not read: pass it to --out to use older records.
 
-`reopen` starts the same ref from the kept world of `run` (`--from-world`) and
-counts the placed nodes that persisted (suite `world_reopen`). It is resumable
-per grid run: a ref is redone only when its world was made again.
+`--dry-run` runs and writes nothing. It prints the pending work of both passes,
+`grid REF` and then `reopen REF`, with the defaults and skip rules of a scan. A
+reopen that waits for a pending grid run ends in ` (if grid ok)`. It prints
+nothing when no work is left.
 
 Scope `all` places every registered placeable node, not only accessible ones. Its
 records, worlds and results live in DIR/scope_all so they never replace the
@@ -36,9 +41,14 @@ ERROR/WARNING lines and late callback findings are data: the outcome stays ok.
 `index` renders the records as markdown ("verified headless"; skipped refs
 listed, stamped with the repo HEAD). Worlds are never committed. Stdlib only.
 
-SIGINT or SIGTERM during `run` or `reopen` (to scan alone or its process group)
+SIGINT or SIGTERM during a scan (to scan alone or its process group)
 stops the current `devkit run`, waits for its cleanup, starts no further refs,
 writes no record for that ref and exits 130. Re-run to continue.
+
+Exit codes of a scan: 0 no tool errors (whatever the recorded
+outcomes, also when --budget left refs), 64 usage error, 70 at least one ref hit
+a tool error (the other refs are still run), 130 interrupted (wins over 70).
+The old words `run`, `reopen` and `list` are usage errors, not refs.
 """
 
 import argparse
@@ -56,6 +66,7 @@ TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 sys.path.insert(0, HERE)
 import devkit_run  # noqa: E402
+import paths  # noqa: E402
 import repostamp  # noqa: E402
 import run_outcome  # noqa: E402
 
@@ -64,7 +75,7 @@ REOPEN_SUITE = "world_reopen"
 SUITES = {"grid": SUITE, "reopen": REOPEN_SUITE}
 RECORD_DIRS = {"grid": "records", "reopen": "reopen_records"}
 FORMAT = 2
-DEFAULT_TIMEOUT = 120
+DEFAULT_TIMEOUT = devkit_run.DEFAULT_TIMEOUT
 DEFAULT_SETTLE = 2
 MAX_SETTLE = 30
 SCOPES = ("accessible", "all")
@@ -78,6 +89,8 @@ REASON_MAX = 160
 POLL_SEC = 0.2
 GRACE_SEC = 60  # cleanup time for a stopped `devkit run` before it is killed
 LISTED = 5
+# Former subcommands: word -> what to type instead.
+REMOVED = {"run": "devkit scan [REF...]", "reopen": "devkit scan [REF...]", "list": "devkit scan --dry-run [REF...]"}
 
 
 def version_key(tag):
@@ -340,9 +353,10 @@ def run_tag(root, tag, out, timeout, runner=None, mode="grid", settle=DEFAULT_SE
 
 
 def scan(root, tags, out, timeout=DEFAULT_TIMEOUT, budget=None, force=False, runner=None, log=print,
-         mode="grid", settle=DEFAULT_SETTLE, scope="accessible", stop=None):
+         mode="grid", settle=DEFAULT_SETTLE, scope="accessible", stop=None, started=None):
     """Run pending refs; return {"done": [...], "errors": {ref: text}, "left": [...], "no_world": [...],
-    "interrupted": bool}. stop() true ends the scan; the ref being run stays in "left"."""
+    "interrupted": bool}. stop() true ends the scan; the ref being run stays in "left".
+    The budget counts from `started` (default now), so passes can share it."""
     base = work_dir(out, scope)
     os.makedirs(os.path.join(base, RECORD_DIRS[mode]), exist_ok=True)
     grid = load_records(base)
@@ -351,7 +365,7 @@ def scan(root, tags, out, timeout=DEFAULT_TIMEOUT, budget=None, force=False, run
         todo = pending(tags, grid, force, settle, scope)
     else:
         todo, no_world = pending_reopen(tags, grid, load_records(base, "reopen"), force)
-    started = time.time()
+    started = time.time() if started is None else started
     result = {"done": [], "errors": {}, "left": [], "no_world": no_world, "interrupted": False}
     for i, tag in enumerate(todo):
         if stop and stop():
@@ -374,6 +388,15 @@ def scan(root, tags, out, timeout=DEFAULT_TIMEOUT, budget=None, force=False, run
             result["errors"][tag] = err
             log("%s: tool error, will retry (%s)" % (tag, err))
     return result
+
+
+def plan(base, tags, force=False, settle=DEFAULT_SETTLE, scope="accessible"):
+    """Return (grid refs, reopen refs) that a scan of work directory BASE has to do."""
+    grid = load_records(base)
+    todo = pending(tags, grid, force, settle, scope)
+    # Assume each pending grid run succeeds and so makes a new world.
+    after = {**grid, **{t: {"outcome": "ok", "run_id": object()} for t in todo}}
+    return todo, pending_reopen(tags, after, load_records(base, "reopen"), force)[0]
 
 
 def cell(rec):
@@ -569,7 +592,8 @@ def build_index(root, out):
 
 
 def add_common(p):
-    p.add_argument("--out", default=os.path.join(os.environ.get("TMPDIR", "/tmp"), "world_scan"))
+    p.add_argument("--out", metavar="DIR", default=os.path.join(devkit_run.default_out_dir(), "scan"),
+                   help="records and worlds (default $TMPDIR/devkit_out/scan)")
 
 
 def settle_arg(text):
@@ -579,26 +603,68 @@ def settle_arg(text):
     return value
 
 
-def main(argv=None, root=None):
-    ap = argparse.ArgumentParser(prog="devkit scan", description=__doc__.split("\n")[0])
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("run", "reopen", "index", "list"):
-        p = sub.add_parser(name)
-        add_common(p)
-        if name != "index":
-            p.add_argument("refs", nargs="*", metavar="REF")
-            p.add_argument("--scope", choices=SCOPES, default="accessible")
-        if name in ("run", "list"):
-            p.add_argument("--settle", type=settle_arg, default=DEFAULT_SETTLE if name == "run" else None)
-        if name in ("run", "reopen"):
-            p.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT)
-            p.add_argument("--budget", type=int)
-            p.add_argument("--force", action="store_true")
-        if name == "index":
-            p.add_argument("--file", help="write here instead of stdout")
+USAGE = "devkit scan [--root DIR] [--dry-run] [--no-reopen] [OPTIONS] [REF...]"
+INDEX_USAGE = "devkit scan index [--root DIR] [--out DIR] [--file PATH]"
+
+
+def scan_parser():
+    ap = argparse.ArgumentParser(
+        prog="devkit scan", usage=USAGE, description=__doc__.split("\n")[0],
+        epilog="`devkit scan index [--out DIR] [--file PATH]` writes a Markdown table of the records.")
+    ap.add_argument("refs", nargs="*", metavar="REF", help="refs to scan (default: every tag)")
+    ap.add_argument("--dry-run", action="store_true", help="run nothing; list the pending work")
+    ap.add_argument("--no-reopen", action="store_true", help="skip the reopen pass")
+    add_common(ap)
+    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC",
+                    help="server limit per ref, %d..%d (default %%(default)s)"
+                    % (devkit_run.MIN_TIMEOUT, devkit_run.MAX_TIMEOUT))
+    ap.add_argument("--budget", type=int, metavar="SEC", help="start no ref after SEC seconds (both passes)")
+    ap.add_argument("--force", action="store_true", help="redo recorded refs")
+    ap.add_argument("--settle", type=settle_arg, default=DEFAULT_SETTLE, metavar="SEC",
+                    help="time for timers, ABMs and LBMs, 0..%d s (default %%(default)s)" % MAX_SETTLE)
+    ap.add_argument("--scope", choices=SCOPES, default="accessible",
+                    help="which placeable nodes to place (default %(default)s)")
+    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    return ap
+
+
+def removed_word(word):
+    print("devkit scan: `%s` was removed; use `%s` (for a ref of that name, write heads/%s or tags/%s)"
+          % (word, REMOVED[word], word, word), file=sys.stderr)
+    return devkit_run.EXIT["usage"]
+
+
+def index_main(argv, root):
+    ap = argparse.ArgumentParser(prog="devkit scan index", usage=INDEX_USAGE,
+                                 description="Write a Markdown table of the scan records.")
+    add_common(ap)
+    ap.add_argument("--file", metavar="PATH", help="write here instead of stdout")
+    ap.add_argument_group("game selection", paths.ROOT_NOTE)
     args = ap.parse_args(argv)
-    if args.cmd not in ("run", "reopen"):
-        return command(args, root)
+    text = build_index(os.path.abspath(root or os.getcwd()), os.path.abspath(args.out))
+    if args.file:
+        with open(args.file, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
+def main(argv=None, root=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["index"]:
+        return index_main(argv[1:], root)
+    if argv and argv[0] in REMOVED:  # before argparse, so their old options do not matter
+        return removed_word(argv[0])
+    args = scan_parser().parse_args(argv)
+    for ref in args.refs:
+        if ref in REMOVED:
+            return removed_word(ref)
+    # Check here: a child's usage error would look like a tool error on every ref.
+    low, high = devkit_run.MIN_TIMEOUT, devkit_run.MAX_TIMEOUT
+    if not low <= args.timeout <= high:
+        print("devkit scan: --timeout must be %d..%d" % (low, high), file=sys.stderr)
+        return devkit_run.EXIT["usage"]
     got = []  # a flag, not an exception: scan must outlive the child's cleanup
     restore = devkit_run.install_handlers(lambda signum, frame: got.append(signum))
     try:
@@ -607,41 +673,40 @@ def main(argv=None, root=None):
         restore()
 
 
-def command(args, root, stop=None):
-    """Carry out one parsed subcommand; return the exit code."""
+def command(args, root, stop):
+    """Carry out a parsed scan or dry run; return the exit code."""
     root = os.path.abspath(root or os.getcwd())
     out = os.path.abspath(args.out)
-
-    if args.cmd == "index":
-        text = build_index(root, out)
-        if args.file:
-            with open(args.file, "w", encoding="utf-8") as f:
-                f.write(text)
-        else:
-            sys.stdout.write(text)
-        return 0
     if args.refs:
         problem = bad_ref_text(root, args.refs)
         # A group signal kills the check's `git` too: report the interrupt instead.
-        if problem and not (stop and stop()):
-            print("devkit scan %s: %s" % (args.cmd, problem), file=sys.stderr)
+        if problem and not stop():
+            print("devkit scan: %s" % problem, file=sys.stderr)
             return devkit_run.EXIT["usage"]
     refs = args.refs or git_tags(root)
-    if args.cmd == "list":
-        for ref in pending(refs, load_records(work_dir(out, args.scope)), False, args.settle, args.scope):
-            print(ref)
+    if args.dry_run:
+        grid, reopen = plan(work_dir(out, args.scope), refs, args.force, args.settle, args.scope)
+        for ref in grid:
+            print("grid %s" % ref)
+        for ref in [] if args.no_reopen else reopen:
+            print("reopen %s%s" % (ref, " (if grid ok)" if ref in grid else ""))
         return 0
-    mode = "reopen" if args.cmd == "reopen" else "grid"
-    res = scan(root, refs, out, args.timeout, args.budget, args.force, mode=mode,
-               settle=getattr(args, "settle", DEFAULT_SETTLE), scope=args.scope, stop=stop)
-    counts = "done %d, tool errors %d, left %d%s" % (
-        len(res["done"]), len(res["errors"]), len(res["left"]),
-        ", no world %d" % len(res["no_world"]) if mode == "reopen" else "")
-    if stop():
-        print("devkit scan %s: interrupted; %s (re-run to continue)" % (args.cmd, counts), file=sys.stderr)
-        return devkit_run.EXIT["interrupted"]
-    print(counts)
-    return 0
+    started = time.time()
+    failed = {}  # refs with a tool error
+    for mode in ("grid",) if args.no_reopen else ("grid", "reopen"):
+        # After a failed grid run an older world may be partly overwritten: do not reopen it.
+        res = scan(root, [r for r in refs if r not in failed], out, args.timeout, args.budget, args.force, mode=mode, settle=args.settle,
+                   scope=args.scope, stop=stop, started=started,
+                   log=lambda line, mode=mode: print("%s %s" % (mode, line)))
+        counts = "%s: done %d, tool errors %d, left %d%s" % (
+            mode, len(res["done"]), len(res["errors"]), len(res["left"]),
+            ", no world %d" % len(res["no_world"]) if mode == "reopen" else "")
+        if stop():
+            print("devkit scan: interrupted; %s (re-run to continue)" % counts, file=sys.stderr)
+            return devkit_run.EXIT["interrupted"]
+        print(counts)
+        failed.update(res["errors"])
+    return devkit_run.EXIT["error"] if failed else 0
 
 
 if __name__ == "__main__":

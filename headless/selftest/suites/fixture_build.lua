@@ -1,10 +1,10 @@
 -- Suite fixture_build: fill a world with every legacy node, item and entity of
 -- the running tag. Reads <world>/fixture_names.json (from fixture_names.py),
 -- writes <world>/fixture_manifest.json. Async: waits for entities to settle.
--- Settings: migrate_fixture_settle (seconds, default 3).
+-- Settings: devkit_fixture_settle (seconds, default 3).
 -- needs: world-file fixture_names.json; run: devkit fixture {ref}
 
-local lib = dofile(core.get_modpath("migrate_selftest") .. "/fixture_lib.lua")
+local lib = dofile(core.get_modpath("devkit_selftest") .. "/fixture_lib.lua")
 
 local ORIGIN = { x = 0, y = 4, z = 0 }
 local SPACING = 3
@@ -118,11 +118,11 @@ return function(ctx)
         ctx.fail("missing data: fixture_names.json missing or unusable in the world dir")
         return false, {}
     end
-    local settle = tonumber(core.settings:get("migrate_fixture_settle")) or 3
+    local settle = tonumber(core.settings:get("devkit_fixture_settle")) or 3
     local item_names = names_of(names.items)
     local manifest = {
         tag = names.tag,
-        label = core.settings:get("migrate_selftest_label"),
+        label = core.settings:get("devkit_selftest_label"),
         items = item_names,
         nodes = {},
         entities = {},

@@ -13,7 +13,13 @@
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-. "$HERE/mac_compat.sh"
+# Optional macOS shims (GNU tool names).
+[ ! -f "$HERE/mac_compat.sh" ] || . "$HERE/mac_compat.sh"
+# Stop early: a missing timeout would be recorded as the ref failing.
+command -v timeout >/dev/null || {
+    echo "devkit_probe.sh: tool error: timeout not found (on macOS, put GNU coreutils on PATH)" >&2
+    exit 70
+}
 ROOT=$(python3 "$HERE/../paths.py" --get root) || exit 2
 OUT=/tmp/devkit_out
 if [ "${1:-}" = --out ]; then OUT=${2:?--out needs a directory}; shift 2; fi

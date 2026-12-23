@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Run one headless suite on ANY git ref (branch, tag, commit): `devkit run`.
 
-    devkit run [--timeout SEC] [--out DIR] [--keep-world DIR] [--from-world DIR] REF SUITE [ARGS...]
+    devkit run [--root DIR] [--timeout SEC] [--out DIR] [--keep-world DIR]
+               [--from-world DIR] REF [SUITE] [ARGS...] [-- ARGS...]
 
 REF is checked out as a throwaway `git worktree` (the working tree is never
-touched, a dirty tree is fine). run.sh injects the devkit, dump module and
+touched, a dirty tree is fine). Submodules are filled from local clones, without
+network access; a missing commit is exit 70. run.sh injects the devkit, dump module and
 suites into a fresh world and runs the server under `timeout`. ARGS reach the
-suite as `ctx.args` (list of words). Results are copied to DIR (default
+suite as `ctx.args` (list of words). SUITE defaults to `boot`. After REF, a word
+that starts with `-` is never a suite name: it is a usage error unless it
+follows `--`; the `--` itself is not passed. Results are copied to DIR (default
 $TMPDIR/devkit_out) as `<ref>.<suite>.{result.json,log.txt,console.txt,
 run.txt,outcome.json}`; files the suite wrote in the world root (a registry
 dump, fixture_manifest.json, ...) go to `<ref>.<suite>.files/`. A rerun first
 deletes these outputs of the same REF and SUITE. A suite whose
 `-- needs:` header is unmet fails before checkout (exit 64) and names the
-command that supplies the input (`devkit suites` lists them).
+command that supplies the input (`devkit suites --all` lists them).
 --from-world DIR starts from a copy of a kept world
 (see --keep-world) instead of a fresh one; DIR is never changed. Worktree and world are removed afterwards, also on
 failure, timeout and Ctrl-C.
@@ -45,11 +49,13 @@ import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "headless"))
 import devkit_profile  # noqa: E402
+import devkit_submodules  # noqa: E402
 import paths  # noqa: E402
 import run_outcome  # noqa: E402
 
@@ -57,12 +63,19 @@ EXIT = {
     "ok": 0, "unsupported": 1, "unbootable": 2, "missing_data": 3, "missing_deps": 4,
     "usage": 64, "error": 70, "interrupted": 130,
 }
+DEFAULT_SUITE = "boot"
 DEFAULT_TIMEOUT = 200
+MIN_TIMEOUT = 10
 MAX_TIMEOUT = 270  # checkout + boot + suite must stay under the 300 s bash limit
 RUNNER_SLACK = 25
 PROC = "/proc"
 REF_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./~^@{}-]*$")
 UNKNOWN_REF_HINT = "see `git tag` / `git branch -a`"
+
+
+def default_out_dir():
+    """Return the default result folder, $TMPDIR/devkit_out."""
+    return os.path.join(tempfile.gettempdir(), "devkit_out")
 
 
 def unknown_ref_text(ref):
@@ -75,21 +88,20 @@ RUN_PATH_RE = re.compile(r"^(%s): (.*)$" % "|".join(k for k, _ in COPIED))
 # Per-run outputs: <ref>.<suite><suffix>; `.files/` is a dir.
 OUT_SUFFIXES = (".result.json", ".log.txt", ".console.txt", ".run.txt", ".outcome.json", ".files")
 DEVKIT_SUITES = os.path.join(HERE, "headless", "devkit_suites")
-CONF_KEY = "migrate_selftest_args"
+CONF_KEY = "devkit_selftest_args"
 # World-root names that are not suite output: injected inputs, logs, map, and
 # engine and mod state. Everything else a suite wrote there is copied to `.files/`.
 SKIP_FILES = ("world.mt", "debug.txt", "dump.lua", "node_grid.lua", "adapter.lua",
-              "fixture_names.json", "selftest_*.json", "*.sqlite", "*.sqlite-*",
+              "dump_extra_*.lua", "fixture_names.json", "selftest_*.json", "*.sqlite", "*.sqlite-*",
               "env_meta.txt", "map_meta.txt", "force_loaded.txt", "ipban.txt",
               "luaentities", "playereffects.mt", "*_areastore", "*_data", "areas.dat", "homes",
               "mod_travelnet.data*")
 NEEDS_RE = re.compile(r"^needs:\s*(world-file|setting|mod)\s+(\S+)\s*(?:;\s*run:\s*(.+?))?\s*$")
-USAGE = ("devkit run [--timeout SEC] [--out DIR] [--keep-world DIR] [--from-world DIR] "
-         "REF SUITE [ARGS...]")
-SUITES_USAGE = "devkit suites"
+USAGE = ("devkit run [--root DIR] [--timeout SEC] [--out DIR] [--keep-world DIR] [--from-world DIR] "
+         "REF [SUITE] [ARGS...] [-- ARGS...]")
+SUITES_USAGE = "devkit suites [--root DIR] [--all]"
 # Suites a project may carry that only make sense with a mod the game may lack.
 # A suite can also declare `-- needs: mod NAME` in its header.
-IMPLIED_NEEDS = {name: [("mod", "migrate", "")] for name in ("boot_ported", "migrate_status", "probe")}
 KEEP_WORLD_FILES = ("world.mt", "world_grid_summary.json", "world_grid_nodes.txt", "node_grid_positions.txt")
 
 
@@ -104,42 +116,69 @@ class _Parser(argparse.ArgumentParser):
 
 def build_parser():
     ap = _Parser(prog="devkit run", usage=USAGE, description=__doc__.split("\n")[0])
-    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="server limit in seconds")
+    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="server limit, %d..%d s (default %%(default)s)" % (MIN_TIMEOUT, MAX_TIMEOUT))
     ap.add_argument("--out", metavar="DIR", help="result directory (default $TMPDIR/devkit_out)")
     ap.add_argument("--keep-world", metavar="DIR", help="copy the map files of the run to DIR/<ref>.<suite>/")
     ap.add_argument("--from-world", metavar="DIR", help="start from a copy of this kept world")
     ap.add_argument("ref", metavar="REF", nargs="?", help="branch, tag or commit")
-    ap.add_argument("suite", metavar="SUITE", nargs="?", help="see `devkit suites`")
-    ap.add_argument("args", metavar="ARGS", nargs=argparse.REMAINDER, help="words passed to the suite")
+    ap.add_argument("suite", metavar="SUITE", nargs="?", help="see `devkit suites --all` (default %s)" % DEFAULT_SUITE)
+    ap.add_argument("args", metavar="ARGS", nargs=argparse.REMAINDER, help="words for the suite; put any starting with - after --")
+    ap.add_argument_group("game selection", paths.ROOT_NOTE)
     return ap
 
 
 def parse_args(argv):
     """Return the validated namespace; raise UsageError."""
-    args = build_parser().parse_args(list(argv))
+    words = list(argv)
+    # Split at `--` here: argparse drops or keeps it depending on its position.
+    cut = words.index("--") if "--" in words else len(words)
+    args = build_parser().parse_args(words[:cut])
+    literal = words[cut + 1:]
+    # `--` may also come before REF or SUITE.
+    if args.ref is None and literal:
+        args.ref = literal.pop(0)
+    if args.suite is None and not args.args and literal and not literal[0].startswith("-"):
+        args.suite = literal.pop(0)
     if not args.ref:
         raise UsageError("missing REF")
-    if not args.suite:
-        raise UsageError("missing SUITE")
+    # argparse reads words like `-1` as SUITE; other dash words land in ARGS.
+    stray = list(args.args)
+    if args.suite is not None and args.suite.startswith("-"):
+        stray.insert(0, args.suite)
+        args.suite = None
+    after = "REF" if args.suite is None else "SUITE"
+    for word in stray:
+        if word.startswith("-"):
+            raise UsageError("%s after %s: move the option before REF, or put it after `--` "
+                             "if it is meant for the suite" % (word, after))
+    if args.suite is None:
+        args.suite = DEFAULT_SUITE
     if not REF_RE.match(args.ref):
         raise UsageError("bad ref: %s" % args.ref)
     if not SUITE_RE.match(args.suite):
         raise UsageError("bad suite name: %s" % args.suite)
-    if not 10 <= args.timeout <= MAX_TIMEOUT:
-        raise UsageError("--timeout must be 10..%d" % MAX_TIMEOUT)
+    if not MIN_TIMEOUT <= args.timeout <= MAX_TIMEOUT:
+        raise UsageError("--timeout must be %d..%d" % (MIN_TIMEOUT, MAX_TIMEOUT))
     if args.from_world and not os.path.isfile(os.path.join(args.from_world, "world.mt")):
         raise UsageError("--from-world: no world.mt in %s" % args.from_world)
+    args.args += literal
     for word in args.args:
         if "\n" in word or "\r" in word:
             raise UsageError("suite args must not contain newlines")
     return args
 
 
-def suite_dirs(project):
-    """Return {suite: dir} for every runnable suite; the project's win over generic ones."""
+def suite_dirs(project, env=None):
+    """Return {suite: dir} for every runnable suite; the project's win over generic ones.
+
+    Dirs in $DEVKIT_SUITES_PATH come before the project's, so the project wins.
+    """
+    env = os.environ if env is None else env
+    # The first dir wins inside the runner, so list the path in reverse here.
+    extra = [d for d in env.get("DEVKIT_SUITES_PATH", "").split(":") if d]
     found = {}
-    for d in (os.path.join(HERE, "headless", "migrate_selftest", "suites"),
-              DEVKIT_SUITES, project.headless_suites):
+    for d in [os.path.join(HERE, "headless", "selftest", "suites"),
+              DEVKIT_SUITES] + extra[::-1] + [project.headless_suites]:
         if not os.path.isdir(d):
             continue
         for name in os.listdir(d):
@@ -179,7 +218,6 @@ def suite_info(path):
     if len(first) > 90:
         first = first[:87].rstrip() + "..."
     name = os.path.basename(path)[:-len(".lua")]
-    needs += [n for n in IMPLIED_NEEDS.get(name, []) if n[:2] not in [m[:2] for m in needs]]
     return {"summary": first, "needs": needs}
 
 
@@ -208,12 +246,12 @@ def need_text(need):
         return "mod %s in the game" % arg
     if kind == "world-file":
         return "%s in --from-world DIR" % arg
-    return "setting %s (MIGRATE_HEADLESS_CONF)" % arg
+    return "setting %s (DEVKIT_HEADLESS_CONF)" % arg
 
 
 def check_needs(suite, path, ref, from_world, env):
     """Raise UsageError when the suite's declared inputs are missing."""
-    conf = (env or {}).get("MIGRATE_HEADLESS_CONF", "")
+    conf = paths.getenv("HEADLESS_CONF", env or {})
     keys = {ln.split("=", 1)[0].strip() for ln in conf.splitlines() if "=" in ln}
     for need in suite_info(path)["needs"]:
         kind, arg, run_cmd = need
@@ -234,20 +272,32 @@ def check_needs(suite, path, ref, from_world, env):
 
 
 def suites_main(argv, root=None, project=None):
-    """`devkit suites`: print each suite, its header line and its needs."""
+    """`devkit suites`: print each suite, its header line and its needs.
+
+    Without --all, skip suites that read a world file another command writes
+    (`-- needs: world-file`) and suites whose mod ROOT lacks.
+    """
     if list(argv) in (["-h"], ["--help"]):
-        print("usage: %s\n\nList suites, their one-line headers and needed inputs." % SUITES_USAGE)
+        print("usage: %s\n\nList suites, their one-line headers and needed inputs.\n\n"
+              "options:\n"
+              "  -h, --help  show this help and exit\n"
+              "  --all       also list suites that need a prepared world or a missing mod\n\n"
+              "game selection:\n%s" % (SUITES_USAGE, textwrap.fill(
+                  paths.ROOT_NOTE, 78, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)))
         return 0
-    if list(argv):
+    if list(argv) not in ([], ["--all"]):
         print("usage: " + SUITES_USAGE, file=sys.stderr)
         return EXIT["usage"]
+    show_all = bool(argv)
     project = project or paths.load(root=paths.resolve_root(root))
     found = suite_dirs(project)
     mods = tree_mods(project.root)
     for name in sorted(found):
-        if missing_mods(os.path.join(found[name], name + ".lua"), mods):
+        path = os.path.join(found[name], name + ".lua")
+        info = suite_info(path)
+        if not show_all and (missing_mods(path, mods)
+                             or any(need[0] == "world-file" for need in info["needs"])):
             continue
-        info = suite_info(os.path.join(found[name], name + ".lua"))
         print("%-18s %s" % (name, info["summary"] or "-"))
         for need in info["needs"]:
             print("%-18s   needs: %s" % ("", need_text(need)))
@@ -496,7 +546,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
     """Run SUITE on REF; return a result dict with outcome, kind, reason, exit."""
     root = os.path.abspath(root)
     project = project or paths.load(root=root)
-    suites = suite_dirs(project)
+    suites = suite_dirs(project, env)
     if suite not in suites:
         raise UsageError("unknown suite: %s (have: %s)" % (suite, ", ".join(sorted(suites))))
     check_needs(suite, os.path.join(suites[suite], suite + ".lua"), ref, from_world,
@@ -512,7 +562,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         if missing:
             raise UsageError("suite %s needs mod %s, which %s does not have" % (suite, ", ".join(missing), ref))
 
-    out_dir = os.path.abspath(out_dir or os.path.join(tempfile.gettempdir(), "devkit_out"))
+    out_dir = os.path.abspath(out_dir or default_out_dir())
     os.makedirs(out_dir, exist_ok=True)
     stem = safe_stem(ref, suite)
     clear_outputs(out_dir, stem)  # before any failure path, so nothing stale survives
@@ -527,6 +577,12 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         rc, out = git_fn(root, "worktree", "add", "--detach", "--force", game, ref)
         if rc != 0:
             res["reason"] = "cannot check out %s: %s" % (ref, (out.strip().splitlines() or ["?"])[-1][:160])
+            return res
+        missing = devkit_submodules.populate(root, commit, game)
+        if missing:
+            shown = ", ".join(missing[:5]) + (" (+%d more)" % (len(missing) - 5) if len(missing) > 5 else "")
+            res["reason"] = ("%d submodule(s) not available locally: %s; run `git -C %s submodule update "
+                             "--init --recursive`, or fetch inside them" % (len(missing), shown, root))
             return res
 
         # run.sh reads one suites dir: merge the generic devkit one in when needed.
@@ -545,11 +601,11 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
 
         run_env = dict(os.environ if env is None else env)
         run_env["TMPDIR"] = base  # run.sh leaves its world here; one rmtree removes it
-        conf = [run_env.get("MIGRATE_HEADLESS_CONF", "")] if run_env.get("MIGRATE_HEADLESS_CONF") else []
+        conf = [c for c in [paths.getenv("HEADLESS_CONF", run_env)] if c]
         if extra:
             conf.append("%s = %s" % (CONF_KEY, " ".join(extra)))
         if conf:
-            run_env["MIGRATE_HEADLESS_CONF"] = "\n".join(conf)
+            run_env["DEVKIT_HEADLESS_CONF"] = "\n".join(conf)
         run_txt = os.path.join(base, "run.txt")
         try:
             exec_fn(cmd, run_env, root, timeout + RUNNER_SLACK, run_txt)
@@ -630,7 +686,7 @@ def main(argv, root=None, **kw):
     finally:
         restore()
     print(format_line(args.ref, args.suite, res))
-    out_dir = os.path.abspath(args.out or os.path.join(tempfile.gettempdir(), "devkit_out"))
+    out_dir = os.path.abspath(args.out or default_out_dir())
     log = safe_stem(args.ref, args.suite) + ".log.txt"
     if res["outcome"] != "ok" and log in res["files"]:
         print("log: %s" % os.path.join(out_dir, log))

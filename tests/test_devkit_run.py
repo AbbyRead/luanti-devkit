@@ -17,9 +17,9 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
+import devkit  # noqa: E402
 import devkit_run as dr  # noqa: E402
 import free_port  # noqa: E402
-import migrate  # noqa: E402
 import paths  # noqa: E402
 
 
@@ -69,7 +69,7 @@ class FakeExec:
             with open(out_path, "w") as f:
                 f.write(self.raw)
             return int(self.status)
-        world = os.path.join(self.base, "migrate_headless.X", "world")
+        world = os.path.join(self.base, "devkit_headless.X", "world")
         os.makedirs(world)
         lines = ["label: t", "run dir: " + os.path.dirname(world), "log: " + os.path.join(world, "debug.txt"),
                  "console: " + os.path.join(os.path.dirname(world), "console.txt")]
@@ -113,19 +113,74 @@ class Base(unittest.TestCase):
 
 class ParseTest(unittest.TestCase):
     def test_ok_with_passthrough(self):
-        a = dr.parse_args(["--timeout", "30", "v1", "census", "--flag", "x", "y"])
-        self.assertEqual((a.ref, a.suite, a.args, a.timeout), ("v1", "census", ["--flag", "x", "y"], 30))
+        a = dr.parse_args(["--timeout", "30", "v1", "census", "scope=all", "y"])
+        self.assertEqual((a.ref, a.suite, a.args, a.timeout), ("v1", "census", ["scope=all", "y"], 30))
 
-    def test_missing_ref_and_suite(self):
-        for argv, msg in (([], "REF"), (["v1"], "SUITE")):
+    def test_dash_word_after_suite_is_rejected(self):
+        for words in (["--timeout", "20"], ["--timeout=20"], ["x", "--flag"], ["-5"], ["-"],
+                      ["--help"], ["--out", "d", "--", "x"]):
+            with self.assertRaises(dr.UsageError, msg=words) as caught:
+                dr.parse_args(["v1", "census"] + words)
+            for part in (next(w for w in words if w.startswith("-")), "before REF", "after `--`"):
+                self.assertIn(part, str(caught.exception), words)
+
+    def test_double_dash_passes_the_rest(self):
+        for words, want in ((["--", "--flag", "x"], ["--flag", "x"]),
+                            (["a", "--", "-b"], ["a", "-b"]),
+                            (["--", "--", "y"], ["--", "y"]),
+                            (["--", "--timeout", "20"], ["--timeout", "20"]),
+                            (["a", "--"], ["a"]),
+                            (["--"], [])):
+            a = dr.parse_args(["v1", "census"] + words)
+            self.assertEqual((a.args, a.timeout), (want, dr.DEFAULT_TIMEOUT), words)
+
+    def test_double_dash_before_ref_or_suite(self):
+        for argv in (["--", "v1", "census", "-x"], ["v1", "--", "census", "-x"]):
+            a = dr.parse_args(argv)
+            self.assertEqual((a.ref, a.suite, a.args), ("v1", "census", ["-x"]), argv)
+
+    def test_suite_defaults_to_boot(self):
+        for argv, want in ((["v1"], []), (["--", "v1"], []), (["v1", "--"], []),
+                           (["v1", "--", "-x", "y"], ["-x", "y"]),
+                           (["v1", "--", "--timeout", "20"], ["--timeout", "20"]),
+                           (["--", "v1", "-x"], ["-x"]), (["v1", "--", "--", "y"], ["--", "y"])):
+            a = dr.parse_args(argv)
+            self.assertEqual((a.ref, a.suite, a.args, a.timeout), ("v1", "boot", want, dr.DEFAULT_TIMEOUT), argv)
+
+    def test_option_after_ref_is_not_a_suite(self):
+        for words in (["--verbose"], ["-x"], ["-1"], ["-"], ["--help"], ["--timeout", "20"],
+                      ["--timeout=20", "census"], ["--out", "d", "--", "x"]):
+            with self.assertRaises(dr.UsageError, msg=words) as caught:
+                dr.parse_args(["v1"] + words)
+            self.assertIn("%s after REF" % words[0], str(caught.exception), words)
+
+    def test_empty_suite_is_not_defaulted(self):
+        with self.assertRaisesRegex(dr.UsageError, "bad suite name"):
+            dr.parse_args(["v1", ""])
+
+    def test_default_suite_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertIn(dr.DEFAULT_SUITE, dr.suite_dirs(dr.paths.load(root=tmp)))
+
+    def test_missing_ref(self):
+        for argv, msg in (([], "REF"), (["--timeout", "20"], "REF"), (["--"], "REF")):
             with self.assertRaisesRegex(dr.UsageError, msg):
                 dr.parse_args(argv)
 
     def test_bad_values(self):
         for argv in (["-x", "census"], ["v1", "bad-suite"], ["--timeout", "5", "v1", "s"],
-                     ["--timeout", "999", "v1", "s"], ["v1", "s", "a\nb"]):
+                     ["--timeout", "999", "v1", "s"], ["v1", "s", "a\nb"],
+                     ["v1", "s", "--", "a\nb"]):
             with self.assertRaises(dr.UsageError, msg=argv):
                 dr.parse_args(argv)
+
+    def test_timeout_range_and_default(self):
+        self.assertEqual(dr.parse_args(["v1"]).timeout, 200)
+        for good in ("10", "270"):
+            self.assertEqual(dr.parse_args(["--timeout", good, "v1"]).timeout, int(good))
+        for bad in ("9", "271"):
+            with self.assertRaisesRegex(dr.UsageError, "10..270", msg=bad):
+                dr.parse_args(["--timeout", bad, "v1"])
 
     def test_exit_codes_distinct(self):
         self.assertEqual(len(set(dr.EXIT.values())), len(dr.EXIT))
@@ -133,8 +188,8 @@ class ParseTest(unittest.TestCase):
     def test_main_usage_exit(self):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(dr.main([]), dr.EXIT["usage"])
-            self.assertEqual(migrate.main(["devkit"]), dr.EXIT["usage"])
-            self.assertEqual(migrate.main(["devkit", "run"]), dr.EXIT["usage"])
+            self.assertEqual(devkit.main([]), dr.EXIT["usage"])
+            self.assertEqual(devkit.main(["run"]), dr.EXIT["usage"])
 
 
 class HelpTest(unittest.TestCase):
@@ -149,22 +204,26 @@ class HelpTest(unittest.TestCase):
 
     def test_subcommands_print_help_and_exit_0(self):
         for words, option in ((["run"], "--keep-world"), (["fixture"], "--save"),
-                              (["play"], "--remove"), (["suites"], "needed inputs")):
+                              (["play"], "REF"), (["suites"], "needed inputs"),
+                              (["remove"], "--into"), (["update"], "--into")):
             for flag in ("-h", "--help"):
-                rc, out, err = self.call(migrate.main, ["devkit"] + words + [flag])
+                rc, out, err = self.call(devkit.main, words + [flag])
                 self.assertEqual((rc, err), (0, ""), words)
                 self.assertIn("usage: devkit " + words[0], out)
                 self.assertIn(option, out)
 
     def test_devkit_help_matches_bare_usage(self):
-        rc, out, bare = self.call(migrate.main, ["devkit"])
+        rc, out, bare = self.call(devkit.main, [])
         self.assertEqual((rc, out), (64, ""))
-        self.assertIn("--from-world", bare)
+        self.assertIn("\nCommands:\n", bare)
         for flag in ("-h", "--help"):
-            self.assertEqual(self.call(migrate.main, ["devkit", flag]), (0, bare, ""))
+            self.assertEqual(self.call(devkit.main, [flag]), (0, bare, ""))
 
-    def test_help_after_suite_goes_to_the_suite(self):
-        self.assertEqual(dr.parse_args(["v1", "census", "--help"]).args, ["--help"])
+    def test_help_after_suite_is_a_usage_error(self):
+        rc, out, err = self.call(devkit.main, ["run", "v1", "census", "--help"])
+        self.assertEqual((rc, out), (dr.EXIT["usage"], ""))
+        self.assertIn("--help after SUITE", err)
+        self.assertEqual(dr.parse_args(["v1", "census", "--", "--help"]).args, ["--help"])
 
 
 class UsageTest(Base):
@@ -187,7 +246,7 @@ class UsageTest(Base):
             self.go(FakeExec(), FakeGit(), ref="zzz")
 
     def test_guide_documents_unknown_ref_hint(self):
-        guide = os.path.join(TOOLS, "DEVKIT_GUIDE.md")
+        guide = os.path.join(TOOLS, "docs", "OUTCOMES.md")
         with open(guide, encoding="utf-8") as f:
             row = [ln for ln in f if ln.startswith("| 64 |")][0]
         for cmd in ("git tag", "git branch -a"):
@@ -512,16 +571,16 @@ class InjectionTest(Base):
         ex = FakeExec({"ok": True})
         ex.env = None
         res = dr.run(self.root, "v1", "census", ["a", "--b", "c"], 60, self.out, git_fn=FakeGit(), exec_fn=ex,
-                     env={"MIGRATE_HEADLESS_CONF": "x = 1"}, project=self.project)
+                     env={"DEVKIT_HEADLESS_CONF": "x = 1"}, project=self.project)
         self.assertEqual(res["outcome"], "ok")
-        self.assertEqual(ex.env["MIGRATE_HEADLESS_CONF"].splitlines(), ["x = 1", "migrate_selftest_args = a --b c"])
+        self.assertEqual(ex.env["DEVKIT_HEADLESS_CONF"].splitlines(), ["x = 1", "devkit_selftest_args = a --b c"])
         self.assertEqual(ex.cmd[-4:], [os.path.join(ex.base, "game"), "-", "census", "60"])
         self.assertEqual(ex.timeout, 60 + dr.RUNNER_SLACK)
 
     def test_no_args_no_conf(self):
         ex = FakeExec({"ok": True})
         self.go(ex)
-        self.assertNotIn("MIGRATE_HEADLESS_CONF", ex.env)
+        self.assertNotIn("DEVKIT_HEADLESS_CONF", ex.env)
         self.assertNotIn("--suites-dir", ex.cmd)
 
     def test_devkit_suite_merged_with_project_suites(self):
@@ -653,9 +712,9 @@ class BinaryModeTest(unittest.TestCase):
             script(fake, 'case $1 in\n--version) ;;\n--help) echo "%s" ;;\n*) echo "$@" > "%s" ;;\nesac\n'
                    % (help_text, argv))
             env = dict(os.environ, LUANTI_BIN=fake, TMPDIR=d)
-            env.pop("MIGRATE_HEADLESS_PORT", None)
+            env.pop("DEVKIT_HEADLESS_PORT", None)
             if port is not None:
-                env["MIGRATE_HEADLESS_PORT"] = port
+                env["DEVKIT_HEADLESS_PORT"] = port
             p = subprocess.run([os.path.join(TOOLS, "headless", "run.sh"), "--bare", game],
                                env=env, universal_newlines=True,
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -787,49 +846,89 @@ class SuiteInfoTest(Base):
         for name in ("boot", "dump", "census"):
             self.assertEqual(dr.suite_info(os.path.join(found[name], name + ".lua"))["needs"], [], name)
 
+    def test_suites_path_adds_suites_but_the_project_wins(self):
+        extra = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, extra, True)
+        for name in ("from_path", "fx"):
+            with open(os.path.join(extra, name + ".lua"), "w", encoding="utf-8") as f:
+                f.write("return true\n")
+        write_suite(self.root, "fx", "-- Suite fx: the project's.")
+        found = dr.suite_dirs(self.project, {"DEVKIT_SUITES_PATH": extra})
+        self.assertEqual(found["from_path"], extra)
+        self.assertEqual(found["fx"], self.project.headless_suites)
+
     def test_generic_suites_ship_with_the_devkit(self):
         found = dr.suite_dirs(self.project)
         for name in ("world_grid", "world_reopen", "devkit_probe"):
             self.assertEqual(found[name], dr.DEVKIT_SUITES, name)
 
-    def test_suites_command_lists_everything(self):
-        write_suite(self.root, "fx", "-- Suite fx: build a thing.\n-- needs: world-file a.json")
+    def listing(self, argv, root=None, project=None):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            self.assertEqual(dr.suites_main([], root=self.root, project=self.project), 0)
-        out = buf.getvalue()
+            self.assertEqual(dr.suites_main(argv, root=root or self.root,
+                                            project=project or self.project), 0)
+        return buf.getvalue()
+
+    def test_suites_command_hides_world_file_needs(self):
+        write_suite(self.root, "fx", "-- Suite fx: build a thing.\n-- needs: world-file a.json")
+        write_suite(self.root, "st", "-- Suite st: x.\n-- needs: setting k_key")
+        out = self.listing([])
+        self.assertNotIn("fx", out)
+        self.assertNotIn("a.json", out)
+        self.assertIn("needs: setting k_key", out)
+        out = self.listing(["--all"])
         self.assertIn("fx", out)
         self.assertIn("needs: a.json in --from-world DIR", out)
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(dr.suites_main(["x"], root=self.root), dr.EXIT["usage"])
+            for argv in (["x"], ["--all", "x"]):
+                self.assertEqual(dr.suites_main(argv, root=self.root), dr.EXIT["usage"])
+
+    def test_real_suites_hidden_by_default(self):
+        project = paths.Project(self.root, None, {"headless_suites": "none"})
+
+        def names(argv):
+            return {ln.split()[0] for ln in self.listing(argv, project=project).splitlines()
+                    if not ln.startswith(" ")}
+
+        self.assertEqual(names(["--all"]) - names([]),
+                         {"fixture_build", "fixture_verify", "load", "world_reopen"})
+
+    def test_run_accepts_a_hidden_suite(self):
+        write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: world-file a.json")
+        start = os.path.join(self.root, "start")
+        os.makedirs(start)
+        for name in ("world.mt", "a.json"):
+            open(os.path.join(start, name), "w").close()
+        ex = FakeExec()
+        dr.run(self.root, "v1", "fx", git_fn=FakeGit(), exec_fn=ex, out_dir=self.out,
+               env={}, project=self.project, from_world=start)
+        self.assertIn("fx", ex.cmd)
 
 
 class ModNeedsTest(Base):
     def setUp(self):
         super().setUp()
-        write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: mod migrate")
-        write_suite(self.root, "probe", "-- Suite probe: x.")
+        write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: mod helper")
 
-    def listed(self):
+    def listed(self, *argv):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            dr.suites_main([], root=self.root, project=self.project)
+            dr.suites_main(list(argv), root=self.root, project=self.project)
         return [ln.split()[0] for ln in buf.getvalue().splitlines() if not ln.startswith(" ")]
 
     def test_suites_hidden_without_the_mod(self):
         self.assertNotIn("fx", self.listed())
-        self.assertNotIn("probe", self.listed())
+        self.assertIn("fx", self.listed("--all"))
 
     def test_suites_listed_with_the_mod(self):
-        mod = os.path.join(self.root, "mods", "pack", "migrate")
+        mod = os.path.join(self.root, "mods", "pack", "helper")
         os.makedirs(mod)
         open(os.path.join(mod, "init.lua"), "w").close()
         self.assertIn("fx", self.listed())
-        self.assertIn("probe", self.listed())
 
     def test_run_refused_when_ref_lacks_the_mod(self):
-        with self.assertRaisesRegex(dr.UsageError, "needs mod migrate, which v1"):
-            self.go(FakeExec(), suite="probe")
+        with self.assertRaisesRegex(dr.UsageError, "needs mod helper, which v1"):
+            self.go(FakeExec(), suite="fx")
 
 
 class NeedsTest(Base):
@@ -864,7 +963,7 @@ class NeedsTest(Base):
         start = os.path.join(self.tmp.name, "w")
         os.makedirs(start)
         open(os.path.join(start, "a.json"), "w").close()
-        env = {"MIGRATE_HEADLESS_CONF": "x = 1\nmy_key = 2"}
+        env = {"DEVKIT_HEADLESS_CONF": "x = 1\nmy_key = 2"}
         dr.check_needs("fx", os.path.join(self.root, "suites", "fx.lua"), "v1", start, env)
 
     def test_missing_setting_is_unmet(self):

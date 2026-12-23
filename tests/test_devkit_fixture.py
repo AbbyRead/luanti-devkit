@@ -16,9 +16,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 sys.path.insert(0, HERE)
+import devkit  # noqa: E402
 import devkit_fixture as df  # noqa: E402
 import devkit_run as dr  # noqa: E402
-import migrate  # noqa: E402
 import paths  # noqa: E402
 from test_devkit_run import FakeGit, script  # noqa: E402
 
@@ -84,7 +84,7 @@ class NamesFileTest(Base):
         res = self.go(ex)
         self.assertEqual(self.dump_calls, [])
         self.assertEqual((res["outcome"], res["exit"], res["generated"]), ("ok", 0, False))
-        self.assertEqual(ex.env["MIGRATE_FIXTURE_NAMES"], os.path.join(self.names_dir, "v1.json"))
+        self.assertEqual(ex.env["DEVKIT_FIXTURE_NAMES"], os.path.join(self.names_dir, "v1.json"))
         self.assertEqual(res["world"], "/w/x")
 
     def test_missing_names_are_made_in_a_temp_dir(self):
@@ -105,9 +105,9 @@ class NamesFileTest(Base):
         res = self.go(ex)
         self.assertEqual(self.dump_calls, [("v1", "dump", df.DUMP_TIMEOUT)])
         self.assertTrue(res["generated"])
-        self.assertTrue(ex.env["MIGRATE_FIXTURE_NAMES"].endswith("names/v1.json"))
+        self.assertTrue(ex.env["DEVKIT_FIXTURE_NAMES"].endswith("names/v1.json"))
         self.assertFalse(os.path.exists(os.path.join(self.names_dir, "v1.json")), "repo must stay untouched")
-        self.assertFalse(os.path.exists(ex.env["MIGRATE_FIXTURE_NAMES"]), "temp dir must be removed")
+        self.assertFalse(os.path.exists(ex.env["DEVKIT_FIXTURE_NAMES"]), "temp dir must be removed")
         self.assertTrue(os.path.isfile(os.path.join(self.out, "v1.fixture.names.json")))
         self.assertIn(os.path.join(self.out, "fixtures"), ex.cmd)
 
@@ -286,18 +286,23 @@ class InterruptTest(Base):
 
 class CliTest(unittest.TestCase):
     def test_usage_errors(self):
-        for argv in ([], ["--timeout", "5", "v1"], ["bad ref"], ["--nope", "v1"]):
+        for argv in ([], ["--timeout", "9", "v1"], ["--timeout", "271", "v1"], ["bad ref"], ["--nope", "v1"]):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(df.main(argv), dr.EXIT["usage"], argv)
 
+    def test_timeout_range_and_default(self):
+        self.assertEqual(df.parse_args(["v1"]).timeout, 250)
+        for good in ("10", "270"):
+            self.assertEqual(df.parse_args(["--timeout", good, "v1"]).timeout, int(good))
+
     def test_front_door_dispatch(self):
         with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(migrate.main(["devkit", "fixture"]), dr.EXIT["usage"])
-            self.assertEqual(migrate.main(["devkit", "suites", "x"]), dr.EXIT["usage"])
+            self.assertEqual(devkit.main(["fixture"]), dr.EXIT["usage"])
+            self.assertEqual(devkit.main(["suites", "x"]), dr.EXIT["usage"])
 
     def test_fixture_sh_honours_the_names_override(self):
         with open(df.FIXTURE_SH, encoding="utf-8") as f:
-            self.assertIn("MIGRATE_FIXTURE_NAMES", f.read())
+            self.assertIn("DEVKIT_FIXTURE_NAMES", f.read())
 
 
 class FixtureShTest(unittest.TestCase):
@@ -313,7 +318,7 @@ class FixtureShTest(unittest.TestCase):
         script(self.broken, "exit 1\n")
 
     def run_sh(self, names, binary):
-        env = dict(os.environ, TMPDIR=self.tmp.name, MIGRATE_FIXTURE_NAMES=names, LUANTI_BIN=binary)
+        env = dict(os.environ, TMPDIR=self.tmp.name, DEVKIT_FIXTURE_NAMES=names, LUANTI_BIN=binary)
         p = subprocess.run([df.FIXTURE_SH, "v1", self.game, os.path.join(self.tmp.name, "out")], env=env,
                            capture_output=True, text=True, timeout=120)
         return p.returncode, p.stdout + p.stderr

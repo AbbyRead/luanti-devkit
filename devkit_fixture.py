@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build and verify a legacy-world fixture on any git ref: `devkit fixture`.
 
-    devkit fixture [--timeout SEC] [--out DIR] [--save] REF
+    devkit fixture [--root DIR] [--timeout SEC] [--out DIR] [--save] REF
+
+--timeout SEC limits the whole of fixture.sh (10..270, default 250).
 
 Runs headless/fixture.sh on REF in a throwaway worktree (cleanup shared with
 `devkit run`). The name list is `fixture_names/<REF>.json` next to the project's
@@ -9,7 +11,7 @@ worlds dir; when it is missing, it is made in a temp dir from a fresh `dump`
 run of REF plus the committed HEAD dump (so only as current as that file).
 
 The kept world goes to DIR/fixtures/<REF> (default DIR $TMPDIR/devkit_out;
-fixture.sh drops worlds above $MIGRATE_FIXTURE_MAX_KB). Nothing is written into
+fixture.sh drops worlds above $DEVKIT_FIXTURE_MAX_KB). Nothing is written into
 the repo unless --save: then a generated name list goes to fixture_names/ and
 the world to the project's worlds dir. A made name list is always copied to
 DIR/<REF>.fixture.names.json, the fixture.sh output to DIR/<REF>.fixture.txt.
@@ -39,9 +41,10 @@ import fixture_names  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
+# Above the shared default: fixture.sh runs two 120 s server steps in this one limit.
 DEFAULT_TIMEOUT = 250
 DUMP_TIMEOUT = 60
-USAGE = "devkit fixture [--timeout SEC] [--out DIR] [--save] REF"
+USAGE = "devkit fixture [--root DIR] [--timeout SEC] [--out DIR] [--save] REF"
 FIXTURE_SH = os.path.join(HERE, "headless", "fixture.sh")
 
 
@@ -52,17 +55,18 @@ class _Parser(argparse.ArgumentParser):
 
 def parse_args(argv):
     ap = _Parser(prog="devkit fixture", usage=USAGE, description=__doc__.split("\n")[0])
-    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="fixture.sh limit in seconds")
+    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="fixture.sh limit, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     ap.add_argument("--out", metavar="DIR", help="result directory (default $TMPDIR/devkit_out)")
     ap.add_argument("--save", action="store_true", help="keep the world and made name list in the project")
     ap.add_argument("ref", metavar="REF", nargs="?", help="branch, tag or commit")
+    ap.add_argument_group("game selection", paths.ROOT_NOTE)
     args = ap.parse_args(list(argv))
     if not args.ref:
         raise dr.UsageError("missing REF")
     if not dr.REF_RE.match(args.ref):
         raise dr.UsageError("bad ref: %s" % args.ref)
-    if not 30 <= args.timeout <= dr.MAX_TIMEOUT:
-        raise dr.UsageError("--timeout must be 30..%d" % dr.MAX_TIMEOUT)
+    if not dr.MIN_TIMEOUT <= args.timeout <= dr.MAX_TIMEOUT:
+        raise dr.UsageError("--timeout must be %d..%d" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     return args
 
 
@@ -111,7 +115,7 @@ def run(root, ref, timeout=DEFAULT_TIMEOUT, out_dir=None, save=False, git_fn=dr.
     rc, _ = git_fn(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
     if rc != 0:
         raise dr.UsageError(dr.unknown_ref_text(ref))
-    out_dir = os.path.abspath(out_dir or os.path.join(tempfile.gettempdir(), "devkit_out"))
+    out_dir = os.path.abspath(out_dir or dr.default_out_dir())
     os.makedirs(out_dir, exist_ok=True)
     tag = tag_of(ref)
     stem = tag + ".fixture"
@@ -145,7 +149,7 @@ def run(root, ref, timeout=DEFAULT_TIMEOUT, out_dir=None, save=False, git_fn=dr.
         cmd = [FIXTURE_SH, tag, game] + ([] if save else [worlds])
         run_env = dict(os.environ if env is None else env)
         run_env["TMPDIR"] = base
-        run_env["MIGRATE_FIXTURE_NAMES"] = names
+        run_env["DEVKIT_FIXTURE_NAMES"] = names
         txt = os.path.join(out_dir, stem + ".txt")
         try:
             code = exec_fn(cmd, run_env, root, timeout, txt)

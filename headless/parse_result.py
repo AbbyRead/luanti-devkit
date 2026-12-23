@@ -75,9 +75,6 @@ def summary(data):
         lines.append("  check %-24s %s" % (name, "pass" if passed else "FAIL"))
     if res.get("counts"):
         lines.append("counts: " + ", ".join("%s=%s" % kv for kv in sorted(res["counts"].items())))
-    migrate = res.get("migrate")
-    if migrate:
-        lines.append("migrate: %s" % ", ".join("%s=%s" % kv for kv in sorted(migrate.items()) if kv[0] != "line"))
     log = res.get("log")
     if log:
         lines.append("log: %s errors, %s warnings" % (log.get("error_count"), log.get("warning_count")))

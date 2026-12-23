@@ -1,0 +1,38 @@
+# Where the Code Is
+
+[Index](../README.md) | [What It Is](OVERVIEW.md)
+
+Paths are relative to the devkit repo:
+
+| File | Role |
+| --- | --- |
+| `devkit`, `devkit.py` | Command entry point, help, ROOT selection. |
+| `paths.py` | ROOT and `devkit_project.json` paths. |
+| `devkit_submodules.py` | Fills submodules of the `run` checkout. |
+| `devkit_sync.py` | `devkit sync`: update ROOT's submodules. |
+| `devkit_run.py` | `devkit run` and `devkit suites`: worktree, outcomes, needs, cleanup. |
+| `devkit_fixture.py` | `devkit fixture`: names, `fixture.sh`, cleanup. |
+| `devkit_play.py` | `devkit play`: playable worktree add. |
+| `devkit_icon.py` | Version overlay for release icons (ImageMagick). |
+| `devkit_release.py` | `devkit release`: games, worlds, ownership checks. |
+| `devkit_installs.py` | `devkit remove` and `devkit update`. |
+| `devkit_profile.py` | Per-game defaults: folder names, title, skipped state files. |
+| `headless/run.sh` | Scratch world, injection, server launch. |
+| `headless/run_outcome.py` | Turns a run into a verdict. |
+| `headless/free_port.py` | Picks a free UDP port. |
+| `headless/selftest/` | Runner mod and generic suites. |
+| `headless/world_scan.py` | `devkit scan`. |
+| `headless/devkit_suites/` | `census`, `world_grid`, `world_reopen`, `devkit_probe`. |
+| `headless/fixture.sh` | Build and verify steps of `devkit fixture`. |
+| `fixture_names.py` | Name lists for fixtures. |
+| `repostamp.py` | Repo HEAD stamp for `devkit scan` reports. |
+| `dump.lua` | Registry dump. |
+| `node_grid.lua` | Node placement helpers. |
+| `devtools/` | Grid commands, item browser, entity spawner, and the `showcase` worldmod. |
+
+Project suites are in the game's `headless_suites` folder ([Setup](SETUP.md)).
+
+## Tests
+
+Python tests run one file at a time, such as `python3 tests/test_paths.py`.
+Lua specs (`spec/`, `headless/spec/`) use `busted`.

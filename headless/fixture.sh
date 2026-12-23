@@ -6,9 +6,9 @@
 # GAME_DIR is a worktree of TAG (git worktree add --detach /tmp/wt/TAG TAG).
 # Steps: (1) suite fixture_build in a fresh world, names from
 # fixture_names/TAG.json; (2) keep the world under OUT_DIR/TAG (default
-# <headless_worlds>/TAG) when it is <= $MIGRATE_FIXTURE_MAX_KB (default 2048),
+# <headless_worlds>/TAG) when it is <= $DEVKIT_FIXTURE_MAX_KB (default 2048),
 # else delete it; (3) suite fixture_verify on a COPY, so the pristine world
-# is never written by the reload. $MIGRATE_FIXTURE_NAMES overrides the names file.
+# is never written by the reload. $DEVKIT_FIXTURE_NAMES overrides the names file.
 # Exit: 0 both suites ok, 1 a suite failed, 2 setup failed or the game did not
 # start, 3 missing data (no usable names file), 70 tool error (run.sh could not
 # launch the server, or the port was taken). Env as in run.sh.
@@ -28,17 +28,18 @@ TAG=$1
 GAME=$2
 WORLDS=$(P headless_worlds) || die "cannot resolve headless_worlds"
 OUT=${3:-$WORLDS}
-MAXKB=${MIGRATE_FIXTURE_MAX_KB:-2048}
-NAMES=${MIGRATE_FIXTURE_NAMES:-$(dirname "$WORLDS")/fixture_names/$TAG.json}
+# Old MIGRATE_* names still work.
+MAXKB=${DEVKIT_FIXTURE_MAX_KB:-${MIGRATE_FIXTURE_MAX_KB:-2048}}
+NAMES=${DEVKIT_FIXTURE_NAMES:-${MIGRATE_FIXTURE_NAMES:-$(dirname "$WORLDS")/fixture_names/$TAG.json}}
 [ -f "$NAMES" ] || { echo "fixture.sh: missing data: missing $NAMES (run fixture_names.py)" >&2; exit 3; }
 
-SEED=$(mktemp -d "${TMPDIR:-/tmp}/migrate_fixture_seed.XXXXXX") || die "no temp dir"
+SEED=$(mktemp -d "${TMPDIR:-/tmp}/devkit_fixture_seed.XXXXXX") || die "no temp dir"
 # Keep run logs out of this dir: run.sh copies all of it into the world.
 mkdir "$SEED/world" || die "no seed world dir"
 cp "$NAMES" "$SEED/world/fixture_names.json"
 cat >"$SEED/world/world.mt" <<EOW
-gameid = migrate_headless
-world_name = migrate_fixture_$TAG
+gameid = devkit_headless
+world_name = devkit_fixture_$TAG
 backend = sqlite3
 player_backend = sqlite3
 auth_backend = sqlite3
@@ -81,7 +82,7 @@ BRC=$?
 # Strip run artifacts; what is left is the pristine world.
 rm -rf "$BUILD/worldmods" "$BUILD"/selftest_*.json "$BUILD/debug.txt" "$BUILD/dump_registry.lua"
 # Injected files are copied in per run; a kept copy would drift.
-rm -rf "$BUILD/dump.lua" "$BUILD/node_grid.lua" "$BUILD/adapter.lua" "$BUILD/suites_extra"
+rm -rf "$BUILD/dump.lua" "$BUILD/node_grid.lua" "$BUILD/adapter.lua" "$BUILD/suites_extra" "$BUILD"/suites_path_* "$BUILD"/dump_extra_*.lua
 KB=$(du -sk "$BUILD" | cut -f1)
 echo "pristine world: ${KB} KB (limit ${MAXKB} KB)"
 

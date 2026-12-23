@@ -1,0 +1,39 @@
+# The Devkit Guide
+
+`devkit` tests any git ref headlessly: a real server, no window, no player.
+
+## Quick Start
+
+With `devkit` on `PATH` and a Luanti server installed (see [Setup](docs/SETUP.md)),
+run from the game folder:
+
+    devkit help               # what commands are there?
+    devkit run HEAD           # does this commit boot?
+    devkit suites             # what else can be run?
+    devkit suites --all       # also those that need prepared input or a mod
+
+## Start Here
+
+| I want to | Go to |
+| --- | --- |
+| Understand what a run does | [What It Is](docs/OVERVIEW.md) |
+| Install and do a first run | [Setup](docs/SETUP.md) |
+| Pick the game under test | [Choosing the Game (ROOT)](docs/SETUP.md#choosing-the-game-root) |
+| Configure paths for a game | [Project Files](docs/SETUP.md#project-files) |
+| Look up commands and options | [Command Reference](docs/COMMANDS.md) |
+| Update ROOT's submodules | [Sync Submodules](docs/COMMANDS.md#sync-submodules) |
+| Decode an exit code | [Outcomes](docs/OUTCOMES.md#outcomes) |
+| Find a run's logs and results | [Output Files](docs/OUTCOMES.md#output-files) |
+| Choose a suite | [Run Directly](docs/SUITES.md#run-directly) |
+| Lay out a node grid | [Grid Layouts](docs/SUITES.md#grid-layouts) |
+| Supply a suite's input | [Need Input First](docs/SUITES.md#need-input-first) |
+| Write a suite | [Add a Suite](docs/WRITING_SUITES.md) |
+| Reopen a grid world | [Reopen a Grid World](docs/RECIPES.md#reopen-a-grid-world) |
+| Build a legacy-world fixture | [Build a Fixture](docs/RECIPES.md#build-a-fixture-for-any-ref) |
+| Run across all tags | [Scan Every Tag](docs/RECIPES.md#scan-every-tag) |
+| Play an old release from a worktree | [Looking at an Old Release In-Game](docs/PLAY.md) |
+| Install releases with laid-out worlds | [Playable Release Worlds](docs/RELEASE.md) |
+| Remove or update installs | [Remove and Update](docs/COMMANDS.md#remove-and-update) |
+| Fix a failure | [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Check known pitfalls | [Gotchas](docs/TROUBLESHOOTING.md#gotchas) |
+| Find the source file | [Where the Code Is](docs/CODE_MAP.md) |

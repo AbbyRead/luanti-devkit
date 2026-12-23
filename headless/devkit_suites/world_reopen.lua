@@ -6,7 +6,7 @@
 -- data, not failures. No game functions or chat commands: runs on any ref.
 -- needs: world-file world_grid_summary.json; run: devkit run --keep-world DIR {ref} world_grid
 
-local summary_lib = dofile(core.get_modpath("migrate_selftest") .. "/world_summary.lua")
+local summary_lib = dofile(core.get_modpath("devkit_selftest") .. "/world_summary.lua")
 local EMERGE_TIMEOUT = 30
 
 ---Return the whole text of a world file, or nil.

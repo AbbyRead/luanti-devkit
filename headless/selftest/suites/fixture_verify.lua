@@ -1,10 +1,10 @@
 -- Suite fixture_verify: reload a fixture world and compare it with
 -- <world>/fixture_manifest.json. Async: entities only activate in forceloaded
 -- blocks, so it forceloads the area (transient) and waits.
--- Settings: migrate_fixture_settle (seconds, default 4).
+-- Settings: devkit_fixture_settle (seconds, default 4).
 -- needs: world-file fixture_manifest.json; run: devkit fixture {ref}
 
-local lib = dofile(core.get_modpath("migrate_selftest") .. "/fixture_lib.lua")
+local lib = dofile(core.get_modpath("devkit_selftest") .. "/fixture_lib.lua")
 
 -- Names the game itself turns into other names on load, with the source line.
 local KNOWN_DRIFT = {
@@ -29,7 +29,7 @@ return function(ctx)
     -- write_json turns {} into null
     manifest.nodes = manifest.nodes or {}
     manifest.entities = manifest.entities or {}
-    local settle = tonumber(core.settings:get("migrate_fixture_settle")) or 4
+    local settle = tonumber(core.settings:get("devkit_fixture_settle")) or 4
 
     -- Forceload every block that holds a node or an entity.
     local seen = {}

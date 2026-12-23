@@ -8,15 +8,20 @@
 # launching. Bad arguments print "run.sh: MSG" (devkit kind setup); a tool-side
 # failure (binary missing or unstartable, missing libs, no temp dir) prints
 # "run.sh: tool error: MSG", which run_outcome.py reads as outcome error.
-# Generic suites live in migrate_selftest/suites; a project adds its own:
+# Generic suites live in selftest/suites; a project adds its own:
 #   --suites-dir DIR   extra suites (and <suite>_defs.lua files); default: the
 #                      project's "headless_suites" when that dir exists
 #   --adapter FILE     game adapter for dumps; default: "headless_adapter"
-#   --game-id ID       id the game dir gets in the run (default migrate_headless)
+#   --game-id ID       id the game dir gets in the run (default devkit_headless)
 #   --bare             use no project defaults: generic suites, no adapter
-# Env: LUANTI_BIN (server binary), MIGRATE_HEADLESS_PORT (default: a free UDP port),
-# MIGRATE_HEADLESS_CONF (extra settings, one "key = value" per line), TMPDIR,
-# PYTHON, DEVKIT_ROOT, MIGRATE_PROJECT.
+# Env: LUANTI_BIN (server binary), DEVKIT_HEADLESS_PORT (default: a free UDP port),
+# DEVKIT_HEADLESS_CONF (extra settings, one "key = value" per line), TMPDIR,
+# PYTHON, DEVKIT_ROOT, DEVKIT_PROJECT. Old MIGRATE_* names still work.
+# DEVKIT_DUMP_EXTRA (":"-separated absolute paths): more Lua files returning
+# `{ dump_extra = function(dump, lib) ... end }`, run after the adapter's.
+# DEVKIT_SUITES_PATH (":"-separated absolute dirs): more suites (and _defs files),
+# for tools that wrap devkit. Generic and project suites of the same name win.
+# A "-- conf: key = value" line in <suite>_defs.lua sets a setting before mods load.
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
@@ -35,7 +40,7 @@ tool_error() {
     exit 2
 }
 
-GAMEID=migrate_headless
+GAMEID=devkit_headless
 SUITES_DIR=
 ADAPTER=
 BARE=0
@@ -58,21 +63,43 @@ if [ "$BARE" = 0 ]; then
 fi
 [ -z "$SUITES_DIR" ] || [ -d "$SUITES_DIR" ] || die "suites dir not found: $SUITES_DIR"
 [ -z "$ADAPTER" ] || [ -f "$ADAPTER" ] || die "adapter not found: $ADAPTER"
+DUMP_EXTRAS=$(printf '%s' "${DEVKIT_DUMP_EXTRA:-}" | tr ':' '\n')
+while IFS= read -r extra; do
+    [ -z "$extra" ] || [ -f "$extra" ] || die "dump extra not found: $extra"
+done <<<"$DUMP_EXTRAS"
+
+SUITES_PATH=$(printf '%s' "${DEVKIT_SUITES_PATH:-}" | tr ':' '\n')
+while IFS= read -r dir; do
+    [ -z "$dir" ] || [ -d "$dir" ] || die "suites path dir not found: $dir"
+done <<<"$SUITES_PATH"
 
 [ $# -ge 1 ] || die "usage: run.sh [OPTIONS] GAME_DIR [PRISTINE_WORLD|-] [SUITE] [TIMEOUT]"
 GAME=$(cd "$1" 2>/dev/null && pwd) || die "game dir not found: $1"
 PRISTINE=${2:--}
 SUITE=${3:-boot}
 TIMEOUT=${4:-120}
-PORT=${MIGRATE_HEADLESS_PORT:-}
+PORT=${DEVKIT_HEADLESS_PORT:-${MIGRATE_HEADLESS_PORT:-}}
+EXTRA_CONF=${DEVKIT_HEADLESS_CONF:-${MIGRATE_HEADLESS_CONF:-}}
 
 [ -f "$GAME/game.conf" ] && [ -d "$GAME/mods" ] || die "not a game dir (game.conf, mods/): $GAME"
 [[ $SUITE =~ ^[A-Za-z0-9_]+$ ]] || die "bad suite name: $SUITE"
 [[ $TIMEOUT =~ ^[0-9]+$ ]] || die "bad timeout: $TIMEOUT"
-SELFTEST=$HERE/migrate_selftest
-if [ ! -f "$SELFTEST/suites/$SUITE.lua" ] && { [ -z "$SUITES_DIR" ] || [ ! -f "$SUITES_DIR/$SUITE.lua" ]; }; then
-    die "no such suite: $SUITE"
-fi
+SELFTEST=$HERE/selftest
+# Dirs searched for a suite's files, in the runner mod's order.
+SEARCH=("$SELFTEST/suites")
+[ -z "$SUITES_DIR" ] || SEARCH+=("$SUITES_DIR")
+while IFS= read -r dir; do
+    [ -z "$dir" ] || SEARCH+=("$dir")
+done <<<"$SUITES_PATH"
+# find_suite_file NAME: print the first search dir's NAME.
+find_suite_file() {
+    local dir
+    for dir in "${SEARCH[@]}"; do
+        [ ! -f "$dir/$1" ] || { echo "$dir/$1"; return 0; }
+    done
+    return 1
+}
+find_suite_file "$SUITE.lua" >/dev/null || die "no such suite: $SUITE"
 
 find_bin() {
     if [ -n "${LUANTI_BIN:-}" ]; then
@@ -122,7 +149,7 @@ else
     echo "run.sh: binary: $BIN (server build)" >&2
 fi
 
-RUN=$(mktemp -d "${TMPDIR:-/tmp}/migrate_headless.XXXXXX") || tool_error "cannot make temp dir"
+RUN=$(mktemp -d "${TMPDIR:-/tmp}/devkit_headless.XXXXXX") || tool_error "cannot make temp dir"
 WORLD=$RUN/world
 mkdir -p "$RUN/games" "$WORLD/worldmods"
 # Own game path, so a bundled game with the same id cannot shadow GAME.
@@ -131,33 +158,32 @@ ln -s "$GAME" "$RUN/games/$GAMEID"
 if [ "$PRISTINE" != "-" ]; then
     [ -f "$PRISTINE/world.mt" ] || die "no world.mt in pristine world: $PRISTINE"
     cp -a "$PRISTINE/." "$WORLD/"
-    rm -rf "$WORLD/worldmods/migrate_selftest" "$WORLD"/selftest_*.json "$WORLD/debug.txt"
+    rm -rf "$WORLD/worldmods/devkit_selftest" "$WORLD/worldmods/migrate_selftest" "$WORLD"/selftest_*.json "$WORLD/debug.txt"
     # Drop stale injected copies from old fixtures; they are re-copied below.
-    rm -rf "$WORLD/dump.lua" "$WORLD/node_grid.lua" "$WORLD/adapter.lua" "$WORLD/suites_extra"
+    rm -rf "$WORLD/dump.lua" "$WORLD/node_grid.lua" "$WORLD/adapter.lua" "$WORLD/suites_extra" "$WORLD"/suites_path_* "$WORLD"/dump_extra_*.lua
     mkdir -p "$WORLD/worldmods"
-    sed -i '/^gameid *=/d' "$WORLD/world.mt"
+    sed -i -E '/^(gameid|load_mod_(devkit|migrate)_selftest) *=/d' "$WORLD/world.mt"
     [ -n "$(tail -c1 "$WORLD/world.mt")" ] && echo >>"$WORLD/world.mt"
     echo "gameid = $GAMEID" >>"$WORLD/world.mt"
-    echo "load_mod_migrate_selftest = true" >>"$WORLD/world.mt"
+    echo "load_mod_devkit_selftest = true" >>"$WORLD/world.mt"
 else
     cat >"$WORLD/world.mt" <<EOW
 gameid = $GAMEID
-world_name = migrate_headless
+world_name = devkit_headless
 backend = sqlite3
 player_backend = sqlite3
 auth_backend = sqlite3
 mod_storage_backend = sqlite3
-load_mod_migrate_selftest = true
+load_mod_devkit_selftest = true
 EOW
 fi
-MOD=$WORLD/worldmods/migrate_selftest
+MOD=$WORLD/worldmods/devkit_selftest
 cp -a "$SELFTEST" "$MOD" || tool_error "cannot copy the runner mod"
 # A line "-- depends: a, b" in <suite>_defs.lua orders the runner after those mods.
-DEFS=${SUITES_DIR:-$SELFTEST/suites}/${SUITE}_defs.lua
-if [ -f "$DEFS" ]; then
+if DEFS=$(find_suite_file "${SUITE}_defs.lua"); then
     DEPS=$(sed -n 's/^-- depends: *//p' "$DEFS" | head -n1)
     [[ $DEPS =~ ^[a-z0-9_,\ ]*$ ]] || die "bad depends line in $DEFS"
-    [ -z "$DEPS" ] || sed -i "s/^optional_depends = .*/&, $DEPS/" "$MOD/mod.conf"
+    [ -z "$DEPS" ] || echo "optional_depends = $DEPS" >>"$MOD/mod.conf"
 fi
 # Mod security only lets the server read game, mod and world paths, so the dump
 # module, the devkit, the adapter and the extra suites are copied into the world.
@@ -165,6 +191,18 @@ cp "$TOOLS/dump.lua" "$WORLD/dump.lua" || tool_error "cannot copy dump.lua"
 cp "$TOOLS/node_grid.lua" "$WORLD/node_grid.lua" || tool_error "cannot copy node_grid.lua"
 [ -z "$ADAPTER" ] || cp "$ADAPTER" "$WORLD/adapter.lua"
 [ -z "$SUITES_DIR" ] || cp -a "$SUITES_DIR" "$WORLD/suites_extra"
+EXTRA_COUNT=0
+while IFS= read -r extra; do
+    [ -n "$extra" ] || continue
+    EXTRA_COUNT=$((EXTRA_COUNT + 1))
+    cp "$extra" "$WORLD/dump_extra_$EXTRA_COUNT.lua" || tool_error "cannot copy $extra"
+done <<<"$DUMP_EXTRAS"
+PATH_COUNT=0
+while IFS= read -r dir; do
+    [ -n "$dir" ] || continue
+    PATH_COUNT=$((PATH_COUNT + 1))
+    cp -a "$dir" "$WORLD/suites_path_$PATH_COUNT" || tool_error "cannot copy $dir"
+done <<<"$SUITES_PATH"
 
 # The watchdog must fire before the outer timeout so a hang still leaves a result.
 if [ "$TIMEOUT" -gt 20 ]; then WATCHDOG=$((TIMEOUT - 15)); else WATCHDOG=$((TIMEOUT / 2)); fi
@@ -174,22 +212,27 @@ CONF=$RUN/server.conf
 cat >"$CONF" <<EOC
 server_announce = false
 mg_name = singlenode
-migrate_selftest_suite = $SUITE
-migrate_selftest_label = $LABEL
-migrate_selftest_timeout = $WATCHDOG
-migrate_dump_lib = $WORLD/dump.lua
-migrate_devkit_lib = $WORLD/node_grid.lua
+devkit_selftest_suite = $SUITE
+devkit_selftest_label = $LABEL
+devkit_selftest_timeout = $WATCHDOG
+devkit_dump_lib = $WORLD/dump.lua
+devkit_lib = $WORLD/node_grid.lua
 EOC
-[ -z "$ADAPTER" ] || echo "migrate_dump_adapter = $WORLD/adapter.lua" >>"$CONF"
-[ -z "$SUITES_DIR" ] || echo "migrate_selftest_suites_dir = $WORLD/suites_extra" >>"$CONF"
+[ -z "$ADAPTER" ] || echo "devkit_dump_adapter = $WORLD/adapter.lua" >>"$CONF"
+[ "$EXTRA_COUNT" = 0 ] || echo "devkit_dump_extra_count = $EXTRA_COUNT" >>"$CONF"
+[ -z "$SUITES_DIR" ] || echo "devkit_selftest_suites_dir = $WORLD/suites_extra" >>"$CONF"
+[ "$PATH_COUNT" = 0 ] || echo "devkit_selftest_path_count = $PATH_COUNT" >>"$CONF"
 # Game settings the project needs (Skyblock Zero: secure.http_mods) come from its file.
 [ "$BARE" = 1 ] || { CF=$(P headless_conf 2>/dev/null) && [ -f "$CF" ] && cat "$CF" >>"$CONF"; }
 # Nobody joins a headless run: bind IPv4 localhost, which also works without IPv6.
 printf '%s\n' "enable_ipv6 = false" "ipv6_server = false" "bind_address = 127.0.0.1" >>"$CONF"
-# Suite boot_ported is boot with the ported manifests on.
-[ "$SUITE" != boot_ported ] || echo "migrate_ported_manifests = true" >>"$CONF"
+# The suite's own "-- conf:" lines; the caller's lines below still win.
+[ -z "${DEFS:-}" ] || sed -n 's/^-- conf: *//p' "$DEFS" >>"$CONF"
 # Extra "key = value" lines, newline separated.
-[ -z "${MIGRATE_HEADLESS_CONF:-}" ] || printf '%s\n' "$MIGRATE_HEADLESS_CONF" >>"$CONF"
+[ -z "$EXTRA_CONF" ] || printf '%s\n' "$EXTRA_CONF" >>"$CONF"
+# Compat: rename old harness keys in place, so the last line still wins.
+sed -i -E 's/^([[:space:]]*)migrate_devkit_lib([[:space:]]*=)/\1devkit_lib\2/
+    s/^([[:space:]]*)migrate_(selftest|dump|load|fixture)_/\1devkit_\2_/' "$CONF"
 
 # Pick late to narrow the window in which another process can take the port.
 [ -n "$PORT" ] || PORT=$("$PY" "$HERE/free_port.py") || tool_error "cannot pick a free UDP port"

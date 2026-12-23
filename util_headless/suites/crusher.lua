@@ -3,7 +3,7 @@
 -- Needs crusher_defs.lua (init.lua loads it for this suite).
 -- Output: results.checks.* in selftest_crusher.json.
 
-local IN = "migrate_selftest:crush_in"
+local IN = "devkit_selftest:crush_in"
 local DUST, SAND, FILLER = "sbz_resources:dust", "sbz_resources:sand", "sbz_resources:matter_blob"
 local POS = vector.new(0, 5, 0)
 local OUT_SLOTS = 16
@@ -118,37 +118,37 @@ return function(ctx)
     core.set_node(POS, { name = "sbz_chem:crusher_off" })
     meta = core.get_meta(POS)
     inv = meta:get_inventory()
-    local hook_log = rawget(_G, "migrate_selftest_hook_log") or {}
+    local hook_log = rawget(_G, "devkit_selftest_hook_log") or {}
 
     -- nil result: declared outputs handed out, side effect happened once
-    reset(inv, "migrate_selftest:hook_nil 1")
+    reset(inv, "devkit_selftest:hook_nil 1")
     def.action(POS, core.get_node(POS), meta, 1000, 0)
     checks.hook_nil_outputs = pos_total(DUST) == 2
     checks.hook_nil_side_effect = #hook_log == 1
-        and hook_log[1].name == "migrate_selftest:hook_nil"
+        and hook_log[1].name == "devkit_selftest:hook_nil"
         and hook_log[1].count == 1
         and hook_log[1].outputs[1] == DUST .. " 2"
 
     -- list result: replaces the declared outputs
-    reset(inv, "migrate_selftest:hook_replace 1")
+    reset(inv, "devkit_selftest:hook_replace 1")
     def.action(POS, core.get_node(POS), meta, 1000, 0)
     checks.hook_replace = pos_total(SAND) == 5 and pos_total(DUST) == 0
 
     -- erroring hook: declared outputs handed out, error logged
-    reset(inv, "migrate_selftest:hook_error 1")
+    reset(inv, "devkit_selftest:hook_error 1")
     def.action(POS, core.get_node(POS), meta, 1000, 0)
     checks.hook_error_outputs = pos_total(DUST) == 2
     checks.hook_error_input_consumed = inv:get_stack("input", 1):is_empty()
-    detail.hook_error_logged = "see server log: recycle hook of migrate_selftest:hook_error failed"
+    detail.hook_error_logged = "see server log: recycle hook of devkit_selftest:hook_error failed"
 
     -- normal recipe: function is ignored
-    checks.hook_normal_ignored = not sbz_api.recipe.has_recycle_hook("migrate_selftest:hook_normal")
-    checks.hook_registered = sbz_api.recipe.has_recycle_hook("migrate_selftest:hook_nil")
+    checks.hook_normal_ignored = not sbz_api.recipe.has_recycle_hook("devkit_selftest:hook_normal")
+    checks.hook_registered = sbz_api.recipe.has_recycle_hook("devkit_selftest:hook_nil")
 
     -- giga crusher goes through the same helper
     meta:set_int("num_of_motor_rows", 1)
-    reset(inv, "migrate_selftest:hook_nil 2")
-    hook_log = rawget(_G, "migrate_selftest_hook_log")
+    reset(inv, "devkit_selftest:hook_nil 2")
+    hook_log = rawget(_G, "devkit_selftest_hook_log")
     local before = #hook_log
     giga.power_port_action(POS, meta)
     checks.giga_hook_runs = #hook_log > before and pos_total(DUST) >= 2
