@@ -18,11 +18,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import devkit_engine  # noqa: E402
+import devkit_fetch  # noqa: E402
 import devkit_fixture  # noqa: E402
 import devkit_installs  # noqa: E402
-import devkit_play  # noqa: E402
 import devkit_release  # noqa: E402
 import devkit_run  # noqa: E402
+import devkit_sweep  # noqa: E402
 import devkit_sync  # noqa: E402
 # Import after devkit_run: it puts headless/, which holds world_scan, on sys.path.
 import world_scan  # noqa: E402
@@ -35,12 +37,14 @@ DESCRIPTIONS = (
     ("run", "run a headless suite (default boot) on any git ref"),
     ("suites", "list the suites and the input each needs"),
     ("fixture", "build and verify a legacy-world fixture of a ref"),
-    ("play", "add a playable worktree of a ref"),
     ("release", "make installed games and laid-out worlds of releases"),
-    ("remove", "delete what play and release made"),
+    ("remove", "delete what release made"),
     ("update", "refresh the dev tools of release worlds"),
     ("scan", "build a world per ref, then reopen it"),
     ("scan index", "write a table of the scan records"),
+    ("sweep", "boot and mapgen on every release tag, in one table"),
+    ("fetch", "cache the submodule commits of refs (uses the network)"),
+    ("engine", "fetch and build a Luanti tag or commit"),
     ("sync", "update ROOT's submodules (may use the network)"),
     ("help", "show this list, or the options of COMMAND"),
 )
@@ -64,11 +68,13 @@ COMMANDS = {
     "run": devkit_run.main,
     "suites": devkit_run.suites_main,
     "fixture": devkit_fixture.main,
-    "play": devkit_play.main,
     "release": devkit_release.main,
     "remove": devkit_installs.remove_main,
     "update": devkit_installs.update_main,
     "scan": world_scan.main,
+    "sweep": devkit_sweep.main,
+    "fetch": devkit_fetch.main,
+    "engine": devkit_engine.main,
     "sync": devkit_sync.main,
 }
 

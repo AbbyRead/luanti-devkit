@@ -2,23 +2,15 @@
 -- <world>/fixture_manifest.json. Async: entities only activate in forceloaded
 -- blocks, so it forceloads the area (transient) and waits.
 -- Settings: devkit_fixture_settle (seconds, default 4).
+-- Optional project data in fixture_data.lua (see docs/SUITES.md):
+--   known_drift = { ["mod:node"] = "mod:other" }   renames the game does on load
+--   entity_drift = { ["mod:ent"] = "why" }         entities that consume themselves
 -- needs: world-file fixture_manifest.json; run: devkit fixture {ref}
 
 local lib = dofile(core.get_modpath("devkit_selftest") .. "/fixture_lib.lua")
 
--- Names the game itself turns into other names on load, with the source line.
-local KNOWN_DRIFT = {
-    -- meteorite_maker.lua swap_node: a machine with no power goes back to _off.
-    ["sbz_meteorites:meteorite_maker_on"] = "sbz_meteorites:meteorite_maker_off",
-}
-
--- Entities whose own on_activate consumes them when staticdata exists.
-local ENTITY_DRIFT = {
-    -- legacy tubed_item re-injects its item into the tube network and removes itself.
-    ["pipeworks:tubed_item"] = "re-injects the item on activation",
-}
-
 return function(ctx)
+    local config = ctx.data("fixture")
     local f = io.open(ctx.worldpath .. "/fixture_manifest.json", "r")
     local manifest = f and core.parse_json(f:read("*a"))
     if f then f:close() end
@@ -68,7 +60,7 @@ return function(ctx)
                 return counts
             end,
         }
-        local checks, bad, drifts = lib.verify(manifest, probe, KNOWN_DRIFT, ENTITY_DRIFT)
+        local checks, bad, drifts = lib.verify(manifest, probe, config.known_drift or {}, config.entity_drift or {})
         checks.manifest_read = true
         local ok = true
         for _, v in pairs(checks) do

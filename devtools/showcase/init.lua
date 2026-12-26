@@ -7,12 +7,13 @@
 --   showcase_center        X,Y,Z of the grid (default 0,0,0)
 --   showcase_layout        diagonal (default), spiral or chains
 --   showcase_browser       true: put an item browser node next to spawn
---   showcase_freeze        true: start frozen (see freeze.lua)
+--   showcase_freeze        true: a new world starts frozen (see freeze.lua)
 --   showcase_light         true: light the grid on the first build (see light.lua)
 
 local modname = core.get_current_modname()
 local path = core.get_modpath(modname)
 local store = core.get_mod_storage()
+local S = core.get_translator(modname)
 
 local function load_part(name, ...)
     return assert(loadfile(path .. "/" .. name))(...)
@@ -39,10 +40,25 @@ local grid = load_part("node_grid.lua", {})
 load_part("grid_commands.lua", grid, opts)
 local registry = load_part("core_registry.lua")
 load_part("item_browser.lua", registry, opts)
-load_part("entity_spawner.lua", opts)
+load_part("entity_spawner.lua", {
+    modname = modname,
+    command = command,
+    entity_data = { load_part("entity_data.lua"), load_part("entity_data_skyblock_zero.lua") },
+})
 load_part("node_tools.lua", opts)
 -- Loaded before build() is queued, so a freeze is in place before the grid.
-load_part("freeze.lua", { modname = modname, command = command, storage = store })
+-- A game's own /freeze does not toggle this one, so never leave it without a command.
+local freeze_command = prefix .. "freeze"
+if core.registered_chatcommands[freeze_command] then
+    freeze_command = prefix .. "showcase_freeze"
+end
+local freeze = load_part("freeze.lua", {
+    modname = modname,
+    command = function(_, def)
+        core.register_chatcommand(freeze_command, def)
+    end,
+    storage = store,
+})
 local light = load_part("light.lua", {
     modname = modname,
     command = command,
@@ -61,6 +77,10 @@ core.register_on_joinplayer(function(player)
         privs[priv] = true
     end
     core.set_player_privs(name, privs)
+    if freeze.is_frozen() then
+        core.chat_send_player(name, S("The world is frozen: ABMs, node timers, liquids and falling nodes "
+            .. "are stopped. Type /@1 off to let it run.", freeze_command))
+    end
 end)
 
 local function report(text)

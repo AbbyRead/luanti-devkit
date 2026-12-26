@@ -40,9 +40,10 @@ class BootFailureTest(unittest.TestCase):
         return reason
 
     def test_fatal_lines_win_over_earlier_errors(self):
-        for line in ("FATAL: x", "Lua error: y",
-                     "ERROR[Main]: ServerError: AsyncErr: Lua: Runtime error from mod 'm' in callback f(): z"):
-            self.assertEqual(self.reason(self.NOISE + line), line)
+        for line, want in (("FATAL: x", "FATAL: x"), ("Lua error: y", "Lua error: y"),
+                           ("ERROR[Main]: ServerError: AsyncErr: Lua: Runtime error from mod 'm' in callback f(): z",
+                            "ServerError: z (mod m, f())")):
+            self.assertEqual(self.reason(self.NOISE + line), want)
 
     def test_mod_error_reports_the_next_line(self):
         log = (self.NOISE + "t: ERROR[Main]: ModError: Failed to load and run script from /tmp/g/mods/m/init.lua:\n"
@@ -71,6 +72,52 @@ class BootFailureTest(unittest.TestCase):
 
     def test_hang_without_bind_line_stays_hang(self):
         self.assertEqual(ro.boot_failure(self.NOISE, "", "124")[0], "hang")
+
+
+class EngineTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def write(self, name, text):
+        path = os.path.join(self.tmp.name, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def test_with_result_json(self):
+        res = self.write("r.json", json.dumps({"ok": True, "engine": "5.18.0"}))
+        text = "engine: 5.17.0\nresult: %s\nexit status: 0\n" % res
+        self.assertEqual(ro.classify_run(text)["engine"], "5.17.0")
+        # result.json is the fallback when the runner read no version.
+        text = text.replace("5.17.0", "unknown")
+        self.assertEqual(ro.classify_run(text)["engine"], "5.18.0")
+
+    def test_without_result_json(self):
+        run = self.write("run.txt", "engine: 5.18.0\nresult: MISSING (x)\nexit status: 1\n")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ro.main(["--ref", "2", "--run-output", run, "--out", self.tmp.name]), 2)
+        self.assertTrue(out.getvalue().endswith("(engine 5.18.0)\n"), out.getvalue())
+        with open(os.path.join(self.tmp.name, "2.outcome.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["engine"], "5.18.0")
+
+    def test_setup_reason_is_not_the_engine_line(self):
+        row = ro.classify_run("engine: 5.18.0\nrun.sh: not a game dir: x\n")
+        self.assertEqual((row["kind"], row["reason"], row["engine"]),
+                         ("setup", "run.sh: not a game dir: x", "5.18.0"))
+        self.assertEqual(ro.classify_run("engine: 5.18.0\n")["reason"], "setup failed")
+
+    def test_no_engine_anywhere_is_unknown(self):
+        self.assertEqual(ro.classify_run("run.sh: tool error: x\n")["engine"], "unknown")
+
+    def test_binary_engine(self):
+        for body, want in (("echo 'Luanti 5.18.0 (Linux)'\necho 'Using LuaJIT 2'", "5.18.0"),
+                           ("echo 'Minetest 5.8.0 (Linux)'", "5.8.0"), ("echo what", "unknown")):
+            fake = self.write("fake", "#!/bin/sh\n" + body + "\n")
+            os.chmod(fake, 0o755)
+            self.assertEqual(ro.binary_engine(fake), want)
+        for missing in (None, os.path.join(self.tmp.name, "nope")):
+            self.assertEqual(ro.binary_engine(missing), "unknown")
 
 
 class ClassifyRunTest(unittest.TestCase):
@@ -207,6 +254,83 @@ class ClassifyRunTest(unittest.TestCase):
         self.assertEqual(ro.classify_run(text)["outcome"], "unbootable")
 
 
+class ShutdownVerdictTest(unittest.TestCase):
+    """A passing result file does not outvote a server that failed afterwards."""
+
+    setUp, write, run_text = ClassifyRunTest.setUp, ClassifyRunTest.write, ClassifyRunTest.run_text
+    PASSED = {"ok": True, "errors": []}
+    DONE = ("t: ACTION[Main]: [devkit_selftest] boot ok\n"
+            "t: ACTION[Main]: Server: Shutting down\n")
+    ASYNC = "ServerError: AsyncErr: Lua: boom in environment_OnGenerated"
+
+    def row(self, status="0", after="", before="", result=None, **kw):
+        log = before + self.DONE + after
+        return ro.classify_run(self.run_text(result or self.PASSED, log=log, status=status, **kw))
+
+    def test_exit_1_names_the_server_error(self):
+        early = "t: ERROR[Main]: Lua error: caught and harmless\n"
+        row = self.row("1", "t: ERROR[Main]: %s\nt: ERROR[Main]: stack traceback:\n" % self.ASYNC, early)
+        self.assertEqual((row["outcome"], row["kind"], row["boots"]), ("unsupported", "crash", True))
+        self.assertIn("boom in environment_OnGenerated", row["reason"])
+        self.assertIn("ServerError", row["reason"])
+        self.assertIn("exit status 1", row["reason"])
+        self.assertNotIn("harmless", row["reason"])
+
+    def test_exit_without_an_error_line(self):
+        row = self.row("139")
+        self.assertEqual((row["outcome"], row["kind"]), ("unsupported", "crash"))
+        self.assertIn("exit status 139", row["reason"])
+
+    def test_killed_by_timeout_is_a_hang(self):
+        for status in ("124", "137"):
+            row = self.row(status)
+            self.assertEqual((row["outcome"], row["kind"]), ("unsupported", "hang"))
+            self.assertIn("status %s" % status, row["reason"])
+
+    def test_fatal_shutdown_lines_fail_even_with_exit_0(self):
+        for line in ("Server: new AsyncErr during shutdown: Lua: boom",
+                     "ModError while shutting down: boom"):
+            for where in ({"after": "t: ERROR[Main]: %s\n" % line}, {"console": "t: ERROR[Main]: %s\n" % line}):
+                row = self.row(**where)
+                self.assertEqual((row["outcome"], row["kind"]), ("unsupported", "crash"), line)
+                self.assertIn("boom", row["reason"])
+
+    def test_error_lines_alone_stay_ok(self):
+        row = self.row(after="t: ERROR[Main]: Lua error: harmless\nt: ERROR[Server]: ServerError: said a mod\n")
+        self.assertEqual(row["outcome"], "ok")
+
+    def test_suite_verdict_wins_over_the_exit_status(self):
+        row = self.row("1", result={"ok": False, "errors": ["devkit: broken"]})
+        self.assertEqual((row["outcome"], row["kind"], row["reason"]), ("unsupported", "devkit", "devkit: broken"))
+
+
+class ReadableReasonTest(unittest.TestCase):
+    """The message leads; the timestamp, level and error wrappers do not."""
+    MSG = "Item definition table was reused between registrations. This is unsupported and broken: stairs:slab_shale"
+
+    def test_runtime_error_leads_with_the_message(self):
+        line = ("2026-12-26 02:48:50: ERROR[Main]: ModError: Runtime error from mod 'animalia' in callback "
+                "on_mods_loaded(): /home/u/luanti-dev/bin/../builtin/game/register.lua:263: " + self.MSG)
+        self.assertEqual(ro.fatal_reason(line), self.MSG + " (mod animalia, on_mods_loaded())")
+
+    def test_server_error_keeps_its_name(self):
+        line = ("2026-12-26 03:28:35: ERROR[Main]: ServerError: AsyncErr: Lua: Runtime error from mod 'everness' "
+                "in callback environment_OnGenerated(): ...55f4/src/bin/../builtin/common/misc_helpers.lua:281: "
+                "bad argument #1 to 'ipairs'")
+        self.assertEqual(ro.fatal_reason(line),
+                         "ServerError: bad argument #1 to 'ipairs' (mod everness, environment_OnGenerated())")
+
+    def test_a_location_in_a_mod_is_kept_behind_the_message(self):
+        line = ("ERROR[Main]: ModError: Runtime error from mod 'a' in callback f(): "
+                "/tmp/r/games/game/mods/a/init.lua:3: boom")
+        self.assertEqual(ro.fatal_reason(line), "boom (mod a, f() at mods/a/init.lua:3)")
+
+    def test_other_lines_lose_only_the_prefix(self):
+        for line, want in (("2026-12-26 02:48:50: ERROR[Main]: ServerError: disk full", "ServerError: disk full"),
+                           ("2026-12-26 02:48:50: FATAL: see x.lua:1: y", "FATAL: see x.lua:1: y")):
+            self.assertEqual(ro.clean_error(line), want)
+
+
 class CliTest(unittest.TestCase):
     def test_exit_status_and_file(self):
         with tempfile.TemporaryDirectory() as d:
@@ -217,11 +341,11 @@ class CliTest(unittest.TestCase):
             with open(run, "w", encoding="utf-8") as f:
                 f.write("label: t\nresult: %s\nexit status: 0\n" % res)
             with contextlib.redirect_stdout(io.StringIO()):
-                code = ro.main(["--ref", "46", "--run-output", run, "--out", d])
+                code = ro.main(["--ref", "2", "--run-output", run, "--out", d])
             self.assertEqual(code, 1)
-            with open(os.path.join(d, "46.outcome.json"), encoding="utf-8") as f:
+            with open(os.path.join(d, "2.outcome.json"), encoding="utf-8") as f:
                 data = json.load(f)
-            self.assertEqual((data["outcome"], data["kind"], data["ref"]), ("unsupported", "devkit", "46"))
+            self.assertEqual((data["outcome"], data["kind"], data["ref"]), ("unsupported", "devkit", "2"))
             self.assertNotIn("result", data)
 
     def test_ok_file_omits_kind_and_reason(self):
@@ -233,9 +357,9 @@ class CliTest(unittest.TestCase):
             with open(run, "w", encoding="utf-8") as f:
                 f.write("label: t\nresult: %s\nexit status: 0\n" % res)
             with contextlib.redirect_stdout(io.StringIO()) as out:
-                self.assertEqual(ro.main(["--ref", "46", "--run-output", run, "--out", d]), 0)
-            self.assertEqual(out.getvalue(), "46: ok - suite passed\n")
-            with open(os.path.join(d, "46.outcome.json"), encoding="utf-8") as f:
+                self.assertEqual(ro.main(["--ref", "2", "--run-output", run, "--out", d]), 0)
+            self.assertEqual(out.getvalue(), "2: ok - suite passed (engine unknown)\n")
+            with open(os.path.join(d, "2.outcome.json"), encoding="utf-8") as f:
                 data = json.load(f)
             self.assertEqual(data["outcome"], "ok")
             self.assertNotIn("kind", data)
@@ -252,8 +376,8 @@ class CliTest(unittest.TestCase):
             with open(run, "w", encoding="utf-8") as f:
                 f.write("run.sh: tool error: Luanti server binary missing (set LUANTI_BIN)\n")
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(ro.main(["--ref", "46", "--run-output", run, "--out", d]), 70)
-            with open(os.path.join(d, "46.outcome.json"), encoding="utf-8") as f:
+                self.assertEqual(ro.main(["--ref", "2", "--run-output", run, "--out", d]), 70)
+            with open(os.path.join(d, "2.outcome.json"), encoding="utf-8") as f:
                 data = json.load(f)
             self.assertEqual((data["outcome"], data["kind"]), ("error", "tool"))
 

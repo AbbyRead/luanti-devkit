@@ -7,7 +7,9 @@ import contextlib
 import io
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -16,17 +18,42 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 import devkit  # noqa: E402
 import devkit_installs as di  # noqa: E402
-import devkit_play as dp  # noqa: E402
 import devkit_release as rel  # noqa: E402
-import devkit_run as dr  # noqa: E402
-import test_devkit_play as tp  # noqa: E402
 import test_devkit_release as tr  # noqa: E402
 
 SBZ = tr.SBZ
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@x", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@x", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 
 
-class Base(tp.Base):
-    """A game repo under games/, and a separate user folder `self.user`."""
+def sh(cwd, *argv):
+    env = dict(os.environ, **GIT_ENV)
+    subprocess.run(["git", "-C", cwd] + list(argv), check=True, env=env,
+                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+
+
+class Repo(unittest.TestCase):
+    """A game repo under games/, tagged v1."""
+
+    def setUp(self):
+        patch = mock.patch.dict(os.environ, GIT_ENV)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.parent = os.path.join(self.tmp.name, "games")
+        self.root = os.path.join(self.parent, "skyblock_zero")
+        os.makedirs(self.root)
+        sh(self.root, "init", "-q")
+        with open(os.path.join(self.root, "game.conf"), "w") as f:
+            f.write("title = Skyblock: Zero\nname = skyblock_zero\n")
+        sh(self.root, "add", ".")
+        sh(self.root, "commit", "-q", "-m", "one")
+        sh(self.root, "tag", "v1")
+
+
+class Base(Repo):
+    """A game repo, and a separate user folder `self.user`."""
 
     def setUp(self):
         super().setUp()
@@ -42,22 +69,15 @@ class Base(tp.Base):
         holder.tmp = self.into
         return holder.install(ref)
 
-    def add(self, ref="v1"):
-        self.assertEqual(self.call(dp.add, ref)[0], 0)
-        return os.path.join(self.parent, "sbz_" + ref)
-
-    def worktree(self, name, marker):
-        """A worktree marked as `play` marks it for ref MARKER."""
-        folder = os.path.join(self.parent, name)
-        tp.sh(self.root, "worktree", "add", "--detach", folder, "v1")
-        if marker:
-            with open(os.path.join(dp.admin_dir(folder, dr.git), dp.MARKER), "w") as f:
-                f.write(marker + "\n")
+    def worktree(self, name):
+        """A worktree of v1 in DIR/games, such as an old checkout the user kept."""
+        folder = os.path.join(self.into, "games", name)
+        sh(self.root, "worktree", "add", "--detach", folder, "v1")
         return folder
 
-    def remove(self, *refs, into=True):
+    def remove(self, *refs):
         out, err = io.StringIO(), io.StringIO()
-        rc = di.remove(self.root, self.into if into else None, refs, out=out, err=err)
+        rc = di.remove(self.root, self.into, refs, out=out, err=err)
         return rc, out.getvalue(), err.getvalue()
 
     def assert_refused(self, text, *kept, ref="v1"):
@@ -69,119 +89,137 @@ class Base(tp.Base):
             self.assertTrue(os.path.lexists(path), path)
 
 
-class WorktreeTest(Base):
-    def test_removes_what_play_made_and_says_so(self):
-        folder = self.add()
-        rc, out, err = self.remove("v1", into=False)
-        self.assertEqual((rc, err), (0, ""))
-        self.assertIn("v1: removed %s\n" % folder, out)
-        self.assertIn("release installs were not checked", out)
-        self.assertFalse(os.path.exists(folder))
-        self.assertFalse(dp.registered(self.root, folder, dr.git))
-        self.add()
-
-    def test_version_ref(self):
-        tp.sh(self.root, "tag", "3")
-        self.call(dp.add, "3")
-        self.assertEqual(self.remove("3")[0], 0)
-        self.assertFalse(os.path.exists(os.path.join(self.parent, "sbz_003")))
-
-    def test_refuses_local_changes_and_keeps_the_release_install(self):
-        folder, install = self.add(), self.installed("v1")
-        with open(os.path.join(folder, "game.conf"), "a") as f:
-            f.write("x\n")
-        self.assert_refused("local changes", folder, *install)
-
-    def test_refuses_untracked_files(self):
-        folder = self.add()
-        open(os.path.join(folder, "new.txt"), "w").close()
-        self.assert_refused("local changes", folder)
-
-    def test_status_overrides_config_that_hides_files(self):
-        self.add()
-        seen = []
-
-        def git_fn(root, *argv):
-            seen.append(argv)
-            return dr.git(root, *argv)
-
-        di.remove(self.root, self.into, ["v1"], git_fn, io.StringIO(), io.StringIO())
-        status = [argv for argv in seen if argv[0] == "status"]
-        self.assertIn("--untracked-files=normal", status[0])
-
-    def test_refuses_locked_worktree(self):
-        folder, install = self.add(), self.installed("v1")
-        tp.sh(self.root, "worktree", "lock", folder)
-        self.assert_refused("locked", folder, *install)
-
-    def test_refuses_submodules(self):
-        folder, install = self.add(), self.installed("v1")
-        os.makedirs(os.path.join(dp.admin_dir(folder, dr.git), "modules"))
-        self.assert_refused("has submodules", folder, *install)
-
-    def test_finds_a_populated_gitlink(self):
-        folder = self.add()
-        sub = os.path.join(folder, "sub")
-        os.makedirs(sub)
-        tp.sh(sub, "init", "-q")
-        tp.sh(sub, "commit", "-q", "--allow-empty", "-m", "s")
-        tp.sh(folder, "add", "sub")
-        self.assertTrue(di.has_submodules(folder, dp.admin_dir(folder, dr.git), dr.git))
-
-    def test_refuses_worktree_it_did_not_make(self):
-        folder = self.worktree("sbz_v1", None)
-        self.assert_refused("not made by", folder)
-
-    def test_refuses_plain_folder_and_keeps_the_release_install(self):
-        os.makedirs(self.folder)
-        install = self.installed("v1")
-        self.assert_refused("not a worktree of this repo", self.folder, *install)
-
-    def test_nothing_to_remove(self):
-        rc, _, err = self.remove("v1")
-        self.assertEqual(rc, 1)
-        self.assertIn("nothing to remove", err)
-        self.assertIn(self.folder, err)
-
-    def test_git_failure_removes_nothing_else(self):
-        folder, install = self.add(), self.installed("v1")
-
-        def git_fn(root, *argv):
-            return (128, "fatal: boom\n") if argv[:2] == ("worktree", "remove") else dr.git(root, *argv)
-
+class GameOnlyTest(Base):
+    def release(self, *argv):
         out, err = io.StringIO(), io.StringIO()
-        self.assertEqual(di.remove(self.root, self.into, ["v1"], git_fn, out, err), 70)
-        self.assertIn("boom", err.getvalue())
-        self.assertTrue(all(os.path.isdir(p) for p in (folder,) + install))
 
-    def test_removes_the_old_play_folder_and_marker(self):
-        folder = self.worktree("sbz_play_v1", "v1")
-        adm = dp.admin_dir(folder, dr.git)
-        os.rename(os.path.join(adm, dp.MARKER), os.path.join(adm, "migrate_devkit_play"))
-        self.assertEqual(self.remove("v1")[0], 0)
-        self.assertFalse(os.path.exists(folder))
+        def no_server(*a, **k):
+            self.fail("--game-only must not use a server")
 
-    def test_the_worktree_of_ref_play_x_does_not_block_x(self):
-        other = self.worktree("sbz_play_v1", "play_v1")
-        install = self.installed("v1")
-        self.assertEqual(self.remove("v1")[0], 0)
-        self.assertTrue(os.path.isdir(other))
-        self.assertFalse(any(os.path.exists(p) for p in install))
+        with mock.patch.object(rel, "find_server", no_server), \
+                mock.patch.object(rel.dr, "exec_runner", no_server), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = devkit.main(["--root", self.root, "release", "--into", self.into,
+                              "--game-only"] + list(argv))
+        return rc, out.getvalue(), err.getvalue()
+
+    def game(self, name="sbz_v1"):
+        return os.path.join(self.into, "games", name)
+
+    def conf(self, name="sbz_v1"):
+        with open(os.path.join(self.game(name), "game.conf")) as f:
+            return f.read()
+
+    def test_installs_a_retitled_game_and_no_world(self):
+        rc, out, err = self.release("v1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("v1: OK installed %s\n" % self.game(), out)
+        self.assertIn("name = sbz_v1\n", self.conf())
+        self.assertIn("title = SBZ_v1\n", self.conf())
+        self.assertFalse(os.path.lexists(os.path.join(self.game(), ".git")))
+        self.assertEqual(os.listdir(self.into), ["games"])  # no worlds/, no staging
+
+    def test_into_from_the_env_var(self):
+        with mock.patch.dict(os.environ, {rel.INTO_ENV: self.into}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(devkit.main(["--root", self.root, "release", "--game-only", "v1"]), 0)
+        self.assertTrue(os.path.isdir(self.game()))
+
+    def test_version_is_padded_and_drawn_on_the_icon(self):
+        os.makedirs(os.path.join(self.root, "menu"))
+        open(os.path.join(self.root, "menu", "icon.png"), "w").close()
+        sh(self.root, "add", "menu")
+        sh(self.root, "commit", "-q", "-m", "icon")
+        sh(self.root, "tag", "3")
+        drawn = []
+        with mock.patch.object(rel.devkit_icon, "find_magick", lambda: "magick"), \
+                mock.patch.object(rel.devkit_icon, "stamp", lambda *a: drawn.append(a)):
+            self.assertEqual(self.release("--min-digits", "2", "3")[0], 0)
+        self.assertIn("title = SBZ_03\n", self.conf("sbz_03"))
+        self.assertEqual([(a[0], a[2]) for a in drawn], [("magick", "3")])
+
+    def test_all_installs_every_tag(self):
+        sh(self.root, "tag", "v2")
+        self.assertEqual(self.release("--all")[0], 0)
+        self.assertEqual(sorted(os.listdir(self.game(""))), ["sbz_v1", "sbz_v2"])
+
+    def test_skips_what_exists(self):
+        folder = self.worktree("sbz_v1")
+        world = os.path.join(self.into, "worlds", "SBZ_v2")
+        os.makedirs(world)
+        sh(self.root, "tag", "v2")
+        rc, out, _ = self.release("v1", "v2")
+        self.assertEqual(rc, 0)
+        self.assertIn("v1: skipped, %s exists" % folder, out)
+        self.assertIn("v2: skipped, %s exists" % world, out)
+        self.assertTrue(os.path.isfile(os.path.join(folder, ".git")))
+        self.assertEqual(os.listdir(self.game("")), ["sbz_v1"])
+
+    def test_old_unpadded_worktree_is_left_to_the_user(self):
+        sh(self.root, "tag", "3")
+        folder = self.worktree("sbz_3")
+        with mock.patch.object(rel.devkit_icon, "find_magick", lambda: "magick"):
+            _, out, _ = self.release("--min-digits", "2", "3")
+        self.assertIn("move or delete it yourself", out)
+        self.assertNotIn("devkit remove", out)
+        self.assertTrue(os.path.isfile(os.path.join(folder, ".git")))
+        self.assertFalse(os.path.exists(self.game("sbz_03")))
+
+    def test_missing_submodules_install_nothing(self):
+        with mock.patch.object(rel.devkit_submodules, "populate", lambda *a: ["mods/x"]):
+            rc, out, _ = self.release("v1")
+        self.assertEqual(rc, 1)
+        self.assertIn("v1: FAIL", out)
+        self.assertEqual(os.listdir(self.game("")), [])
+        self.assertFalse(os.path.exists(os.path.join(self.into, rel.STAGING)))
+
+    def test_each_world_option_is_a_usage_error(self):
+        for option in (["--layout", "diagonal"], ["--center", "0,0,0"], ["--browser"], ["--freeze"],
+                       ["--light"], ["--mapgen", "v7"], ["--compat", "reused_defs"],
+                       ["--compat", ""], ["--timeout", "200"]):
+            rc, out, err = self.release(*option + ["v1"])
+            self.assertEqual((rc, out), (64, ""), option)
+            self.assertIn("drop %s" % option[0], err)
+        self.assertEqual(os.listdir(self.into), [])
+
+    def test_compat_env_var_is_ignored(self):
+        with mock.patch.dict(os.environ, {rel.devkit_compat.ENV: "no_such_shim"}):
+            self.assertEqual(self.release("v1")[0], 0)
+
+    def test_remove_cleans_up(self):
+        self.release("v1")
+        rc, out, err = self.remove("v1")
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, "v1: removed %s\n" % self.game())
+        self.assertFalse(os.path.exists(self.game()))
 
 
 class ReleaseTest(Base):
-    def test_removes_worktree_install_and_staging_of_one_ref(self):
-        folder, install = self.add(), self.installed("v1")
+    def test_removes_install_and_staging_of_one_ref(self):
+        install = self.installed("v1")
         other = self.installed("v2")
         stage = os.path.join(self.into, rel.STAGING, "v1")
         os.makedirs(stage)
         rc, out, err = self.remove("v1")
         self.assertEqual((rc, err), (0, ""))
-        for path in (folder, stage) + install:
+        for path in (stage,) + install:
             self.assertIn("removed %s\n" % path, out)
             self.assertFalse(os.path.exists(path), path)
         self.assertTrue(all(os.path.isdir(p) for p in other))
-        self.assertNotIn("not checked", out)
+
+    def test_nothing_to_remove(self):
+        rc, _, err = self.remove("v1")
+        self.assertEqual(rc, 1)
+        self.assertIn("nothing to remove", err)
+        self.assertIn(os.path.join(self.into, "games", "sbz_v1"), err)
+
+    def test_never_removes_a_worktree(self):
+        folder = self.worktree("sbz_v1")
+        world = os.path.join(self.into, "worlds", "SBZ_v1")
+        rel.install_mod(world)
+        with open(os.path.join(world, "world.mt"), "w") as f:
+            f.write(rel.world_mt("v1", SBZ))
+        self.assert_refused("not made by `devkit release v1`", folder, world)
 
     def test_removes_a_half_left_over_and_both_spellings(self):
         game, world = self.installed("3")
@@ -191,9 +229,9 @@ class ReleaseTest(Base):
         self.assertFalse(any(os.path.exists(p) for p in (world,) + padded))
 
     def test_refuses_all_when_one_part_is_foreign(self):
-        folder, (game, world) = self.add(), self.installed("v1")
+        game, world = self.installed("v1")
         shutil.rmtree(os.path.join(world, "worldmods"))
-        self.assert_refused("not made by `devkit release v1`", folder, game, world)
+        self.assert_refused("not made by `devkit release v1`", game, world)
 
     def test_refuses_a_link(self):
         game, world = self.installed("v1")
@@ -216,50 +254,19 @@ class ReleaseTest(Base):
         self.assertIn("9: FAIL nothing to remove", err)
         self.assertFalse(any(os.path.exists(p) for p in install))
 
-    def test_without_into_leaves_installs_alone(self):
-        folder, install = self.add(), self.installed("v1")
-        self.assertEqual(self.remove("v1", into=False)[0], 0)
-        self.assertFalse(os.path.exists(folder))
-        self.assertTrue(all(os.path.isdir(p) for p in install))
-
 
 class RootInUserFolderTest(Base):
-    """ROOT in DIR/games/: `play` and `release` share the game path."""
+    """ROOT in DIR/games/."""
 
     def setUp(self):
         super().setUp()
         self.use(self.tmp.name)  # self.parent is <tmp>/games
 
-    def test_worktree_and_release_world_are_removed_once(self):
-        folder = self.add()
-        world = os.path.join(self.into, "worlds", "SBZ_v1")
-        rel.install_mod(world)
-        with open(os.path.join(world, "world.mt"), "w") as f:
-            f.write(rel.world_mt("v1", SBZ))
-        rc, out, err = self.remove("v1")
-        self.assertEqual((rc, err), (0, ""))
-        self.assertEqual(out.count("removed %s\n" % folder), 1)
-        self.assertFalse(os.path.exists(world))
-
-    def test_release_copy_is_removed_with_into(self):
+    def test_release_copy_is_removed_and_root_kept(self):
         install = self.installed("v1")
         self.assertEqual(self.remove("v1")[0], 0)
         self.assertFalse(any(os.path.exists(p) for p in install))
-
-    def test_release_copy_without_into_names_the_command(self):
-        install = self.installed("v1")
-        rc, _, err = self.remove("v1", into=False)
-        self.assertEqual(rc, 1)
-        self.assertIn("devkit remove --into %s v1" % self.tmp.name, err)
-        self.assertTrue(all(os.path.isdir(p) for p in install))
-
-    def test_the_release_of_ref_play_x_does_not_block_x(self):
-        other = self.installed("play_v1")
-        install = self.installed("v1")
-        self.assertEqual(self.remove("v1")[0], 0)
-        self.assertTrue(all(os.path.isdir(p) for p in other))
-        self.assertFalse(any(os.path.exists(p) for p in install))
-
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "game.conf")))
 
 class CliTest(Base):
     def main(self, *argv, env=None):
@@ -296,11 +303,11 @@ class CliTest(Base):
     def test_update_finds_old_names(self):
         self.installed("3")
         self.assertEqual(di.update_names(self.into, ["3"], SBZ), ["3"])
-        self.assertEqual(di.update_names(self.into, ["4"], SBZ), ["004"])
+        self.assertEqual(di.update_names(self.into, ["4"], SBZ), ["4"])
 
     def test_usage_errors(self):
         missing = os.path.join(self.into, "no")
-        for argv in (["remove"], ["remove", "bad ref"], ["remove", "--into=", "v1"],
+        for argv in (["remove"], ["remove", "v1"], ["remove", "bad ref"], ["remove", "--into=", "v1"],
                      ["remove", "--into", missing, "v1"], ["update"], ["update", "--all"],
                      ["update", "--into", self.into]):
             rc, _, err = self.main(*argv)

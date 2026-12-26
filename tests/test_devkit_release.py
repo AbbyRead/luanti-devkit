@@ -42,8 +42,8 @@ class Temp(unittest.TestCase):
 
 class ArgTests(unittest.TestCase):
     def test_defaults(self):
-        args = rel.parse_args(["--into", "d", "1", "46.1"])
-        self.assertEqual((args.center, args.refs), ("0,0,0", ["1", "46.1"]))
+        args = rel.parse_args(["--into", "d", "1", "2.1"])
+        self.assertEqual((args.center, args.refs), ("0,0,0", ["1", "2.1"]))
 
     def test_timeout_range_and_default(self):
         base = ["--into", "d", "1"]
@@ -89,7 +89,7 @@ class ConfTests(unittest.TestCase):
         self.assertEqual(rel.pick_mapgen("allowed_mapgens = v7,flat\n"), "v7")
 
     def test_names_and_network(self):
-        self.assertIn("gameid = sbz_46.1\nworld_name = SBZ_46.1\n", rel.world_mt("46.1", SBZ))
+        self.assertIn("gameid = sbz_2.1\nworld_name = SBZ_2.1\n", rel.world_mt("2.1", SBZ))
         conf = rel.build_conf("v7", "0,200,0")
         for line in ("enable_ipv6 = false", "bind_address = 127.0.0.1", "mg_name = v7",
                      "showcase_center = 0,200,0"):
@@ -127,7 +127,7 @@ class ModTests(Temp):
 
 
 class BuildTests(Temp):
-    def fake_export(self, root, ref, dest, profile):
+    def fake_export(self, root, ref, dest, profile, **_):
         return "singlenode"
 
     def build(self, report):
@@ -146,8 +146,8 @@ class BuildTests(Temp):
 
     def test_ok_moves_into_place(self):
         self.assertTrue(self.build("OK placed 1/1").startswith("OK"))
-        self.assertTrue(os.path.isfile(self.path("worlds", "SBZ_001", "world.mt")))
-        self.assertTrue(os.path.isdir(self.path("games", "sbz_001")))
+        self.assertTrue(os.path.isfile(self.path("worlds", "SBZ_1", "world.mt")))
+        self.assertTrue(os.path.isdir(self.path("games", "sbz_1")))
         self.assertFalse(os.path.exists(self.path(rel.STAGING, "001")))
 
     def test_failure_installs_nothing(self):
@@ -165,22 +165,97 @@ class BuildTests(Temp):
 
 
 class NameTests(unittest.TestCase):
-    def test_versions_are_padded(self):
-        for ref, name in (("3", "003"), ("45.1", "045.1"), ("003", "003"), ("100", "100")):
+    def test_versions_are_not_padded_by_default(self):
+        for ref, name in (("3", "3"), ("v2.1", "2.1"), ("003", "3"), ("100", "100")):
             self.assertEqual(devkit_profile.install_name(ref), name)
-        self.assertEqual(devkit_profile.version_of("045.1"), "45.1")
-        self.assertEqual(devkit_profile.install_names("3"), ["003", "3"])
-        self.assertEqual(devkit_profile.install_names("100"), ["100"])
+
+    def test_pad_takes_the_digits_the_tags_need(self):
+        widths = devkit_profile.pad_widths
+        self.assertEqual(widths(["1", "9"]), (1,))
+        self.assertEqual(widths(["9", "49", "main"]), (2,))
+        self.assertEqual(widths(["1.2", "1.17"]), (1, 2))
+        self.assertEqual(devkit_profile.install_name("2.10", widths=widths(["49"])), "02.10")
+
+    def test_semver_pads_each_part(self):
+        tags = ["v0.19.0", "v1.0.7", "v1.1.5"]
+        widths = devkit_profile.pad_widths(tags, semver=True)
+        self.assertEqual(widths, (1, 2, 1))
+        for ref, name in (("v1.1.5", "1.01.5"), ("v2", "v2"), ("1.1", "1.01.0"),
+                          ("v1.0.0-rc.1", "1.00.0-rc.1")):
+            self.assertEqual(devkit_profile.install_name(ref, widths=widths, semver=True), name)
+
+    def test_freeze_is_the_default(self):
+        args = ["--into", "d", "1"]
+        self.assertTrue(rel.parse_args(args).freeze)
+        self.assertFalse(rel.parse_args(args + ["--no-freeze"]).freeze)
+        for bad in (["--freeze", "--no-freeze"], ["--game-only", "--no-freeze"]):
+            with self.assertRaises(rel.dr.UsageError):
+                rel.parse_args(args + bad)
+
+    def test_padding_is_the_default(self):
+        self.assertTrue(rel.parse_args(["--check", "1"]).pad)
+        self.assertFalse(rel.parse_args(["--check", "--no-pad", "1"]).pad)
+        with self.assertRaises(rel.dr.UsageError):
+            rel.parse_args(["--check", "--no-pad", "--min-digits", "2", "1"])
+
+    def test_game_name_and_tag_format(self):
+        profile = devkit_profile.Profile("asuna", "a_", "a_", "Asuna", ())
+        for ref in ("asuna-1.2", "Asuna_v1.2", "v1.2"):
+            self.assertEqual(devkit_profile.install_name(ref, profile), "1.2")
+        custom = profile._replace(tag_format="{version}_*")
+        self.assertEqual(devkit_profile.install_name("45_hotfix", custom), "45")
+        self.assertEqual(devkit_profile.install_name("v1.2", custom), "1.2")  # plain still counts
+
+    def test_minimums_widen_but_never_narrow(self):
+        widths = devkit_profile.pad_widths
+        tags = ["1.2.100"]
+        self.assertEqual(widths(tags, semver=True, minimums=(3, 0, 2)), (3, 1, 3))
+        self.assertEqual(widths(tags, semver=True, minimums=(0, 0, 0, 2)), (1, 1, 3, 2))
+        self.assertEqual(widths(tags, minimums=(1, 3)), (1, 3, 3))
+
+    def test_semver_reads_dev_snapshots(self):
+        ref = "0.4.dev-20120326"
+        self.assertEqual(devkit_profile.install_name(ref, widths=(2, 2, 3), semver=True),
+                         "00.04.000-dev-20120326")
+        self.assertEqual(devkit_profile.install_name(ref), ref)
+
+    def test_min_digits_argument(self):
+        self.assertEqual(rel.parse_min_digits("2,0,3"), (2, 0, 3))
+        for bad in ("", "2,", "a", "-1", "10"):
+            with self.assertRaises(rel.dr.UsageError):
+                rel.parse_min_digits(bad)
+
+    def test_matching_ignores_padding(self):
+        match = devkit_profile.matching_names
+        have = ["3", "003", "3.0.0", "03.1", "30", "main"]
+        self.assertEqual(match("3", have), ["003", "3", "3.0.0"])
+        self.assertEqual(match("3", have, tags=["3", "3.0.0"]), ["003", "3"])
+        self.assertEqual(match("main", have), ["main"])
 
     def test_other_refs_are_unchanged(self):
         for ref in ("main", "v3", "1d5074f1", "1234567", "3~1"):
             self.assertIsNone(devkit_profile.version_of(ref), ref)
-            self.assertEqual(devkit_profile.install_names(ref), [devkit_profile.safe_name(ref)])
+            self.assertEqual(devkit_profile.install_name(ref), devkit_profile.safe_name(ref))
+
+
+class ProfileTests(unittest.TestCase):
+    def load(self, conf):
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "game.conf"), "w") as f:
+                f.write(conf)
+            return devkit_profile.load(root)
+
+    def test_builtin_and_derived_names(self):
+        sbz = self.load("name = skyblock_zero\n")
+        self.assertEqual((sbz.prefix, sbz.world_prefix), ("sbz_", "SBZ_"))
+        other = self.load("name = other\ntitle = Other Game\n")
+        self.assertEqual((other.prefix, other.world_prefix, other.title), ("other_", "other_", "Other Game"))
+        self.assertEqual(other.skip_files, ())
 
 
 class OldNameTests(Temp):
     def test_skip_names_the_removal_command(self):
-        game, _ = self.install("3")
+        game, _ = self.install("003")
         reason = rel.skip_reason(self.tmp, "3", SBZ)
         self.assertIn(game, reason)
         self.assertIn("devkit remove --into %s 3" % self.tmp, reason)
@@ -217,7 +292,7 @@ class IconTests(Temp):
             self.assertIsNone(devkit_icon.find_magick())
 
     def test_layout_fits(self):
-        for text, size in (("3", (515, 543)), ("45.1", (515, 543)), ("45.1", (64, 64))):
+        for text, size in (("3", (515, 543)), ("1.1", (515, 543)), ("1.1", (64, 64))):
             for x0, y0, x1, y1 in devkit_icon.layout(text, *size)[0]:
                 self.assertTrue(0 <= x0 <= x1 < size[0] and 0 <= y0 <= y1 < size[1], (text, size))
 

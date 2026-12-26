@@ -21,6 +21,7 @@ run from the game folder:
 | Pick the game under test | [Choosing the Game (ROOT)](docs/SETUP.md#choosing-the-game-root) |
 | Configure paths for a game | [Project Files](docs/SETUP.md#project-files) |
 | Look up commands and options | [Command Reference](docs/COMMANDS.md) |
+| Build a chosen Luanti version | [Luanti Engines](docs/COMMANDS.md#luanti-engines) |
 | Update ROOT's submodules | [Sync Submodules](docs/COMMANDS.md#sync-submodules) |
 | Decode an exit code | [Outcomes](docs/OUTCOMES.md#outcomes) |
 | Find a run's logs and results | [Output Files](docs/OUTCOMES.md#output-files) |
@@ -31,8 +32,9 @@ run from the game folder:
 | Reopen a grid world | [Reopen a Grid World](docs/RECIPES.md#reopen-a-grid-world) |
 | Build a legacy-world fixture | [Build a Fixture](docs/RECIPES.md#build-a-fixture-for-any-ref) |
 | Run across all tags | [Scan Every Tag](docs/RECIPES.md#scan-every-tag) |
-| Play an old release from a worktree | [Looking at an Old Release In-Game](docs/PLAY.md) |
+| Check boot and mapgen on every release | [Sweep](docs/COMMANDS.md#sweep) |
 | Install releases with laid-out worlds | [Playable Release Worlds](docs/RELEASE.md) |
+| Install a release without a world | [Install the Game Only](docs/RELEASE.md#install-the-game-only) |
 | Remove or update installs | [Remove and Update](docs/COMMANDS.md#remove-and-update) |
 | Fix a failure | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Check known pitfalls | [Gotchas](docs/TROUBLESHOOTING.md#gotchas) |

@@ -2,7 +2,10 @@
 """Make installed games and laid-out worlds of releases: `devkit release`.
 
     devkit release [--root DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
-                   [--timeout SEC] [--browser] [--freeze] [--light] REF... | --all
+                   [--timeout SEC] [--browser] [--no-freeze] [--light] [NAMING] REF... | --all
+    devkit release [--root DIR] [--into DIR] --game-only [NAMING] REF... | --all
+
+NAMING: [--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check]
 
 DIR is a Luanti user folder (holds games/ and worlds/), by default $DEVKIT_INTO.
 For each REF it makes
@@ -12,15 +15,29 @@ with the showcase worldmod (devtools/showcase/) and a node grid. --all means
 every tag. --layout is diagonal (default),
 spiral (Skyblock: Zero only) or chains. --browser puts an item browser node
 next to spawn.
---timeout SEC is the server limit per ref (10..270, default 200). --freeze builds and leaves the world frozen (/freeze). --light bakes full
+--timeout SEC is the server limit per ref (10..270, default 200). The world is left frozen (ABMs, node timers,
+liquids and falling stopped) and says so in chat until `/freeze off`;
+--no-freeze leaves it running. --light bakes full
 light over the grid (/light). Existing folders are left alone. Both are built in a staging folder
 and moved into place only when the build worked; a failed one stays in
 DIR/.devkit_release/<REF>/ with its build.log.
 
-A version REF (3, 45.1) is zero-padded in folder names, name and title (sbz_003,
-SBZ_045.1) and drawn on the copy of menu/icon.png, which needs ImageMagick
-(`magick` or `convert`). An older unpadded install counts as existing; `devkit
-update` and `devkit remove` (devkit_installs.py) find both spellings.
+--game-only installs only DIR/games/<prefix><REF>: no world, no Luanti server.
+It refuses the world options (--layout, --center, --browser, --no-freeze, --light,
+--mapgen, --compat, --timeout). A ref with a game or a world installed is still
+skipped.
+
+A version REF (3, v2.1, <game>-2.1) is named by its number in folder names, name
+and title (sbz_3, SBZ_45.1) and drawn on the copy of menu/icon.png, which needs
+ImageMagick (`magick` or `convert`). Names are zero-padded by default: the tags
+are scanned first, and each version part gets as many digits as its largest
+number. The scan is printed. --semver reads MAJOR.MINOR.PATCH[-PRE]: missing
+parts are 0. --min-digits 2,3,3 sets a higher least width per part, left to
+right; 0 keeps the scanned one. --no-pad keeps numbers unpadded. --check prints
+the scan and the install names, then stops: nothing is built. --tag-format (or "tag_format" in
+devkit_project.json) reads other tags, such as "release-{version}" or
+"{version}_*". An install under another spelling counts as existing; `devkit
+update` and `devkit remove` (devkit_installs.py) find any padding.
 
 Exit codes: 0 ok, 1 a ref failed, 64 bad usage, 70 tool error, 130 interrupted.
 """
@@ -38,21 +55,26 @@ import tarfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "headless"))
+import devkit_compat  # noqa: E402
 import devkit_icon  # noqa: E402
 import devkit_profile  # noqa: E402
+import devkit_submodules  # noqa: E402
 import devkit_run as dr  # noqa: E402
 import free_port  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
 USAGE = ("devkit release [--root DIR] [--into DIR] [--layout NAME] [--center X,Y,Z] [--timeout SEC] "
-         "[--browser] [--freeze] [--light] [--all | REF...]")
+         "[--browser] [--no-freeze] [--light] [--game-only] "
+         "[--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check] [--all | REF...]")
 INTO_ENV = "DEVKIT_INTO"
 MOVED = {"update": "--update is now `devkit update [--into DIR] [REF...]`",
          "remove": "--remove is now `devkit remove [--into DIR] REF...`"}
 LAYOUTS = ("diagonal", "spiral", "chains")  # mirrors node_grid.lua
 DEFAULT_TIMEOUT = dr.DEFAULT_TIMEOUT
-OPTIONS = ("browser", "freeze", "light")  # opt-in build switches: --NAME sets showcase_NAME
+OPTIONS = ("browser", "freeze", "light")  # build switches: each sets showcase_NAME
+# Refused with --game-only; None or False means not given.
+WORLD_OPTIONS = ("layout", "center", "browser", "freeze", "no_freeze", "light", "mapgen", "compat", "timeout")
 STAGING = ".devkit_release"
 MOD = "showcase"
 TOOLS_DIR = HERE
@@ -67,6 +89,8 @@ SOURCES = {
     "freeze.lua": "devtools/freeze.lua",
     "light.lua": "devtools/light.lua",
     "entity_spawner.lua": "devtools/entity_spawner.lua",
+    "entity_data.lua": "devtools/entity_data.lua",
+    "entity_data_skyblock_zero.lua": "devtools/entity_data_skyblock_zero.lua",
     "core_registry.lua": "devtools/core_registry.lua",
     "textures/entity_spawner.png": "textures/entity_spawner.png",
 }
@@ -102,7 +126,11 @@ def write_text(path, text):
         f.write(text)
 
 
-def export_game(root, ref, dest, profile, git_fn=subprocess.check_output):
+class MissingSubmodules(Exception):
+    pass
+
+
+def export_game(root, ref, dest, profile, git_fn=subprocess.check_output, name=None):
     """Unpack REF into DEST and title it; return the mapgen to build with."""
     data = git_fn(["git", "-C", root, "archive", "--format=tar", ref + "^{commit}"])
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
@@ -110,8 +138,11 @@ def export_game(root, ref, dest, profile, git_fn=subprocess.check_output):
             tar.extractall(dest, filter="data")
         else:
             tar.extractall(dest)
+    missing = devkit_submodules.populate(root, ref + "^{commit}", dest)
+    if missing:
+        raise MissingSubmodules(devkit_submodules.missing_text(root, ref, missing))
     conf = os.path.join(dest, "game.conf")
-    name = devkit_profile.install_name(ref)
+    name = name or devkit_profile.install_name(ref, profile)
     text = read_text(conf)
     text = set_key(set_key(text, "name", profile.prefix + name), "title", profile.world_prefix + name)
     write_text(conf, text)
@@ -180,27 +211,61 @@ def build_conf(mapgen, center, layout="diagonal", options=()):
             + "".join("showcase_%s = true\n" % name for name in options))
 
 
-def build(root, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_runner,
-          layout="diagonal", options=(), magick=None):
-    """Make the game and world of REF; return the report line ("OK ..." or "FAIL ...").
+def stage_game(root, ref, into, profile, magick=None, name=None, semver=False):
+    """Export REF into a fresh staging folder; return (stage, game, picked mapgen).
 
     With MAGICK, a version REF is also drawn on the game's icon."""
-    name = devkit_profile.install_name(ref)
-    profile = devkit_profile.load(root)
-    game_name, world_name = profile.prefix + name, profile.world_prefix + name
+    name = name or devkit_profile.install_name(ref, profile, semver=semver)
     stage = os.path.join(into, STAGING, name)
     shutil.rmtree(stage, ignore_errors=True)
-    game = os.path.join(stage, "games", game_name)
-    world = os.path.join(stage, "worlds", world_name)
+    game = os.path.join(stage, "games", profile.prefix + name)
     os.makedirs(game)
-    os.makedirs(world)
-    mapgen = export_game(root, ref, game, profile)
-    version = devkit_profile.version_of(ref)
+    try:
+        picked = export_game(root, ref, game, profile, name=name)
+    except MissingSubmodules:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    version = devkit_profile.version_of(ref, profile, semver)  # the icon font has digits only
     icon = os.path.join(game, "menu", "icon.png")
     if magick and version and os.path.isfile(icon):
         devkit_icon.stamp(magick, icon, version)
-    write_text(os.path.join(world, "world.mt"), world_mt(name, profile))
+    return stage, game, picked
+
+
+def install_game(root, ref, into, magick=None, name=None, semver=False, tag_format=None):
+    """Install only the game of REF; return the report line ("OK ..." or "FAIL ...")."""
+    profile = load_profile(root, tag_format)
+    name = name or devkit_profile.install_name(ref, profile, semver=semver)
+    try:
+        stage, game, _ = stage_game(root, ref, into, profile, magick, name, semver)
+    except MissingSubmodules as e:
+        return "FAIL %s" % e
+    dest = install_paths(into, name, profile)[0]
+    os.rename(game, dest)
+    shutil.rmtree(stage, ignore_errors=True)
+    return "OK installed " + dest
+
+
+def build(root, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_runner,
+          layout="diagonal", options=(), magick=None, mapgen=None, name=None, semver=False, tag_format=None):
+    """Make the game and world of REF; return the report line ("OK ..." or "FAIL ...").
+
+    With MAGICK, a version REF is also drawn on the game's icon."""
+    profile = load_profile(root, tag_format)
+    name = name or devkit_profile.install_name(ref, profile, semver=semver)
+    game_name, world_name = profile.prefix + name, profile.world_prefix + name
+    try:
+        stage, game, picked = stage_game(root, ref, into, profile, magick, name, semver)
+    except MissingSubmodules as e:
+        return "FAIL %s" % e
+    world = os.path.join(stage, "worlds", world_name)
+    os.makedirs(world)
+    compat = devkit_compat.parse(os.environ.get(devkit_compat.ENV))
+    write_text(os.path.join(world, "world.mt"), world_mt(name, profile)
+               + ("load_mod_%s = true\n" % devkit_compat.MOD if compat else ""))
     install_mod(world)
+    devkit_compat.install(world, compat)
+    mapgen = mapgen or picked
     conf = os.path.join(stage, "build.conf")
     write_text(conf, build_conf(mapgen, center, layout, options))
     log = os.path.join(stage, "build.log")
@@ -208,15 +273,24 @@ def build(root, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_runner
     env["LUANTI_GAME_PATH"] = env["MINETEST_GAME_PATH"] = os.path.join(stage, "games")
     cmd = [binary] + flag + ["--world", world, "--config", conf, "--logfile", log,
                              "--port", str(free_port.free_udp_port())]
+    console = os.path.join(stage, "console.txt")
+
+    def failed(result):
+        enabled = ",".join(compat)
+        hint = devkit_compat.suggest(read_text(log) + "\n" + read_text(console), enabled)
+        return result + ("\n  " + devkit_compat.hint_text(hint, enabled) if hint else "")
+
     try:
-        exec_fn(cmd, env, stage, timeout, os.path.join(stage, "console.txt"))
+        exec_fn(cmd, env, stage, timeout, console)
     except subprocess.TimeoutExpired:
-        return "FAIL timed out, see " + log
+        return failed("FAIL timed out, see " + log)
     line = (read_text(os.path.join(world, "showcase_report.txt")).splitlines() or [""])[0]
     if not line:
-        return "FAIL no report, see " + log
+        return failed("FAIL no report, see " + log)
     if not line.startswith("OK"):
-        return "%s, see %s" % (line, log)
+        return failed("%s, see %s" % (line, log))
+    if compat:
+        line += " (with compat: %s)" % ",".join(compat)
     with dr.deferred_signals():  # never leave a game without its world
         os.rename(game, os.path.join(into, "games", game_name))
         os.rename(world, os.path.join(into, "worlds", world_name))
@@ -245,25 +319,34 @@ def install_paths(into, name, profile):
             os.path.join(into, "worlds", profile.world_prefix + name))
 
 
-def skip_reason(into, ref, profile):
-    """Why REF must not be built (something is installed for it), or None."""
-    names = devkit_profile.install_names(ref)
-    for name in names:
-        game, world = install_paths(into, name, profile)
+def installed_suffixes(into, profile):
+    """The install suffixes found in INTO: games, worlds and failed builds."""
+    found = set()
+    for sub, prefix in (("games", profile.prefix), ("worlds", profile.world_prefix), (STAGING, "")):
+        folder = os.path.join(into, sub)
+        if os.path.isdir(folder):
+            found.update(n[len(prefix):] for n in os.listdir(folder) if n.startswith(prefix))
+    return found
+
+
+def skip_reason(into, ref, profile, name=None, tags=()):
+    """Why REF must not be built as NAME (something is installed for it), or None."""
+    name = name or devkit_profile.install_name(ref, profile)
+    others = devkit_profile.matching_names(ref, installed_suffixes(into, profile), profile, tags)
+    for other in [name] + [n for n in others if n != name]:
+        game, world = install_paths(into, other, profile)
         for path, ours in ((game, is_release_game), (world, is_release_world)):
             if not os.path.lexists(path):
                 continue
-            if name == names[0]:
+            if other == name:
                 return "%s exists" % path
-            if os.path.isfile(os.path.join(path, ".git")):
-                how = "run `devkit remove %s`" % ref
-            elif ours(path, name, profile):
+            if ours(path, other, profile):
                 how = ("run `devkit remove --into %s %s` "
-                       "(deletes what you built there)" % (shlex.quote(into), ref))
+                       "(deletes what you built there)" % (shlex.quote(into), shlex.quote(ref)))
             else:
                 how = "move or delete it yourself"
-            return ("%s exists (old unpadded name). To build %s, close the world, %s, then build again"
-                    % (path, names[0], how))
+            return ("%s exists (same version, other spelling). To build %s, close the world, %s, "
+                    "then build again" % (path, name, how))
     return None
 
 
@@ -276,6 +359,15 @@ def resolve_into(flag):
     return os.path.abspath(os.path.expanduser(flag)) if flag else None
 
 
+def load_profile(root, tag_format=None):
+    """devkit_profile.load(), with TAG_FORMAT (from --tag-format) winning."""
+    try:
+        profile = devkit_profile.load(root)
+    except ValueError as e:  # bad devkit_project.json or tag_format
+        raise dr.UsageError(str(e))
+    return profile._replace(tag_format=tag_format) if tag_format else profile
+
+
 def build_parser():
     ap = dr._Parser(prog="devkit release", usage=USAGE, description=__doc__.split("\n")[0])
     ap.add_argument("--into", metavar="DIR", help="Luanti user folder, holds games/, worlds/ (default $DEVKIT_INTO)")
@@ -284,13 +376,48 @@ def build_parser():
     ap.add_argument("--remove", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--layout", choices=LAYOUTS, help="grid arrangement (default diagonal)")
     ap.add_argument("--center", metavar="X,Y,Z", help="grid center (default 0,0,0)")
+    ap.add_argument("--game-only", action="store_true", help="install the game only: no world, no server")
     ap.add_argument("--browser", action="store_true", help="put an item browser node next to spawn")
-    ap.add_argument("--freeze", action="store_true", help="start the world frozen (toggle with /freeze)")
+    ap.add_argument("--freeze", action="store_true", help=argparse.SUPPRESS)  # now the default
+    ap.add_argument("--no-freeze", action="store_true", help="leave the world running, not frozen")
     ap.add_argument("--light", action="store_true", help="light up the grid (toggle with /light)")
-    ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="server limit per ref, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
+    ap.add_argument("--timeout", type=int, metavar="SEC", help="server limit per ref, %d..%d s (default %d)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT, DEFAULT_TIMEOUT))
+    ap.add_argument("--mapgen", metavar="NAME", help="world mapgen, such as v7 (default singlenode, if the game allows it)")
+    ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)" % ", ".join(devkit_compat.available()))
+    ap.add_argument("--pad", action="store_true", help=argparse.SUPPRESS)  # now the default
+    ap.add_argument("--no-pad", action="store_true", help="leave version numbers unpadded")
+    ap.add_argument("--min-digits", metavar="N,N,...", help="least width of each version part (default: what the tags need)")
+    ap.add_argument("--check", action="store_true", help="print the padding pre-check and names, build nothing")
+    ap.add_argument("--semver", action="store_true", help="read and name versions as MAJOR.MINOR.PATCH[-PRE]")
+    ap.add_argument("--tag-format", metavar="FORMAT", help="how tags are written, such as 'release-{version}' (* = any text)")
     ap.add_argument("refs", metavar="REF", nargs="*", help="tags, branches or commits")
     ap.add_argument_group("game selection", paths.ROOT_NOTE)
     return ap
+
+
+def parse_min_digits(text):
+    """(2, 3, 3) for "2,3,3"; () when not given."""
+    if text is None:
+        return ()
+    if not re.match(r"[0-9](,[0-9])*\Z", text):
+        raise dr.UsageError("--min-digits must be digits 0-9 separated by commas, such as 2,3,3")
+    return tuple(int(n) for n in text.split(","))
+
+
+def padding_report(tags, profile, widths, semver):
+    """The pre-check lines: digits the tags need, widths used, tags left alone."""
+    parts = devkit_profile.scan_parts(tags, profile, semver)
+    labels = ("major", "minor", "patch")
+    lines = ["padding check: %d tags" % len(tags)]
+    for i, width in enumerate(widths):
+        label = labels[i] if i < len(labels) else "part %d" % (i + 1)
+        seen = ("largest %d (%s), needs %d" % (parts[i][0], parts[i][1], len(str(parts[i][0])))
+                if i < len(parts) else "no tag has it")
+        lines.append("  %s: %s, width %d" % (label, seen, width))
+    other = [t for t in tags if not devkit_profile.parse(t, profile, semver)]
+    if other:
+        lines.append("  not version tags, names kept as is: " + ", ".join(other))
+    return lines
 
 
 def parse_args(argv):
@@ -300,7 +427,11 @@ def parse_args(argv):
         if getattr(args, flag):
             raise dr.UsageError(message)
     args.into = resolve_into(args.into)
-    if not args.into:
+    args.min_digits = parse_min_digits(args.min_digits)
+    if args.no_pad and (args.pad or args.min_digits):
+        raise dr.UsageError("--no-pad cannot go with --pad or --min-digits")
+    args.pad = not args.no_pad
+    if not args.into and not args.check:
         raise dr.UsageError("missing --into DIR (or set $%s)" % INTO_ENV)
     for ref in args.refs:
         if not dr.REF_RE.match(ref):
@@ -309,8 +440,29 @@ def parse_args(argv):
         raise dr.UsageError("give REFs or --all, not both")
     if not (args.all or args.refs):
         raise dr.UsageError("missing REF (or --all)")
+    if args.tag_format:
+        try:
+            devkit_profile.releases.format_regex(args.tag_format)
+        except ValueError as e:
+            raise dr.UsageError(str(e))
+    if args.game_only:
+        given = ["--" + o.replace("_", "-") for o in WORLD_OPTIONS if getattr(args, o) not in (None, False)]
+        if given:
+            raise dr.UsageError("--game-only makes no world; drop %s" % ", ".join(given))
+        return args
+    if args.freeze and args.no_freeze:
+        raise dr.UsageError("give --freeze or --no-freeze, not both")
+    args.freeze = not args.no_freeze
+    if args.timeout is None:
+        args.timeout = DEFAULT_TIMEOUT
     args.layout = args.layout or LAYOUTS[0]
     args.center = args.center or "0,0,0"
+    if args.mapgen and not re.match(r"^[a-z0-9_]+\Z", args.mapgen):
+        raise dr.UsageError("bad --mapgen: %s" % args.mapgen)
+    try:
+        devkit_compat.parse(os.environ.get(devkit_compat.ENV) if args.compat is None else args.compat)
+    except ValueError as e:
+        raise dr.UsageError(str(e))
     if not CENTER_RE.match(args.center):
         raise dr.UsageError("--center must be X,Y,Z integers")
     if not dr.MIN_TIMEOUT <= args.timeout <= dr.MAX_TIMEOUT:
@@ -321,8 +473,10 @@ def parse_args(argv):
 def run(root, args):
     """Do what ARGS ask; return the exit code."""
     into = args.into
+    if args.compat is not None:
+        os.environ[devkit_compat.ENV] = args.compat
     root = os.path.abspath(root)
-    profile = devkit_profile.load(root)
+    profile = load_profile(root, args.tag_format)
     refs = args.refs
     if args.all:
         refs = subprocess.check_output(["git", "-C", root, "tag", "--sort=v:refname"],
@@ -330,30 +484,60 @@ def run(root, args):
     for ref in refs:  # fail before any build
         if dr.git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")[0]:
             raise dr.UsageError(dr.unknown_ref_text(ref))
+    rc, listed = dr.git(root, "tag")
+    tags = listed.split() if rc == 0 else []
+    scanned = list(dict.fromkeys(tags + refs))
+    widths = devkit_profile.pad_widths(scanned, profile, args.semver, args.min_digits) if args.pad else ()
+    names, taken = {}, {}
+    for ref in refs:
+        names[ref] = devkit_profile.install_name(ref, profile, widths, args.semver)
+        taken.setdefault(names[ref], ref)
+    if args.pad or args.check:
+        print("\n".join(padding_report(scanned, profile, widths, args.semver)), flush=True)
+    if args.check:
+        for ref in refs:
+            name = names[ref]
+            clash = "" if taken[name] == ref else " (skipped, same name as %s)" % taken[name]
+            print("%s -> %s%s%s" % (ref, profile.prefix, name, clash))
+        return EXIT["ok"]
     magick = None
-    if any(devkit_profile.version_of(ref) for ref in refs):
+    if any(devkit_profile.version_of(ref, profile, args.semver) for ref in refs):
         magick = devkit_icon.find_magick()
         if not magick:
             print("devkit release: %s" % devkit_icon.install_help(), file=sys.stderr)
             return EXIT["error"]
-    binary = find_server()
-    if not binary:
-        print("devkit release: no Luanti server found (set LUANTI_BIN)", file=sys.stderr)
-        return EXIT["error"]
-    flag = server_flag(binary)
-    for sub in ("games", "worlds"):
+    subfolders = ("games",)
+    if not args.game_only:
+        binary = find_server()
+        if not binary:
+            print("devkit release: no Luanti server found (set LUANTI_BIN)", file=sys.stderr)
+            return EXIT["error"]
+        flag = server_flag(binary)
+        engine = dr.run_outcome.engine_note(dr.run_outcome.binary_engine(binary))
+        subfolders = ("games", "worlds")
+    for sub in subfolders:
         os.makedirs(os.path.join(into, sub), exist_ok=True)
 
     failed = []
     for ref in refs:
-        reason = skip_reason(into, ref, profile)
+        name = names[ref]
+        if taken[name] != ref:
+            reason = "same install name (%s) as %s" % (name, taken[name])
+        else:
+            reason = skip_reason(into, ref, profile, name, tags)
         if reason:
             print("%s: skipped, %s" % (ref, reason), flush=True)
             continue
         try:
-            result = build(root, ref, into, binary, flag, args.center, args.timeout,
-                           layout=args.layout, magick=magick,
-                           options=[o for o in OPTIONS if getattr(args, o)])
+            if args.game_only:
+                result = install_game(root, ref, into, magick, name, args.semver, args.tag_format)
+            else:
+                result = build(root, ref, into, binary, flag, args.center, args.timeout,
+                               layout=args.layout, magick=magick, mapgen=args.mapgen,
+                               options=[o for o in OPTIONS if getattr(args, o)],
+                               name=name, semver=args.semver, tag_format=args.tag_format)
+                first, newline, rest = result.partition("\n")
+                result = first + engine + newline + rest
         except (OSError, subprocess.CalledProcessError, tarfile.TarError) as e:
             result = "FAIL %s" % e
         print("%s: %s" % (ref, result), flush=True)

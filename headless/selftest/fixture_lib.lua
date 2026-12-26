@@ -34,6 +34,24 @@ function M.fill_list(inv, listname, names, make_stack)
     return placed, skipped
 end
 
+-- Fill empty slots with copies of the stored stacks, so a node that produces
+-- items on its own (an ABM or timer) has no room to change the list.
+function M.pad_list(inv, listname)
+    local list = inv:get_list(listname) or {}
+    local held = {}
+    for _, stack in ipairs(list) do
+        if not stack:is_empty() then held[#held + 1] = stack end
+    end
+    if #held == 0 then return end
+    local n = 0
+    for i, stack in ipairs(list) do
+        if stack:is_empty() then
+            inv:set_stack(listname, i, held[n % #held + 1])
+            n = n + 1
+        end
+    end
+end
+
 -- Map item name -> total count for one list.
 function M.count_list(inv, listname)
     local counts = {}

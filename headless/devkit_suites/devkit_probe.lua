@@ -1,9 +1,10 @@
 -- Suite devkit_probe: which devkit building blocks work on this ref?
 -- Needs node_grid.lua beside it (the driver copies it in). Engine API only.
--- Sections: api, grid, dump_extra, emerge, swap. Each reports ok plus a reason;
--- the suite itself passes whenever it ran to the end.
+-- Sections: api, grid, dump_extra, emerge, swap. Each reports ok plus a reason.
+-- The suite passes only when every section is ok; results.checks names them.
 
 local ORIGIN = 3000 -- far from the runner's own emerge area
+local SECTIONS = { "api", "dump_extra", "grid", "emerge", "swap" }
 
 local function short(err)
     return (tostring(err):match("^[^\n]*") or ""):sub(1, 300)
@@ -164,7 +165,8 @@ local function sect_dump(ctx)
     local lib, err = ctx.dump_lib()
     if not lib then return { ok = false, reason = "cannot load dump.lua: " .. short(err) } end
     res.adapter_loaded = ctx.adapter() ~= nil
-    res.sbz_api = type(rawget(_G, "sbz_api"))
+    -- Game global to degrade: `degrade = { global, variants }` in devkit_probe_data.lua.
+    local degrade = ctx.data("devkit_probe").degrade
 
     local function try(label)
         local ok, d = pcall(lib.build, "probe", "")
@@ -193,15 +195,18 @@ local function sect_dump(ctx)
         end
     end
 
-    -- Hide game globals one level at a time.
-    local saved = rawget(_G, "sbz_api")
+    -- Hide the game global one level at a time.
     res.degraded = {}
-    for name, value in pairs({ sbz_api_nil = false, sbz_api_empty = {}, sbz_api_no_craft_list = { recipe = {} } }) do
-        rawset(_G, "sbz_api", value or nil)
-        local ok, e = pcall(lib.build, "probe", "")
-        res.degraded[name] = ok and "ok" or short(e)
+    if degrade then
+        local saved = rawget(_G, degrade.global)
+        res.global = { name = degrade.global, type = type(saved) }
+        for name, value in pairs(degrade.variants) do
+            rawset(_G, degrade.global, value or nil)
+            local ok, e = pcall(lib.build, "probe", "")
+            res.degraded[name] = ok and "ok" or short(e)
+        end
+        rawset(_G, degrade.global, saved)
     end
-    rawset(_G, "sbz_api", saved)
 
     local degraded_fail
     for name, v in pairs(res.degraded) do
@@ -291,6 +296,18 @@ local function sect_swap(_, done)
     end)
 end
 
+-- Return ok and the results for ctx.finish; a section with no result fails.
+local function verdict(out)
+    local ok = true
+    out.checks = {}
+    for _, name in ipairs(SECTIONS) do
+        local passed = type(out[name]) == "table" and out[name].ok == true
+        out.checks[name] = passed
+        ok = ok and passed
+    end
+    return ok, out
+end
+
 return function(ctx)
     local out = {}
     out.api = sect_api()
@@ -303,7 +320,7 @@ return function(ctx)
         { "swap", sect_swap },
     }
     local function run(i)
-        if i > #steps then return ctx.finish(true, out) end
+        if i > #steps then return ctx.finish(verdict(out)) end
         local name, fn = steps[i][1], steps[i][2]
         local settled = false
         local function done(res)

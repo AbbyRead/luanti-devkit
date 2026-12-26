@@ -34,6 +34,12 @@ Exactly one outcome and exit code per run:
                    port; kind: tool, bind); says nothing about the ref
   130 interrupted
 
+outcome.json and the result line name the engine version (the binary's
+--version), also for unbootable runs; it is "unknown" when no version was read.
+
+When a failed run's log shows an error that a compat shim handles, a `hint:`
+line and `compat_hint` in outcome.json name it. No shim is turned on for you.
+
 Results are "verified headless": they do not show what a player sees.
 """
 
@@ -55,6 +61,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "headless"))
 import devkit_profile  # noqa: E402
+import devkit_compat  # noqa: E402
 import devkit_submodules  # noqa: E402
 import paths  # noqa: E402
 import run_outcome  # noqa: E402
@@ -120,6 +127,7 @@ def build_parser():
     ap.add_argument("--out", metavar="DIR", help="result directory (default $TMPDIR/devkit_out)")
     ap.add_argument("--keep-world", metavar="DIR", help="copy the map files of the run to DIR/<ref>.<suite>/")
     ap.add_argument("--from-world", metavar="DIR", help="start from a copy of this kept world")
+    ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)" % ", ".join(devkit_compat.available()))
     ap.add_argument("ref", metavar="REF", nargs="?", help="branch, tag or commit")
     ap.add_argument("suite", metavar="SUITE", nargs="?", help="see `devkit suites --all` (default %s)" % DEFAULT_SUITE)
     ap.add_argument("args", metavar="ARGS", nargs=argparse.REMAINDER, help="words for the suite; put any starting with - after --")
@@ -157,6 +165,11 @@ def parse_args(argv):
         raise UsageError("bad ref: %s" % args.ref)
     if not SUITE_RE.match(args.suite):
         raise UsageError("bad suite name: %s" % args.suite)
+    if args.compat is not None:
+        try:
+            args.compat = ",".join(devkit_compat.parse(args.compat))
+        except ValueError as e:
+            raise UsageError(str(e))
     if not MIN_TIMEOUT <= args.timeout <= MAX_TIMEOUT:
         raise UsageError("--timeout must be %d..%d" % (MIN_TIMEOUT, MAX_TIMEOUT))
     if args.from_world and not os.path.isfile(os.path.join(args.from_world, "world.mt")):
@@ -182,7 +195,7 @@ def suite_dirs(project, env=None):
         if not os.path.isdir(d):
             continue
         for name in os.listdir(d):
-            if name.endswith(".lua") and not name.endswith("_defs.lua"):
+            if name.endswith(".lua") and not name.endswith(("_defs.lua", "_data.lua")):
                 found[name[:-4]] = d
     return found
 
@@ -333,6 +346,12 @@ def collect_world_files(info, out_dir, stem, from_world=None, game_files=()):
     return names
 
 
+def checkout_path(base):
+    """The temp checkout in BASE. Under games/, because mods may test their own
+    path for /games/<name>/mods/ and Luanti resolves the run's game symlink."""
+    return os.path.join(base, "games", "game")
+
+
 def drop_worktree(root, base, game, git_fn=None):
     """Remove the temp worktree GAME, its base dir and stale worktree records."""
     git_fn = git_fn or git
@@ -373,6 +392,8 @@ def sweep_stale(root, git_fn=None):
     for line in out.splitlines():
         game = line[len("worktree "):] if line.startswith("worktree ") else ""
         base = os.path.dirname(game)
+        if os.path.basename(base) == "games":  # older runs used <base>/game
+            base = os.path.dirname(base)
         if os.path.basename(game) != "game" or not os.path.basename(base).startswith("devkit_run."):
             continue
         try:
@@ -492,6 +513,9 @@ def final_outcome(row):
 def format_line(ref, suite, res):
     kind = " [%s]" % res["kind"] if res["kind"] and res["kind"] != res["outcome"] else ""
     line = "%s %s: %s%s - %s" % (ref, suite, res["outcome"], kind, res["reason"] or "suite passed")
+    line += run_outcome.engine_note(res.get("engine"))
+    if res.get("compat"):
+        line += " (with compat: %s)" % res["compat"]
     if res["outcome"] in ("ok", "unsupported", "missing_data"):
         line += " (verified headless)"
     return line
@@ -568,10 +592,17 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
     clear_outputs(out_dir, stem)  # before any failure path, so nothing stale survives
     base = tempfile.mkdtemp(prefix="devkit_run.")
     mark_owner(base)
-    game = os.path.join(base, "game")
+    game = checkout_path(base)
     added = False
     res = {"ref": ref, "suite": suite, "commit": commit, "outcome": "error", "kind": "",
-           "reason": "", "files": [], "world_files": []}
+           "reason": "", "engine": "unknown", "files": [], "world_files": []}
+    run_txt = os.path.join(base, "run.txt")
+
+    def read_engine():
+        """The engine line run.sh wrote, also when the run did not finish."""
+        info = run_outcome.parse_run_output(run_outcome.read_text(run_txt))
+        res["engine"] = run_outcome.engine_of(info)
+
     try:
         added = True  # remove and prune below cope with a half-made worktree
         rc, out = git_fn(root, "worktree", "add", "--detach", "--force", game, ref)
@@ -580,9 +611,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
             return res
         missing = devkit_submodules.populate(root, commit, game)
         if missing:
-            shown = ", ".join(missing[:5]) + (" (+%d more)" % (len(missing) - 5) if len(missing) > 5 else "")
-            res["reason"] = ("%d submodule(s) not available locally: %s; run `git -C %s submodule update "
-                             "--init --recursive`, or fetch inside them" % (len(missing), shown, root))
+            res["reason"] = devkit_submodules.missing_text(root, ref, missing)
             return res
 
         # run.sh reads one suites dir: merge the generic devkit one in when needed.
@@ -601,15 +630,17 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
 
         run_env = dict(os.environ if env is None else env)
         run_env["TMPDIR"] = base  # run.sh leaves its world here; one rmtree removes it
+        if run_env.get(devkit_compat.ENV):
+            res["compat"] = run_env[devkit_compat.ENV]
         conf = [c for c in [paths.getenv("HEADLESS_CONF", run_env)] if c]
         if extra:
             conf.append("%s = %s" % (CONF_KEY, " ".join(extra)))
         if conf:
             run_env["DEVKIT_HEADLESS_CONF"] = "\n".join(conf)
-        run_txt = os.path.join(base, "run.txt")
         try:
             exec_fn(cmd, run_env, root, timeout + RUNNER_SLACK, run_txt)
         except subprocess.TimeoutExpired:
+            read_engine()
             res["reason"] = "runner exceeded %d s" % (timeout + RUNNER_SLACK)
             return res
         text = run_outcome.read_text(run_txt)
@@ -617,7 +648,13 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         res["outcome"], res["kind"] = final_outcome(row)
         res["reason"] = row["reason"]
         res["label"] = row["label"]
+        res["engine"] = row["engine"]
         info = run_outcome.parse_run_output(text)
+        if res["outcome"] not in ("ok", "error"):
+            full = "\n".join(run_outcome.read_text(info.get(k, "")) for k in ("log", "console"))
+            hint = devkit_compat.suggest(full, res.get("compat"))
+            if hint:
+                res["compat_hint"] = hint
         res["files"] = collect(info, out_dir, stem)
         res["world_files"] = collect_world_files(info, out_dir, stem, from_world,
                                                  devkit_profile.load(root).skip_files)
@@ -629,6 +666,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         return res
     except KeyboardInterrupt:
         res["outcome"], res["reason"] = "interrupted", "Ctrl-C or SIGTERM"
+        read_engine()
         raise
     finally:
         with deferred_signals():  # a second signal must not cut cleanup short
@@ -672,6 +710,8 @@ def main(argv, root=None, **kw):
         print("devkit run: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return EXIT["usage"]
     root = paths.resolve_root(root)
+    if args.compat is not None:
+        os.environ[devkit_compat.ENV] = args.compat
     restore = install_handlers()
     try:
         sweep_stale(root)
@@ -686,6 +726,8 @@ def main(argv, root=None, **kw):
     finally:
         restore()
     print(format_line(args.ref, args.suite, res))
+    if res.get("compat_hint"):
+        print(devkit_compat.hint_text(res["compat_hint"], res.get("compat")))
     out_dir = os.path.abspath(args.out or default_out_dir())
     log = safe_stem(args.ref, args.suite) + ".log.txt"
     if res["outcome"] != "ok" and log in res["files"]:

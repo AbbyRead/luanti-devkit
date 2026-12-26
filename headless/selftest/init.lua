@@ -188,7 +188,17 @@ local function run_suite()
         errors[#errors + 1] = "cannot load suite: " .. tostring(suite)
         return finish(false)
     end
+    -- Project data for a suite: <name>_data.lua from the suite dirs returns a table.
+    local function data(name)
+        local file = find_file(name, "_data.lua")
+        if not file then return {} end
+        local res = dofile(file)
+        assert(type(res) == "table", name .. "_data.lua must return a table")
+        return res
+    end
+
     local ctx = {
+        data = data,
         suite = suite_name,
         worldpath = worldpath,
         mods_loaded = mods_loaded,

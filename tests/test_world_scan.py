@@ -70,10 +70,21 @@ class SummaryTest(unittest.TestCase):
 
 
 class RecordTest(unittest.TestCase):
+    def test_shims_are_stored_normalized(self):
+        rec = ws.build_record("5", {"outcome": "ok", "compat": " b,a ,a,"}, ws.parse_summary(summary()))
+        self.assertEqual(rec["compat"], ["a", "b"])
+        # No shims is an empty list, so it differs from a record without the field.
+        rec = ws.build_record("5", {"outcome": "unbootable", "kind": "hang"})
+        self.assertEqual(rec["compat"], [])
+
     def test_outcome_mapping(self):
         s = ws.parse_summary(summary())
         rec = ws.build_record("5", {"outcome": "ok", "commit": "abc"}, s, 1.234)
         self.assertEqual((rec["outcome"], rec["kind"], rec["seconds"]), ("ok", "", 1.2))
+        # A ref that does not boot has no summary; the record still names the engine.
+        rec = ws.build_record("9", {"outcome": "unbootable", "kind": "crash", "engine": "5.18.0"})
+        self.assertEqual(rec["engine"], "5.18.0")
+        self.assertEqual(ws.first_engine({"9": rec}), "5.18.0")
         rec = ws.build_record("9", {"outcome": "missing_deps", "kind": "missing_deps", "reason": "needs x"})
         self.assertEqual((rec["outcome"], rec["kind"]), ("unbootable", "missing_deps"))
         rec = ws.build_record("9", {"outcome": "missing_data", "kind": "missing_data", "reason": "r"})
@@ -108,9 +119,9 @@ class RecordTest(unittest.TestCase):
 
 class OrderTest(unittest.TestCase):
     def test_version_order(self):
-        tags = ["10", "9", "45.1", "45", "45.1_hotfix_release", "2"]
+        tags = ["10", "9", "1.1", "1", "1.1_hotfix_release", "2"]
         self.assertEqual(sorted(tags, key=ws.version_key),
-                         ["2", "9", "10", "45", "45.1", "45.1_hotfix_release"])
+                         ["1", "1.1", "1.1_hotfix_release", "2", "9", "10"])
 
     def test_ends_first(self):
         self.assertEqual(ws.order_ends(["1", "2", "3", "4", "5"]), ["1", "5", "2", "4", "3"])
@@ -123,7 +134,7 @@ class OrderTest(unittest.TestCase):
 
 class PendingTest(unittest.TestCase):
     def rec(self, **kw):
-        r = {"outcome": "ok", "settle": 2, "scope": "accessible", "run_id": 1}
+        r = {"outcome": "ok", "rules": ws.run_outcome.RULES, "settle": 2, "scope": "accessible", "run_id": 1}
         r.update(kw)
         return r
 
@@ -179,6 +190,18 @@ class ResumeTest(unittest.TestCase):
 
     def tags(self, calls):
         return sorted(c[0] for c in calls)
+
+    def test_both_passes_store_their_own_shims(self):
+        self.scan(["1"], {"1": {"outcome": "ok", "compat": "reused_defs"}})
+        self.scan(["1"], mode="reopen")
+        self.assertEqual(ws.load_records(self.out)["1"]["compat"], ["reused_defs"])
+        self.assertEqual(ws.load_records(self.out, "reopen")["1"]["compat"], [])
+
+    def test_changed_shims_need_force(self):
+        self.scan(["1"])
+        with mock.patch.dict(os.environ, {"DEVKIT_COMPAT": "reused_defs"}):
+            self.assertEqual(self.scan(["1"])[1], [])
+            self.assertEqual(self.tags(self.scan(["1"], force=True)[1]), ["1"])
 
     def test_resume_skips_done_tags(self):
         res, calls = self.scan(["1", "2", "3"])
@@ -325,7 +348,7 @@ class DryRunTest(unittest.TestCase):
         return buf.getvalue().splitlines()
 
     def record(self, tag, mode="grid", **kw):
-        rec = {"tag": tag, "outcome": "ok", "settle": 2, "scope": "accessible", "run_id": "g" + tag}
+        rec = {"tag": tag, "outcome": "ok", "rules": ws.run_outcome.RULES, "settle": 2, "scope": "accessible", "run_id": "g" + tag}
         rec.update(kw)
         os.makedirs(os.path.join(self.out, ws.RECORD_DIRS[mode]), exist_ok=True)
         with open(ws.record_path(self.out, tag, mode), "w", encoding="utf-8") as f:
@@ -408,11 +431,58 @@ class IndexTest(unittest.TestCase):
         self.assertIn("3 refs recorded: 2 ok, 0 unsupported, 1 unbootable. 1 tags not recorded.", text)
         self.assertIn("1 worlds reopened with the same ref (1 ok).", text)
         self.assertIn("- `3`: not recorded", text)
-        self.assertIn("| 1 | ok | 3 / 3 | 1 | 0 | 1 | 15 s | 2 | 1 | 2 / 3 (1 changed, 0 missing) | 2 | 2 | adapter |", text)
-        self.assertIn("| 2 | unbootable | - |", text)
+        self.assertIn("| 1 | ok | none | 3 / 3 | 1 | 0 | 1 | 15 s | 2 | 1 | 2 / 3 (1 changed, 0 missing)"
+                      " | none (older world) | 2 | 2 | adapter |", text)
+        self.assertIn("| 2 | unbootable | none | - |", text)
         self.assertIn("| HEAD (not a tag) | ok |", text)
         self.assertIn("`a:b`", text)
         self.assertIn("Luanti 5.18.0", text)
+
+    def pair(self, grid_compat, reopen_compat, grid_run_id="g"):
+        """Return (grid record, reopen record); a compat of None drops the field."""
+        grid = ws.build_record("1", {"outcome": "ok"}, ws.parse_summary(summary()), run_id="g")
+        again = ws.build_record("1", {"outcome": "ok"}, ws.parse_reopen(reopen_summary()),
+                                grid_run_id=grid_run_id)
+        for rec, compat in ((grid, grid_compat), (again, reopen_compat)):
+            rec["compat"] = compat
+            if compat is None:
+                del rec["compat"]
+        return grid, again
+
+    def test_index_shows_shims_of_both_passes(self):
+        x = ["reused_defs"]
+        cases = (  # grid, reopen, shim cell, reopen shim cell, listed as different
+            (x, x, "reused_defs", "reused_defs", False),
+            (x, [], "reused_defs", "none", True),
+            ([], x, "none", "reused_defs", True),
+            (["a", "b"], ["a"], "a,b", "a", True),
+            (None, None, "unknown", "unknown", False),
+            (None, x, "unknown", "reused_defs", False),
+            ([], None, "none", "unknown", False),
+        )
+        for grid_compat, reopen_compat, first, second, differs in cases:
+            with self.subTest(grid=grid_compat, reopen=reopen_compat):
+                grid, again = self.pair(grid_compat, reopen_compat)
+                text = ws.render_index({"1": grid}, ["1"], reopen={"1": again})
+                self.assertIn("| 1 | ok | %s | 3 / 3 |" % first, text)
+                self.assertIn("| 3 / 3 | %s | 0 | 0 |" % second, text)
+                self.assertIn("Reopened with other shims than the grid run: %s." % ("1" if differs else "none known"),
+                              text)
+
+    def test_index_does_not_compare_shims_across_worlds(self):
+        grid, again = self.pair(["reused_defs"], [], grid_run_id="old")
+        text = ws.render_index({"1": grid}, ["1"], reopen={"1": again})
+        self.assertIn("| none (older world) |", text)
+        self.assertIn("than the grid run: none known.", text)
+
+    def test_index_without_reopen_or_in_probes(self):
+        grid, _ = self.pair(None, [])
+        text = ws.render_index({"1": grid}, ["1"], probes={"1": grid})
+        self.assertIn("| - | - | 0 | 0 |", text)  # reopened, reopen shims
+        self.assertIn("| 1 | ok | unknown | 3 / 3 | 0 | 0 | 0 | - |", text)  # probe row
+        failed = ws.build_record("2", {"outcome": "unbootable", "compat": "reused_defs"})
+        text = ws.render_index({"1": grid}, ["1", "2"], probes={"2": failed})
+        self.assertIn("| 2 | unbootable | reused_defs | - | - | - |", text)
 
     def test_log_error_and_late_sections(self):
         text = ws.render_index(self.records(), ["1", "2"])
@@ -468,7 +538,7 @@ class ExitCodeTest(unittest.TestCase):
         return rc, out.getvalue(), err.getvalue()
 
     def test_tool_error_exits_70_after_the_remaining_refs(self):
-        grid = {t: {"tag": t, "outcome": "ok", "run_id": t, "settle": 2, "scope": "accessible"}
+        grid = {t: {"tag": t, "outcome": "ok", "rules": ws.run_outcome.RULES, "run_id": t, "settle": 2, "scope": "accessible"}
                 for t in ("1", "2", "3")}
         for mode in ("grid", "reopen"):
             ran = []

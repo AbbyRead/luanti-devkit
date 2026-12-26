@@ -203,7 +203,7 @@ exec "%s" "$@"
     def test_reopen(self):
         for tag in ("v1", "HEAD"):
             write(ws.record_path(self.out, tag), json.dumps({"tag": tag, "outcome": "ok", "run_id": "1",
-                                                        "settle": ws.DEFAULT_SETTLE, "scope": "accessible"}))
+                                                        "rules": ws.run_outcome.RULES, "settle": ws.DEFAULT_SETTLE, "scope": "accessible"}))
             write(os.path.join(self.out, "worlds", tag + "." + ws.SUITE, "world.mt"), "gameid = x\n")
         write(os.path.join(self.out, ws.RECORD_DIRS["reopen"], "keep"), "")
         p = self.start(signal.SIG_DFL)

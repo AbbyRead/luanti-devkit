@@ -157,11 +157,11 @@ class HeadlessDefaultsTest(unittest.TestCase):
 
 
 class ShellTest(ProjectTest):
-    def test_headless_scripts_read_worlds_from_config(self):
+    def test_fixture_sh_needs_a_names_file(self):
         hl = os.path.join(TOOLS_DIR, "headless")
-        r = run(["bash", os.path.join(hl, "fixture.sh"), "T1", self.root], self.sub)
+        r = run(["bash", os.path.join(hl, "fixture.sh"), "T1", self.root, os.path.join(self.root, "out")], self.sub)
         self.assertEqual(r.returncode, 3)  # missing data
-        self.assertIn(os.path.join(self.root, "hl", "fixture_names", "T1.json"), r.stderr)
+        self.assertIn("DEVKIT_FIXTURE_NAMES unset", r.stderr)
 
     def test_legacy_config_name_and_env(self):
         old = os.path.join(self.root, "migrate_project.json")

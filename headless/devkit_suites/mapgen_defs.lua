@@ -1,0 +1,4 @@
+-- Terrain needs a real mapgen (the runner's default is singlenode) and a fixed
+-- seed so that refs compare. DEVKIT_HEADLESS_CONF overrides both.
+-- conf: mg_name = v7
+-- conf: fixed_map_seed = devkit

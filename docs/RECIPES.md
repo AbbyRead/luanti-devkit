@@ -16,34 +16,40 @@ digits, `_`, `.` and `-` become `_`: for `origin/master`, pass
 ## Build a Fixture for Any Ref
 
 ```sh
-devkit fixture 47
 devkit fixture 4
+devkit fixture main
 ```
 
 This runs `headless/fixture.sh` in a temp worktree: build a world holding
 every legacy node, item and entity of the ref, then reload a copy and compare.
-The kept world is `$TMPDIR/devkit_out/fixtures/<ref>` (`--out DIR` changes the
-base). Worlds over `$DEVKIT_FIXTURE_MAX_KB` (2048) are not kept.
+Legacy means registered in the ref and gone from `HEAD`, so the ref's dump and
+the `HEAD` dump decide the names. A committed `dumps/registry_<label>.json` is
+used when it was made at the same commit, else the ref is dumped for the run.
 
-The names come from `fixture_names/<ref>.json` beside the
-saved worlds (tags
-45, 46, 46.1, 47). For any other ref there is none, so the command makes one in
-a temp dir from a fresh `dump` of the ref and the committed `HEAD` dump (only as
-current as that file; with no committed dump, `HEAD` is dumped for the run), and copies it to `<out>/<ref>.fixture.names.json`.
+Worlds are kept in a cache outside git, never in the repo: `--cache DIR`, else
+`$DEVKIT_CACHE`, else `~/.cache/devkit`. The cache key covers the ref's commit,
+the names, the suite and runner files and the engine binary, so a change to any
+of them rebuilds the world. The command prints each world's path.
 
-The repo is not written unless you pass `--save`: then a made name list goes
-to `fixture_names/` and the world to the project's worlds dir. The
-`fixture.sh` output is `<out>/<ref>.fixture.txt`. Exit codes follow [`devkit
-run`](OUTCOMES.md#outcomes): 1 when a fixture suite failed, 2 when setup failed.
+`devkit fixture --all-tags` does the same for every git tag that reads as a
+version, oldest first. New tags need no setup; other tags are listed as ignored.
+`--jobs N` builds several at once, and `--budget SEC` stops starting new ones,
+so a long sweep can be run again until it is done. `--json FILE` gives the
+results to other tools.
 
-Tag 4 gives 4 nodes and no entities; both `4` and `47` were verified headless.
+Expected gaps and drifts per ref live in `fixture_expected.json` beside the
+project's suites folder. A difference from the record fails the run; `--record`
+writes what was observed. Exit codes follow [`devkit
+run`](OUTCOMES.md#outcomes): 1 when a fixture suite failed or a ref differs from
+its record.
 
 ## Scan Every Tag
 
 ```sh
 devkit scan --settle 15 --budget 230     # repeat until both passes say "tool errors 0, left 0"
 devkit scan --settle 15 --dry-run        # work left, in scan order
-devkit scan index
+devkit scan index                         # --luanti DIR adds engine-at-release
+devkit scan --match-engine --luanti DIR   # rerun on built engines of that time
 ```
 
 A scan first builds a world per ref (`world_grid`), then reopens the kept worlds
@@ -53,7 +59,8 @@ both passes, so one call may end partway through either.
 Refs run oldest, newest, 2nd oldest, 2nd newest and so on, even when you name
 them, so a partial scan covers both ends. The grid pass skips a ref already
 recorded with the same `--settle` (0-30, default 2) and `--scope`; a ref is
-reopened again only when its world was made again. Leave `--force` off when
+reopened again only when its world was made again. A recorded `ok` from older
+verdict rules runs again in either pass. Leave `--force` off when
 rerunning to resume, since it starts over.
 
 `--dry-run` prints `grid REF` lines, then `reopen REF` lines, and nothing when no
@@ -74,5 +81,5 @@ refs, writes no record for that ref and exits 130. Run the command again to
 continue. If scan dies some other way (SIGHUP, SIGKILL), the current `devkit
 run` carries on alone until it finishes or times out.
 
-The two passes were verified on 4, 47 and HEAD (as separate commands), not on
+The two passes were verified as separate commands on a few refs, not on
 all tags.

@@ -815,7 +815,7 @@ describe("node_grid.lua", function()
 
         it("needs The Core to be registered", function()
             add_nodes(3)
-            assert.matches("needs Skyblock", grid.plan({ layout_name = "spiral" }).reason)
+            assert.matches("needs a center node", grid.plan({ layout_name = "spiral" }).reason)
         end)
 
         it("refuses an origin", function()

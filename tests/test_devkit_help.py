@@ -16,18 +16,21 @@ import paths  # noqa: E402
 
 # Every option each help topic must describe, besides -h, --help and --root.
 OPTIONS = {
-    "run": ("--timeout", "--out", "--keep-world", "--from-world"),
+    "run": ("--timeout", "--out", "--keep-world", "--from-world", "--compat"),
     "suites": ("--all",),
-    "fixture": ("--timeout", "--out", "--save"),
-    "play": (),
-    "release": ("--into", "--all", "--layout", "--center", "--browser", "--freeze", "--light",
-                "--timeout"),
+    "fixture": ("--all-tags", "--timeout", "--cache", "--rebuild", "--jobs", "--budget", "--json",
+                "--record"),
+    "release": ("--into", "--all", "--layout", "--center", "--browser", "--no-freeze", "--light",
+                "--timeout", "--mapgen", "--compat", "--game-only"),
     "remove": ("--into",),
     "update": ("--into",),
     "scan": ("--dry-run", "--no-reopen", "--out", "--timeout", "--budget", "--force", "--settle",
              "--scope"),
     "scan index": ("--out", "--file"),
+    "sweep": ("--compat", "--budget", "--force", "--timeout", "--out"),
+    "fetch": ("--all", "--jobs"),
     "sync": (),
+    "engine": ("--repo", "--offline", "--refresh", "--no-build", "--rebuild", "--jobs", "--cmake"),
 }
 
 

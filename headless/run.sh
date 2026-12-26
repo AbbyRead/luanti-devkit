@@ -8,6 +8,8 @@
 # launching. Bad arguments print "run.sh: MSG" (devkit kind setup); a tool-side
 # failure (binary missing or unstartable, missing libs, no temp dir) prints
 # "run.sh: tool error: MSG", which run_outcome.py reads as outcome error.
+# The first stdout line is "engine: VERSION" (from --version; "unknown" when
+# there is no binary or it does not start).
 # Generic suites live in selftest/suites; a project adds its own:
 #   --suites-dir DIR   extra suites (and <suite>_defs.lua files); default: the
 #                      project's "headless_suites" when that dir exists
@@ -39,6 +41,29 @@ tool_error() {
     echo "run.sh: tool error: $*" >&2
     exit 2
 }
+
+find_bin() {
+    if [ -n "${LUANTI_BIN:-}" ]; then
+        echo "$LUANTI_BIN"
+        return
+    fi
+    local d=$HERE
+    while [ "$d" != / ]; do
+        if [ -x "$d/bin/luantiserver" ]; then
+            echo "$d/bin/luantiserver"
+            return
+        fi
+        d=$(dirname "$d")
+    done
+    command -v luantiserver
+}
+BIN=$(find_bin)
+# Report the engine before any check can stop the run, for every outcome.
+ENGINE=
+if [ -n "$BIN" ] && [ -x "$BIN" ]; then
+    ENGINE=$("$BIN" --version 2>/dev/null | sed -nE '1s/^(Luanti|Minetest) ([^ ]+).*/\2/p')
+fi
+echo "engine: ${ENGINE:-unknown}"
 
 GAMEID=devkit_headless
 SUITES_DIR=
@@ -101,22 +126,6 @@ find_suite_file() {
 }
 find_suite_file "$SUITE.lua" >/dev/null || die "no such suite: $SUITE"
 
-find_bin() {
-    if [ -n "${LUANTI_BIN:-}" ]; then
-        echo "$LUANTI_BIN"
-        return
-    fi
-    local d=$HERE
-    while [ "$d" != / ]; do
-        if [ -x "$d/bin/luantiserver" ]; then
-            echo "$d/bin/luantiserver"
-            return
-        fi
-        d=$(dirname "$d")
-    done
-    command -v luantiserver
-}
-BIN=$(find_bin)
 [ -n "$BIN" ] && [ -x "$BIN" ] || tool_error "Luanti server binary missing (set LUANTI_BIN)"
 case $(uname -s) in
     Linux)
@@ -204,9 +213,19 @@ while IFS= read -r dir; do
     cp -a "$dir" "$WORLD/suites_path_$PATH_COUNT" || tool_error "cannot copy $dir"
 done <<<"$SUITES_PATH"
 
+# Opt-in shims for old releases (devkit_compat.py).
+if [ -n "${DEVKIT_COMPAT:-}" ]; then
+    "$PY" "$TOOLS/devkit_compat.py" "$WORLD" || die "bad DEVKIT_COMPAT"
+    sed -i -E '/^load_mod_devkit_compat *=/d' "$WORLD/world.mt"
+    echo "load_mod_devkit_compat = true" >>"$WORLD/world.mt"
+    echo "run.sh: compat: $DEVKIT_COMPAT" >&2
+else
+    rm -rf "$WORLD/worldmods/devkit_compat"
+fi
+
 # The watchdog must fire before the outer timeout so a hang still leaves a result.
 if [ "$TIMEOUT" -gt 20 ]; then WATCHDOG=$((TIMEOUT - 15)); else WATCHDOG=$((TIMEOUT / 2)); fi
-# Label results by tag or commit, never by game_version (46 reads 45).
+# Label results by tag or commit, never by game_version (it can lag).
 LABEL=$(git -C "$GAME" describe --tags --always 2>/dev/null || basename "$GAME")
 CONF=$RUN/server.conf
 cat >"$CONF" <<EOC
@@ -239,7 +258,8 @@ sed -i -E 's/^([[:space:]]*)migrate_devkit_lib([[:space:]]*=)/\1devkit_lib\2/
 
 RESULT=$WORLD/selftest_$SUITE.json
 LOG=$WORLD/debug.txt
-LUANTI_GAME_PATH="$RUN/games" timeout -k 5 "$TIMEOUT" "$BIN" ${MODE_ARGS[@]+"${MODE_ARGS[@]}"} \
+# Releases before 5.10 read only the MINETEST_ name.
+LUANTI_GAME_PATH="$RUN/games" MINETEST_GAME_PATH="$RUN/games" timeout -k 5 "$TIMEOUT" "$BIN" ${MODE_ARGS[@]+"${MODE_ARGS[@]}"} \
     --config "$CONF" --world "$WORLD" --gameid "$GAMEID" --port "$PORT" \
     --logfile "$LOG" --quiet --color never </dev/null >"$RUN/console.txt" 2>&1
 STATUS=$?

@@ -87,7 +87,19 @@ local function lbm_matches()
     return out
 end
 
+-- Groups worth reporting per node: `groups` in census_data.lua.
+local report_groups = {}
+
+local function marked_groups(def)
+    local found = {}
+    for _, group in ipairs(report_groups) do
+        if (def.groups or {})[group] then found[#found + 1] = group end
+    end
+    return found[1] and found or nil
+end
+
 return function(ctx)
+    report_groups = ctx.data("census").groups or {}
     local registry, lib_err = ctx.dump_lib()
     if not registry then
         ctx.fail("missing data: " .. tostring(lib_err))
@@ -184,7 +196,7 @@ return function(ctx)
                         accessible = entry.accessible,
                         callbacks = callback_names(def),
                         lists = entry.sizes,
-                        group_sbz_inventory_node = (def.groups or {}).sbz_inventory_node ~= nil,
+                        groups = marked_groups(def),
                     }
                 end
                 if has_lists(now) then

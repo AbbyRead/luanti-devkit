@@ -12,7 +12,7 @@ RUN_SH = os.path.join(ROOT, "headless", "run.sh")
 # Old names devkit still accepts. Anything else naming migrate is a regression.
 COMPAT = re.compile(
     r"\"MIGRATE_\" \+ name|MIGRATE_(\*|PROJECT|HEADLESS_PORT|HEADLESS_CONF|FIXTURE_MAX_KB|FIXTURE_NAMES|<name>)"
-    r"|migrate_(project\.json|devkit_play|devkit_lib|selftest|dump|load|fixture)"
+    r"|migrate_(project\.json|devkit_lib|selftest|dump|load|fixture)"
     r"|migrate_\(selftest\|dump\|load\|fixture\)|\(devkit\|migrate\)_selftest"
     r'|"migrate_" \.\. rest|to migrate_\*')
 

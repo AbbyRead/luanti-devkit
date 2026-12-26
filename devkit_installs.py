@@ -1,26 +1,23 @@
 #!/usr/bin/env python3
-"""Remove or refresh what `play` and `release` made: `devkit remove`, `devkit update`.
+"""Remove or refresh what `release` made: `devkit remove`, `devkit update`.
 
-    devkit remove [--root DIR] [--into DIR] REF...
-    devkit update [--root DIR] [--into DIR] [REF...]
+    devkit remove [--root DIR] [--into DIR] [--tag-format FORMAT] REF...
+    devkit update [--root DIR] [--into DIR] [--tag-format FORMAT] [REF...]
 
 DIR is the Luanti user folder given to `release` (holds games/ and worlds/);
---into defaults to $DEVKIT_INTO. No folder is ever guessed.
+--into defaults to $DEVKIT_INTO and is required. No folder is ever guessed.
 
-`remove` deletes, for each REF, the worktrees `play` made beside the game folder
-(also the older unpadded and <prefix>play_<REF> names) and, in DIR, the game,
-world (including everything built in it) and failed build that `release` made.
-Everything found for a REF is checked first; if anything is not its own, has
-local changes, or is a locked or submodule worktree, nothing of that REF is
-deleted. Without DIR only worktrees are removed. REF need not exist in git any
-more. Close the world first.
+`remove` deletes, for each REF, the game, world (including everything built in
+it) and failed build that `release` made in DIR. Everything found for a REF is
+checked first, under any zero-padding; if anything is not its own, nothing of that REF is deleted. REF
+need not exist in git any more. Close the world first.
 
 `update` replaces the showcase worldmod of release worlds with the current one
 (all of them when no REF is given). Maps and games are not touched, and no
-server runs. Close the world first. It needs DIR.
+server runs. Close the world first.
 
-Exit codes: 0 ok, 1 a ref failed or had nothing to remove, 64 bad usage, 70 git
-failed, 130 interrupted.
+Exit codes: 0 ok, 1 a ref failed or had nothing to remove, 64 bad usage,
+130 interrupted.
 """
 
 import os
@@ -30,165 +27,68 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import devkit_play as dp  # noqa: E402
 import devkit_profile  # noqa: E402
 import devkit_release as rel  # noqa: E402
 import devkit_run as dr  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
-REMOVE_USAGE = "devkit remove [--root DIR] [--into DIR] REF..."
-UPDATE_USAGE = "devkit update [--root DIR] [--into DIR] [REF...]"
-
-
-class GitError(Exception):
-    pass
-
-
-def has_submodules(folder, adm, git_fn):
-    """True when `git worktree remove` would refuse FOLDER for its submodules."""
-    if os.path.isdir(os.path.join(adm, "modules")):
-        return True
-    rc, out = git_fn(folder, "ls-files", "-s", "-z")
-    if rc:
-        raise GitError("git ls-files failed in %s:\n%s" % (folder, out.strip()))
-    return any(entry.startswith("160000 ")
-               and os.path.lexists(os.path.join(folder, entry.split("\t", 1)[1], ".git"))
-               for entry in out.split("\0"))
-
-
-def worktree_problem(root, folder, ref, git_fn):
-    """Why the worktree at FOLDER must not be removed, or None."""
-    if os.path.islink(folder):
-        return "a link, not made by `devkit play %s`" % ref
-    if not os.path.isdir(folder):
-        return "not a folder"
-    if not dp.registered(root, folder, git_fn):
-        return "not a worktree of this repo"
-    adm = dp.admin_dir(folder, git_fn)
-    if not adm or dp.marked_ref(adm) is None:
-        return "not made by `devkit play %s`" % ref
-    if os.path.exists(os.path.join(adm, "locked")):
-        return "locked worktree (`git worktree unlock` it first)"
-    if has_submodules(folder, adm, git_fn):
-        return "has submodules; git cannot remove it (check it, then delete it by hand)"
-    # Name the modes: user config could hide files that the removal deletes.
-    rc, out = git_fn(folder, "status", "--porcelain", "--untracked-files=normal",
-                     "--ignore-submodules=none")
-    if rc:
-        raise GitError("git status failed in %s:\n%s" % (folder, out.strip()))
-    if out.strip():
-        return "local changes (commit, stash or discard them first)"
-    return None
+REMOVE_USAGE = "devkit remove [--root DIR] [--into DIR] [--tag-format FORMAT] REF..."
+UPDATE_USAGE = "devkit update [--root DIR] [--into DIR] [--tag-format FORMAT] [REF...]"
 
 
 def release_problem(path, name, ref, ours, profile):
     """Why the release folder PATH must not be deleted, or None."""
     if not os.path.islink(path) and ours(path, name, profile):
         return None
-    if os.path.isfile(os.path.join(path, ".git")):
-        return "a git worktree, not made by `devkit release`"
     return "not made by `devkit release %s`" % ref
 
 
-def plan(root, into, ref, profile, git_fn):
-    """Sort what exists for REF, deleting nothing.
+def plan(into, ref, profile, tags=()):
+    """Sort what exists for REF in INTO, deleting nothing.
 
-    Return (worktrees, folders, problems, kept, looked): what to remove with git
-    and with rmtree, why to refuse, hints about release copies left alone, and
-    every path considered. INTO may be None."""
-    parent = os.path.dirname(root)
-    names = devkit_profile.install_names(ref)
-    worktrees, folders, problems, kept, looked = [], [], [], [], []
-
-    releases = {}  # real path -> (path, name, ownership check)
-    if into:
-        for name in names:
-            for path, ours in zip(rel.install_paths(into, name, profile),
-                                  (rel.is_release_game, rel.is_release_world)):
-                releases[os.path.realpath(path)] = (path, name, ours)
-
-    seen = set()  # ROOT may sit in DIR/games: one folder, judged once
+    Return (folders, problems, looked): what to delete, why to refuse, and
+    every path considered."""
+    names = devkit_profile.matching_names(ref, rel.installed_suffixes(into, profile), profile, tags)
+    names = names or [devkit_profile.install_name(ref, profile)]
+    folders, problems, looked = [], [], []
     for name in names:
-        folder = os.path.join(parent, profile.prefix + name)
-        looked.append(folder)
-        if not os.path.lexists(folder):
-            continue
-        real = os.path.realpath(folder)
-        if rel.is_release_game(folder, name, profile):
-            if real not in releases:
-                hint = dp.release_hint(folder, ref, profile)
-                kept.append("left alone: %s\n  %s" % (folder, hint))
-            continue
-        seen.add(real)
-        problem = worktree_problem(root, folder, ref, git_fn)
-        if problem:
-            problems.append("%s: %s" % (folder, problem))
-        else:
-            worktrees.append(folder)
-
-    # An old <prefix>play_4 is also the new name of ref "play_4": trust only the recorded ref.
-    folder = os.path.join(parent, profile.prefix + "play_" + names[-1])
-    looked.append(folder)
-    if os.path.isdir(folder) and dp.registered(root, folder, git_fn):
-        adm = dp.admin_dir(folder, git_fn)
-        if adm and dp.marked_ref(adm) == ref:
-            seen.add(os.path.realpath(folder))
-            problem = worktree_problem(root, folder, ref, git_fn)
-            if problem:
-                problems.append("%s: %s" % (folder, problem))
-            else:
-                worktrees.append(folder)
-
-    for real, (path, name, ours) in releases.items():
-        if path not in looked:
+        for path, ours in zip(rel.install_paths(into, name, profile),
+                              (rel.is_release_game, rel.is_release_world)):
             looked.append(path)
-        if real in seen or not os.path.lexists(path):
-            continue
-        problem = release_problem(path, name, ref, ours, profile)
-        if problem:
-            problems.append("%s: %s" % (path, problem))
-        else:
-            folders.append(path)
+            if not os.path.lexists(path):
+                continue
+            problem = release_problem(path, name, ref, ours, profile)
+            if problem:
+                problems.append("%s: %s" % (path, problem))
+            else:
+                folders.append(path)
 
-    for name in names if into else ():
+    for name in names:
         stage = os.path.join(into, rel.STAGING, name)  # left by a failed build
         if os.path.islink(stage):
             problems.append("%s: a link, not a build folder" % stage)
         elif os.path.isdir(stage):
             folders.append(stage)
-    return worktrees, folders, problems, kept, looked
+    return folders, problems, looked
 
 
-def remove_ref(root, into, ref, profile, git_fn=None, out=None, err=None):
+def remove_ref(into, ref, profile, out=None, err=None, tags=()):
     """Remove everything made for REF; return an exit code."""
     out, err = out or sys.stdout, err or sys.stderr
-    git_fn = git_fn or dr.git
     try:
-        worktrees, folders, problems, kept, looked = plan(root, into, ref, profile, git_fn)
-    except (GitError, OSError) as e:
+        folders, problems, looked = plan(into, ref, profile, tags)
+    except OSError as e:
         print("%s: FAIL nothing removed: %s" % (ref, e), file=err, flush=True)
-        return EXIT["error"]
-    for hint in kept:
-        print("%s: %s" % (ref, hint), file=err, flush=True)
+        return EXIT["unsupported"]
     if problems:
         print("%s: FAIL nothing removed:\n  %s" % (ref, "\n  ".join(problems)), file=err, flush=True)
         return EXIT["unsupported"]
-    if not (worktrees or folders):
+    if not folders:
         print("%s: FAIL nothing to remove (looked for %s)" % (ref, ", ".join(looked)),
               file=err, flush=True)
         return EXIT["unsupported"]
     with dr.deferred_signals():  # a half-deleted install would fail the checks next time
-        # Worktrees first: git can still fail, and then no world is lost.
-        for folder in worktrees:
-            rc, text = git_fn(root, "worktree", "remove", folder)
-            if rc:
-                print("%s: FAIL git worktree remove failed, stopped at %s:\n%s"
-                      % (ref, folder, text.strip()), file=err, flush=True)
-                return EXIT["error"]
-            print("%s: removed %s" % (ref, folder), file=out, flush=True)
-        if worktrees:
-            git_fn(root, "worktree", "prune")
         for folder in folders:
             try:
                 shutil.rmtree(folder)
@@ -199,16 +99,18 @@ def remove_ref(root, into, ref, profile, git_fn=None, out=None, err=None):
     return EXIT["ok"]
 
 
-def remove(root, into, refs, git_fn=None, out=None, err=None):
+def git_tags(root):
+    """ROOT's tags, or none: removing does not need git."""
+    rc, text = dr.git(root, "tag")
+    return text.split() if rc == 0 else []
+
+
+def remove(root, into, refs, out=None, err=None, tag_format=None):
     """`devkit remove`: each REF on its own; return the exit code."""
     out, err = out or sys.stdout, err or sys.stderr
-    root = os.path.abspath(root)
-    profile = devkit_profile.load(root)
-    codes = [remove_ref(root, into, ref, profile, git_fn, out, err) for ref in refs]
-    if not into:
-        print("release installs were not checked (give --into DIR or set $%s)" % rel.INTO_ENV,
-              file=out)
-    return max(codes, key=(EXIT["ok"], EXIT["unsupported"], EXIT["error"]).index)
+    profile = rel.load_profile(os.path.abspath(root), tag_format)
+    tags = git_tags(os.path.abspath(root))
+    return max([remove_ref(into, ref, profile, out, err, tags) for ref in refs])
 
 
 def showcase_worlds(into, profile):
@@ -219,13 +121,13 @@ def showcase_worlds(into, profile):
                   if n.startswith(prefix) and rel.is_showcase_world(os.path.join(worlds, n)))
 
 
-def update_names(into, refs, profile):
+def update_names(into, refs, profile, tags=()):
     """World suffixes `update` touches for REFS: every installed spelling."""
     names = []
     for ref in refs:
-        wanted = devkit_profile.install_names(ref)
-        have = [n for n in wanted if os.path.lexists(rel.install_paths(into, n, profile)[1])]
-        names += [n for n in have or wanted[:1] if n not in names]
+        found = devkit_profile.matching_names(ref, rel.installed_suffixes(into, profile), profile, tags)
+        have = [n for n in found if os.path.lexists(rel.install_paths(into, n, profile)[1])]
+        names += [n for n in have or [devkit_profile.install_name(ref, profile)] if n not in names]
     return names
 
 
@@ -248,10 +150,10 @@ def update_worlds(into, names, profile):
     return failed
 
 
-def update(root, into, refs):
+def update(root, into, refs, tag_format=None):
     """`devkit update`: return the exit code."""
-    profile = devkit_profile.load(os.path.abspath(root))
-    names = update_names(into, refs, profile) if refs else showcase_worlds(into, profile)
+    profile = rel.load_profile(os.path.abspath(root), tag_format)
+    names = update_names(into, refs, profile, git_tags(os.path.abspath(root))) if refs else showcase_worlds(into, profile)
     if not names:
         print("devkit update: no showcase worlds in %s" % into, file=sys.stderr)
         return EXIT["usage"]
@@ -261,12 +163,12 @@ def update(root, into, refs):
 def parse_args(command, argv):
     """Return the validated namespace for `remove` or `update`; raise UsageError."""
     usage = REMOVE_USAGE if command == "remove" else UPDATE_USAGE
-    about = {"remove": "delete what play and release made for each REF",
+    about = {"remove": "delete what release made for each REF",
              "update": "refresh the dev tools of release worlds"}[command]
     ap = dr._Parser(prog="devkit " + command, usage=usage, description=about)
     ap.add_argument("--into", metavar="DIR",
-                    help="Luanti user folder, holds games/, worlds/ (default $%s%s)"
-                    % (rel.INTO_ENV, "; required" if command == "update" else "; else only worktrees are removed"))
+                    help="Luanti user folder, holds games/, worlds/ (default $%s; required)" % rel.INTO_ENV)
+    ap.add_argument("--tag-format", metavar="FORMAT", help="as given to release")
     ap.add_argument("refs", metavar="REF", nargs="*", help="tags, branches or commits"
                     + (" (default: every release world)" if command == "update" else ""))
     ap.add_argument_group("game selection", paths.ROOT_NOTE)
@@ -276,11 +178,15 @@ def parse_args(command, argv):
             raise dr.UsageError("bad ref: %s" % ref)
     if command == "remove" and not args.refs:
         raise dr.UsageError("missing REF")
+    if args.tag_format:
+        try:
+            devkit_profile.releases.format_regex(args.tag_format)
+        except ValueError as e:
+            raise dr.UsageError(str(e))
     args.into = rel.resolve_into(args.into)
-    if command == "update" and not args.into:
+    if not args.into:
         raise dr.UsageError("missing --into DIR (or set $%s)" % rel.INTO_ENV)
-    # A mistyped DIR would otherwise remove worktrees and silently miss the installs.
-    if args.into and not os.path.isdir(args.into):
+    if not os.path.isdir(args.into):
         raise dr.UsageError("no such folder: %s" % shlex.quote(args.into))
     return args
 
@@ -293,8 +199,8 @@ def _main(command, argv, root):
         restore = dr.install_handlers()
         try:
             if command == "remove":
-                return remove(root, args.into, args.refs)
-            return update(root, args.into, args.refs)
+                return remove(root, args.into, args.refs, tag_format=args.tag_format)
+            return update(root, args.into, args.refs, args.tag_format)
         finally:
             restore()
     except SystemExit as e:  # --help

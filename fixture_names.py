@@ -4,11 +4,12 @@
     python3 fixture_names.py [TAG...] [--head DUMP] [--root DIR]
                                             [--out-dir DIR]
 
-TAG defaults to 45 46 46.1 47. For each TAG this reads `dumps/registry_<TAG>.json`
-and the HEAD dump, and writes `<out-dir>/<TAG>.json` (default
-`util_headless/fixture_names/`):
+TAG defaults to every git tag that reads as a version; tags without a dump
+(`dumps/registry_<TAG>.json`) are listed on stderr. For
+each TAG this reads its dump and the HEAD dump, and writes `<out-dir>/<TAG>.json`
+(required: `devkit fixture` makes these in a temp dir):
 
-    {"tag": "47",
+    {"tag": "TAG",
      "nodes":    [{"name", "status", "target"}],  nodes registered in TAG
      "items":    [{"name", "kind", "status", "target"}],  every registered item
      "entities": [{"name", "status"}]}
@@ -22,6 +23,7 @@ Exit codes: 0 ok, 2 bad input.
 """
 
 import argparse
+import glob
 import json
 import os
 import re
@@ -30,7 +32,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import paths  # noqa: E402
-DEFAULT_TAGS = ["45", "46", "46.1", "47"]
+import releases  # noqa: E402
 ITEM_KEYS = [("nodes", "node"), ("craftitems", "craftitem"), ("tools", "tool"), ("other_items", "other")]
 NAME_RE = re.compile(r"^[^:\s]+:[^:\s]+$")
 
@@ -49,6 +51,31 @@ def load(path):
     if not isinstance(data, dict) or not isinstance(data.get("nodes"), dict):
         fail("%s is not a registry dump (no `nodes` table)" % path)
     return data
+
+
+def check_layout(dumps):
+    """Stop when DUMPS still holds the old full/ split."""
+    old = glob.glob(os.path.join(dumps, "full", "registry_*.json"))
+    if old:
+        fail("old dump layout: %d dumps in %s; move them into %s" % (len(old), os.path.join(dumps, "full"), dumps))
+
+
+def default_tags(root, dumps):
+    """Version tags of ROOT that have a dump in DUMPS; say which are left out."""
+    try:
+        tags, unparsed = releases.release_tags(root)
+    except OSError as err:
+        fail(str(err))
+    if unparsed:
+        sys.stderr.write("fixture_names: %s\n" % releases.warn_text(unparsed))
+    missing = [t for t in tags if not os.path.isfile(dump_path(dumps, t))]
+    if missing:
+        sys.stderr.write("fixture_names: no dump, skipped: %s\n" % ", ".join(missing))
+    return [t for t in tags if t not in missing]
+
+
+def dump_path(dumps, tag):
+    return os.path.join(dumps, "registry_%s.json" % tag)
 
 
 def legit(name):
@@ -98,7 +125,7 @@ def legacy(tag_dump, head_dump):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("tags", nargs="*", default=DEFAULT_TAGS)
+    ap.add_argument("tags", nargs="*")
     ap.add_argument("--head", default=None)
     ap.add_argument("--root", default=None, help="game repo root")
     ap.add_argument("--out-dir", default=None)
@@ -108,12 +135,17 @@ def main(argv=None):
     proj = paths.load(root=args.root)
     args.dumps = args.dumps or proj.dumps
     args.head = args.head or os.path.join(args.dumps, "registry_HEAD.json")
-    args.out_dir = args.out_dir or os.path.join(proj.headless_worlds, "..", "fixture_names")
+    if not args.out_dir:
+        ap.error("--out-dir is required")
+    check_layout(args.dumps)
 
+    tags = args.tags or default_tags(args.root, args.dumps)
+    if not tags:
+        fail("no version tag with a dump in %s" % args.dumps)
     head = load(args.head)
     os.makedirs(args.out_dir, exist_ok=True)
-    for tag in args.tags:
-        dump = load(os.path.join(args.dumps, "registry_%s.json" % tag))
+    for tag in tags:
+        dump = load(dump_path(args.dumps, tag))
         items, nodes, ents = legacy(dump, head)
         out = {"tag": tag, "nodes": nodes, "items": items, "entities": ents}
         path = os.path.join(args.out_dir, "%s.json" % tag)

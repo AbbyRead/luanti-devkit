@@ -1,37 +1,34 @@
 #!/usr/bin/env bash
 # Build a pristine legacy-world fixture inside one tag, then reload it there.
 #
-#   fixture.sh TAG GAME_DIR [OUT_DIR]
+#   fixture.sh TAG GAME_DIR OUT_DIR
 #
 # GAME_DIR is a worktree of TAG (git worktree add --detach /tmp/wt/TAG TAG).
-# Steps: (1) suite fixture_build in a fresh world, names from
-# fixture_names/TAG.json; (2) keep the world under OUT_DIR/TAG (default
-# <headless_worlds>/TAG) when it is <= $DEVKIT_FIXTURE_MAX_KB (default 2048),
-# else delete it; (3) suite fixture_verify on a COPY, so the pristine world
-# is never written by the reload. $DEVKIT_FIXTURE_NAMES overrides the names file.
+# $DEVKIT_FIXTURE_NAMES is the name list (devkit_fixture.py makes it).
+# Steps: (1) suite fixture_build in a fresh world; (2) suite fixture_verify on a
+# COPY, so the pristine world is never written by the reload; (3) keep the world
+# as OUT_DIR/TAG when the build passed. The suite results go to
+# OUT_DIR/TAG.build.json and OUT_DIR/TAG.verify.json, and "build: ok|failed" and
+# "verify: ok|failed" lines are printed.
 # Exit: 0 both suites ok, 1 a suite failed, 2 setup failed or the game did not
 # start, 3 missing data (no usable names file), 70 tool error (run.sh could not
 # launch the server, or the port was taken). Env as in run.sh.
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
-P() { "$PY" "$TOOLS/paths.py" --get "$@"; }
-ROOT=$(P root) || { echo "fixture.sh: cannot resolve the project root" >&2; exit 2; }
 die() {
     echo "fixture.sh: $*" >&2
     exit 2
 }
-[ $# -ge 2 ] || die "usage: fixture.sh TAG GAME_DIR [OUT_DIR]"
+[ $# -eq 3 ] || die "usage: fixture.sh TAG GAME_DIR OUT_DIR"
 TAG=$1
 GAME=$2
-WORLDS=$(P headless_worlds) || die "cannot resolve headless_worlds"
-OUT=${3:-$WORLDS}
-# Old MIGRATE_* names still work.
-MAXKB=${DEVKIT_FIXTURE_MAX_KB:-${MIGRATE_FIXTURE_MAX_KB:-2048}}
-NAMES=${DEVKIT_FIXTURE_NAMES:-${MIGRATE_FIXTURE_NAMES:-$(dirname "$WORLDS")/fixture_names/$TAG.json}}
-[ -f "$NAMES" ] || { echo "fixture.sh: missing data: missing $NAMES (run fixture_names.py)" >&2; exit 3; }
+OUT=$3
+# Old MIGRATE_* name still works.
+NAMES=${DEVKIT_FIXTURE_NAMES:-${MIGRATE_FIXTURE_NAMES:-}}
+[ -n "$NAMES" ] && [ -f "$NAMES" ] || { echo "fixture.sh: missing data: no names file (${NAMES:-DEVKIT_FIXTURE_NAMES unset})" >&2; exit 3; }
+mkdir -p "$OUT" || die "cannot make $OUT"
 
 SEED=$(mktemp -d "${TMPDIR:-/tmp}/devkit_fixture_seed.XXXXXX") || die "no temp dir"
 # Keep run logs out of this dir: run.sh copies all of it into the world.
@@ -54,7 +51,8 @@ run() {
 }
 rundir() { sed -n 's/^run dir: //p' "$SEED/last.txt"; }
 # Stop with 70 when the last run says nothing about the tag (tool error, bind
-# failure) and with 3 when a suite reports unusable injected data.
+# failure) and with 3 when a suite reports unusable injected data. SERVER_BAD
+# gets the verdict when the run failed, which the result file alone can miss.
 check_last() {
     local line rc
     line=$("$PY" "$HERE/run_outcome.py" --ref "$TAG" --run-output "$SEED/last.txt")
@@ -69,6 +67,14 @@ check_last() {
         rm -rf "$SEED"
         exit 3
     fi
+    SERVER_BAD=
+    [ "$rc" -eq 0 ] || SERVER_BAD=${line#*: }
+}
+# fail_server STEP RC: print why and return 1 when a passing suite's server failed.
+fail_server() {
+    [ "$2" -eq 0 ] && [ -n "$SERVER_BAD" ] || return "$2"
+    echo "fixture.sh: $1 $SERVER_BAD"
+    return 1
 }
 
 echo "== build $TAG"
@@ -76,30 +82,41 @@ run "$GAME" "$SEED/world" fixture_build 120 >/dev/null
 check_last
 BUILD=$(rundir)/world
 "$PY" "$HERE/parse_result.py" "$BUILD" --suite fixture_build
+fail_server build $?
 BRC=$?
-[ -f "$BUILD/fixture_manifest.json" ] || die "build wrote no manifest (see $BUILD/debug.txt)"
+[ ! -f "$BUILD/selftest_fixture_build.json" ] || cp "$BUILD/selftest_fixture_build.json" "$OUT/$TAG.build.json"
+if [ ! -f "$BUILD/fixture_manifest.json" ]; then
+    echo "build: failed"
+    grep -m1 -E 'ERROR\[' "$BUILD/debug.txt" | cut -c1-200 | sed 's/^/fixture.sh: build wrote no manifest: /'
+    rm -rf "$SEED"
+    exit 1
+fi
 
 # Strip run artifacts; what is left is the pristine world.
 rm -rf "$BUILD/worldmods" "$BUILD"/selftest_*.json "$BUILD/debug.txt" "$BUILD/dump_registry.lua"
 # Injected files are copied in per run; a kept copy would drift.
 rm -rf "$BUILD/dump.lua" "$BUILD/node_grid.lua" "$BUILD/adapter.lua" "$BUILD/suites_extra" "$BUILD"/suites_path_* "$BUILD"/dump_extra_*.lua
-KB=$(du -sk "$BUILD" | cut -f1)
-echo "pristine world: ${KB} KB (limit ${MAXKB} KB)"
 
 echo "== verify $TAG (on a copy)"
 run "$GAME" "$BUILD" fixture_verify 120 >/dev/null
 check_last
-"$PY" "$HERE/parse_result.py" "$(rundir)/world" --suite fixture_verify
+VERIFY=$(rundir)/world
+"$PY" "$HERE/parse_result.py" "$VERIFY" --suite fixture_verify
+fail_server verify $?
 VRC=$?
+[ -f "$VERIFY/selftest_fixture_verify.json" ] ||
+    grep -m1 -E 'ERROR\[' "$VERIFY/debug.txt" | cut -c21-220 | sed 's/^/fixture.sh: verify wrote no result: /'
+[ ! -f "$VERIFY/selftest_fixture_verify.json" ] || cp "$VERIFY/selftest_fixture_verify.json" "$OUT/$TAG.verify.json"
 
-if [ "$KB" -le "$MAXKB" ]; then
+if [ "$BRC" -eq 0 ]; then
+    echo "build: ok"
     rm -rf "${OUT:?}/$TAG"
     mkdir -p "$OUT/$TAG"
     cp -a "$BUILD/." "$OUT/$TAG/"
     echo "kept: $OUT/$TAG"
 else
-    echo "too big, not kept. Regenerate with:"
-    echo "  $0 $TAG /tmp/wt/$TAG"
+    echo "build: failed"
 fi
+[ "$VRC" -eq 0 ] && echo "verify: ok" || echo "verify: failed"
 rm -rf "$SEED"
 [ "$BRC" -eq 0 ] && [ "$VRC" -eq 0 ] || exit 1

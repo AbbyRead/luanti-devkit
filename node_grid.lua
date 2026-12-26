@@ -13,7 +13,7 @@
 --   diagonal  (default) one sloped plane facing a body diagonal, like a pyramid
 --             side: three faces of every node show and neighbors touch edges.
 --             Starts at foot level and rises until no node hits terrain.
---   spiral    Skyblock: Zero only. A flat square spiral around The Core, level
+--   spiral    A flat square spiral around a center node (see CENTER_NODES), level
 --             with it, with a one-node gap between nodes.
 --   chains    compact block of diagonal chains.
 --
@@ -47,7 +47,18 @@ local LAYOUT_NAMES = "diagonal, spiral, chains"
 local DIAGONAL_DISTANCE = 6
 local LIFT_WINDOW = 64 -- heights searched per emerge
 local MAX_LIFT = 512
-local CORE_NODE = "sbz_resources:the_core"
+-- Spiral center nodes of known games; the devkit_center_node setting wins.
+local CENTER_NODES = { "sbz_resources:the_core" } -- Skyblock Zero
+
+---The registered node the spiral is built around.
+---@return string?
+local function center_node()
+    local set = core.settings and core.settings:get("devkit_center_node")
+    if set and set ~= "" then return core.registered_nodes[set] and set or nil end
+    for _, name in ipairs(CENTER_NODES) do
+        if core.registered_nodes[name] then return name end
+    end
+end
 local SPIRAL_MARGIN = 2 -- extra rings to replace occupied spots
 
 local RULE_CORE = "core: description present, not hidden from creative unless craft output"
@@ -422,13 +433,14 @@ local function plan(params)
     local function refuse(reason) return { ok = false, reason = reason, meta = meta } end
 
     local spiral = layout_name == "spiral"
-    if spiral and not core.registered_nodes[CORE_NODE] then
-        return refuse("The spiral layout needs Skyblock: Zero (" .. CORE_NODE .. ").")
+    local core_node = spiral and center_node()
+    if spiral and not core_node then
+        return refuse("The spiral layout needs a center node: set devkit_center_node.")
     end
     local names, unplaceable = {}, 0
     for _, name in ipairs(all) do
         -- The spiral is built around The Core, so never add a second one.
-        if (filter == "" or name:find(filter, 1, true)) and not (spiral and name == CORE_NODE) then
+        if (filter == "" or name:find(filter, 1, true)) and not (spiral and name == core_node) then
             if placeable(name, core.registered_nodes[name]).placeable then
                 names[#names + 1] = name
             else

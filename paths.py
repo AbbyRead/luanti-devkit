@@ -40,6 +40,8 @@ KEYS = tuple(DEFAULTS)
 OBJECT_KEYS = ("baked_glue",)
 # Accepted and ignored: tells other tools where devkit is installed.
 IGNORED_KEYS = ("devkit_dir",)
+# Config keys that hold plain text.
+TEXT_KEYS = ("tag_format",)
 
 
 # headless_* files left unset in the config come from the first of these folders
@@ -96,6 +98,9 @@ class Project:
         if not isinstance(glue, dict):
             raise ValueError("baked_glue must be an object")
         self.baked_glue = dict(glue)
+        self.tag_format = (data or {}).get("tag_format", "")
+        if not isinstance(self.tag_format, str):
+            raise ValueError("tag_format must be a string")
 
     def rel(self, path):
         """Path relative to the root, with forward slashes."""
@@ -106,6 +111,15 @@ def getenv(name, env=None):
     """$DEVKIT_<name>, else the legacy $MIGRATE_<name>; "" when neither is set."""
     env = os.environ if env is None else env
     return env.get("DEVKIT_" + name) or env.get("MIGRATE_" + name) or ""
+
+
+def cache_dir(given=None, env=None):
+    """devkit's cache outside any repo: GIVEN, $DEVKIT_CACHE, else ~/.cache/devkit."""
+    env = os.environ if env is None else env
+    base = given or env.get("DEVKIT_CACHE")
+    if not base:
+        base = os.path.join(env.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "devkit")
+    return os.path.abspath(base)
 
 
 def _config_in(d):
@@ -160,7 +174,7 @@ def load(root=None, config=None):
             data = json.load(f)
         if not isinstance(data, dict):
             raise ValueError("%s: expected a JSON object" % config)
-        bad = sorted(set(data) - set(KEYS) - set(OBJECT_KEYS) - set(IGNORED_KEYS))
+        bad = sorted(set(data) - set(KEYS) - set(TEXT_KEYS) - set(OBJECT_KEYS) - set(IGNORED_KEYS))
         if bad:
             raise ValueError("%s: unknown keys: %s" % (config, ", ".join(bad)))
     project = Project(root, config, data)

@@ -29,6 +29,7 @@ local function fake_inv(sizes)
         return s
     end
     function inv.get_list(_, l) return lists[l] end
+    function inv.set_stack(_, l, i, s) lists[l][i] = s end
     function inv.get_lists() return lists end
     function inv.get_size(_, l) return #lists[l] end
     return inv
@@ -48,6 +49,15 @@ describe("fixture_lib", function()
         assert.same({ "a:x", "a:y" }, placed)
         assert.same({ "a:z" }, skipped)
         assert.same({ ["a:x"] = 1, ["a:y"] = 1 }, lib.count_list(inv, "main"))
+    end)
+
+    it("pads empty slots with the stored stacks", function()
+        local inv = fake_inv({ main = 5, none = 2 })
+        lib.fill_list(inv, "main", { "a:x", "a:y" }, stack)
+        lib.pad_list(inv, "main")
+        lib.pad_list(inv, "none")
+        assert.same({ ["a:x"] = 3, ["a:y"] = 2 }, lib.count_list(inv, "main"))
+        assert.same({}, lib.count_list(inv, "none"))
     end)
 
     it("snapshots every list", function()

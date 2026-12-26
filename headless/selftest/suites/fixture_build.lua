@@ -2,6 +2,11 @@
 -- the running tag. Reads <world>/fixture_names.json (from fixture_names.py),
 -- writes <world>/fixture_manifest.json. Async: waits for entities to settle.
 -- Settings: devkit_fixture_settle (seconds, default 3).
+-- Optional project data, fixture_data.lua in a suite dir (see docs/SUITES.md):
+--   storage = "mod:node"   node with an inventory that takes every legacy item,
+--                          or a list of candidates (the first registered one)
+--   skip_lists = { "name" }  inventory lists left empty on legacy nodes
+--   entity_setup = { ["mod:ent"] = { at = pos, velocity = v, make = fn(pos) -> staticdata } }
 -- needs: world-file fixture_names.json; run: devkit fixture {ref}
 
 local lib = dofile(core.get_modpath("devkit_selftest") .. "/fixture_lib.lua")
@@ -9,8 +14,7 @@ local lib = dofile(core.get_modpath("devkit_selftest") .. "/fixture_lib.lua")
 local ORIGIN = { x = 0, y = 4, z = 0 }
 local SPACING = 3
 local PER_ROW = 8
-local STORAGE = "sbz_resources:storinator"
-local MAX_STORAGE = 8
+local MAX_STORAGE = 64
 
 local function read_json(path)
     local f = io.open(path, "r")
@@ -19,35 +23,6 @@ local function read_json(path)
     f:close()
     return data
 end
-
--- Entities that only persist with real staticdata (taken from the tag's own
--- on_activate/get_staticdata). `make(pos)` returns staticdata and may place a
--- prerequisite node; `velocity` is set after spawn. Entities that remove
--- themselves on activation or have static_save = false (emerging_meteorite,
--- smartshop:item, pipeworks:tubed_item) cannot persist and stay recorded gaps.
-local ENTITY_SETUP = {
-    ["sbz_meteorites:meteorite"] = {
-        -- Far from the attractor nodes, which pull meteorites into the grid.
-        at = { x = -30, y = 10, z = -30 },
-        make = function() return "matter_blob" end,
-        velocity = { x = 0, y = 0.5, z = 0 },
-    },
-    ["drawers:visual"] = {
-        -- on_activate removes the entity unless a drawer node is at its position.
-        make = function(pos)
-            local drawer
-            for name in pairs(core.registered_nodes) do
-                if core.get_item_group(name, "drawer") > 0 and (not drawer or name < drawer) then drawer = name end
-            end
-            if not drawer then return nil end
-            core.swap_node(pos, { name = drawer })
-            return core.serialize({
-                drawer_posx = pos.x, drawer_posy = pos.y, drawer_posz = pos.z,
-                texture = "blank.png", drawerType = 1, visualId = "",
-            })
-        end,
-    },
-}
 
 -- Keep a block active (transient forceload), or entities there deactivate
 -- while the suite waits and read as "gone".
@@ -83,12 +58,24 @@ local function place(pos, name)
     return not ok and tostring(err) or nil
 end
 
-local function fill_node(pos, items)
+-- The first registered of `storage` (a name or a list of names), else the first name.
+local function pick_storage(storage)
+    if type(storage) ~= "table" then return storage end
+    for _, name in ipairs(storage) do
+        if core.registered_nodes[name] then return name end
+    end
+    return storage[1]
+end
+
+local function fill_node(pos, items, skip, pad)
     local inv = core.get_meta(pos):get_inventory()
     local skipped = {}
     for listname in pairs(inv:get_lists()) do
-        local _, left = lib.fill_list(inv, listname, items, make_stack)
-        skipped[listname] = #left
+        if not skip[listname] then
+            local _, left = lib.fill_list(inv, listname, items, make_stack)
+            skipped[listname] = #left
+            if pad then lib.pad_list(inv, listname) end
+        end
     end
     return lib.snapshot_lists(inv), skipped
 end
@@ -112,6 +99,12 @@ local function spawn(pos, name, staticdata)
 end
 
 return function(ctx)
+    local config = ctx.data("fixture")
+    local storage, entity_setup = pick_storage(config.storage), config.entity_setup or {}
+    local skip = {}
+    for _, listname in ipairs(config.skip_lists or {}) do
+        skip[listname] = true
+    end
     local names = read_json(ctx.worldpath .. "/fixture_names.json")
     if type(names) ~= "table" or type(names.items) ~= "table"
         or type(names.nodes) ~= "table" or type(names.entities) ~= "table" then
@@ -139,7 +132,7 @@ return function(ctx)
         local pos = pos_list[slot]
         local err = place(pos, name)
         if err then results.construct_errors[#results.construct_errors + 1] = name .. ": " .. err end
-        local lists = fill_node(pos, items)
+        local lists = fill_node(pos, items, skip, role == "storage")
         manifest.nodes[#manifest.nodes + 1] = { name = name, role = role, pos = pos, lists = lists }
         return lists
     end
@@ -150,15 +143,16 @@ return function(ctx)
             manifest.gaps[#manifest.gaps + 1] = "node not registered: " .. node.name
         end
     end
-    local storage_ok = core.registered_nodes[STORAGE] ~= nil
-    if not storage_ok then
-        -- With nothing to store (no legacy items), no storage is needed.
-        if #item_names > 0 then ctx.fail("storage node not registered: " .. STORAGE) end
+    -- With nothing to store (no legacy items), no storage is needed.
+    if not storage then
+        if #item_names > 0 then ctx.fail("missing data: no `storage` node in fixture_data.lua") end
+    elseif not core.registered_nodes[storage] then
+        if #item_names > 0 then ctx.fail("storage node not registered: " .. storage) end
     else
         -- Overflow storage nodes only get what the earlier ones could not hold.
         local pending = item_names
         for _ = 1, MAX_STORAGE do
-            local lists = add_node(STORAGE, "storage", pending)
+            local lists = add_node(storage, "storage", pending)
             local held = {}
             for _, l in pairs(lists) do
                 for n in pairs(l.counts) do
@@ -170,7 +164,8 @@ return function(ctx)
                 if not held[n] then left[#left + 1] = n end
             end
             pending = left
-            if #pending == 0 then break end
+            -- Stop when a node took nothing: more of them would not either.
+            if #pending == 0 or next(held) == nil then break end
         end
     end
 
@@ -182,12 +177,12 @@ return function(ctx)
     end
     for i, e in ipairs(names.entities) do
         if core.registered_entities[e.name] then
-            local setup = ENTITY_SETUP[e.name]
+            local setup = entity_setup[e.name]
             if setup and setup.at then
                 epos[i] = setup.at
                 keep_loaded(epos[i])
             end
-            local data = setup and setup.make(epos[i])
+            local data = setup and setup.make and setup.make(epos[i])
             local obj, err, activated = spawn(epos[i], e.name, data)
             if obj and setup and setup.velocity then obj:set_velocity(setup.velocity) end
             ents[#ents + 1] = { name = e.name, obj = obj, err = err, activated = activated, pos = epos[i] }

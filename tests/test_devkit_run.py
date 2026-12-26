@@ -203,8 +203,8 @@ class HelpTest(unittest.TestCase):
         return rc, out.getvalue(), err.getvalue()
 
     def test_subcommands_print_help_and_exit_0(self):
-        for words, option in ((["run"], "--keep-world"), (["fixture"], "--save"),
-                              (["play"], "REF"), (["suites"], "needed inputs"),
+        for words, option in ((["run"], "--keep-world"), (["fixture"], "--all-tags"),
+                              (["suites"], "needed inputs"),
                               (["remove"], "--into"), (["update"], "--into")):
             for flag in ("-h", "--help"):
                 rc, out, err = self.call(devkit.main, words + [flag])
@@ -341,6 +341,46 @@ class OutcomeTest(Base):
         with open(os.path.join(self.out, "v1.census.outcome.json")) as f:
             return json.load(f)
 
+    def engine_run(self, result):
+        ex = FakeExec(result, status="1" if result is None else "0")
+
+        def with_engine(cmd, env, cwd, timeout, out_path):
+            ex(cmd, env, cwd, timeout, out_path)
+            with open(out_path) as f:
+                text = f.read()
+            with open(out_path, "w") as f:
+                f.write("engine: 5.18.0\n" + text)
+
+        res, _ = self.go(with_engine)
+        self.assertEqual(self.saved()["engine"], "5.18.0")
+        self.assertIn("(engine 5.18.0)", dr.format_line("v1", "census", res))
+        return res
+
+    def test_engine_with_result_json(self):
+        self.assertEqual(self.engine_run({"ok": True, "engine": "5.18.0"})["outcome"], "ok")
+
+    def test_engine_without_result_json(self):
+        self.assertEqual(self.engine_run(None)["outcome"], "unbootable")
+
+    def test_engine_when_the_runner_does_not_finish(self):
+        def stop(error):
+            def run(cmd, env, cwd, timeout, out_path):
+                with open(out_path, "w") as f:
+                    f.write("engine: 5.18.0\n")
+                raise error
+            return run
+
+        self.go(stop(subprocess.TimeoutExpired("run.sh", 1)))
+        self.assertEqual(self.saved()["engine"], "5.18.0")
+        with self.assertRaises(KeyboardInterrupt):
+            self.go(stop(KeyboardInterrupt()))
+        self.assertEqual((self.saved()["outcome"], self.saved()["engine"]), ("interrupted", "5.18.0"))
+
+    def test_engine_is_unknown_when_the_runner_never_ran(self):
+        res, _ = self.go(FakeExec({"ok": True}), FakeGit(add_rc=128))
+        self.assertEqual(self.saved()["engine"], "unknown")
+        self.assertIn("(engine unknown)", dr.format_line("v1", "census", res))
+
     def test_outcome_json_omits_empty_kind_and_reason(self):
         res, _ = self.go(FakeExec({"ok": True}))
         self.assertNotIn("kind", self.saved())
@@ -447,6 +487,17 @@ class RunShMarkerTest(unittest.TestCase):
         self.assertIn("run.sh: tool error: server does not start: " + self.broken, out)
         self.assertEqual(ro_classify(out)["kind"], "tool")
 
+    def test_engine_is_reported_even_when_the_run_is_refused(self):
+        fake = os.path.join(self.tmp.name, "server")
+        script(fake, "echo 'Luanti 5.17.0 (Linux)'\necho 'Using LuaJIT 2'\n")
+        for args in ((self.game, "-", "no_such_suite"), (self.tmp.name,), ("--nope",)):
+            rc, out = self.run_sh(*args, binary=fake)
+            self.assertEqual(rc, 2)
+            row = ro_classify(out)
+            self.assertEqual((row["kind"], row["engine"]), ("setup", "5.17.0"), out)
+        rc, out = self.run_sh(self.game, "-", "boot", "20", binary=self.broken)
+        self.assertEqual(ro_classify(out)["engine"], "unknown")
+
     def test_bad_arguments_print_no_marker(self):
         rc, out = self.run_sh(self.game, "-", "no_such_suite", "20", binary=self.broken)
         self.assertEqual(rc, 2)
@@ -540,6 +591,18 @@ class SweepStaleTest(unittest.TestCase):
         self.assertEqual(dr.git(self.repo, "worktree", "add", "-q", "--detach", game)[0], 0)
         return game
 
+    def test_sweeps_the_games_layout(self):
+        child = subprocess.Popen([sys.executable, "-c", ""])
+        child.wait()
+        base = os.path.join(self.tmp, "devkit_run.new")
+        os.makedirs(base)
+        with open(os.path.join(base, dr.OWNER_FILE), "w") as f:
+            f.write("%d\n" % child.pid)
+        game = dr.checkout_path(base)
+        self.assertEqual(dr.git(self.repo, "worktree", "add", "-q", "--detach", game)[0], 0)
+        self.assertEqual([os.path.realpath(p) for p in dr.sweep_stale(self.repo)], [os.path.realpath(game)])
+        self.assertFalse(os.path.exists(base))
+
     def test_only_dead_owners_are_swept(self):
         child = subprocess.Popen([sys.executable, "-c", ""])
         child.wait()
@@ -574,7 +637,7 @@ class InjectionTest(Base):
                      env={"DEVKIT_HEADLESS_CONF": "x = 1"}, project=self.project)
         self.assertEqual(res["outcome"], "ok")
         self.assertEqual(ex.env["DEVKIT_HEADLESS_CONF"].splitlines(), ["x = 1", "devkit_selftest_args = a --b c"])
-        self.assertEqual(ex.cmd[-4:], [os.path.join(ex.base, "game"), "-", "census", "60"])
+        self.assertEqual(ex.cmd[-4:], [dr.checkout_path(ex.base), "-", "census", "60"])
         self.assertEqual(ex.timeout, 60 + dr.RUNNER_SLACK)
 
     def test_no_args_no_conf(self):
@@ -840,7 +903,9 @@ class SuiteInfoTest(Base):
 
     def test_real_suites_declare_their_inputs(self):
         found = dr.suite_dirs(paths.load(root=TOOLS))
-        for name in ("fixture_build", "fixture_verify", "load", "world_reopen", "visual"):
+        visual = os.path.join(TOOLS, "games", "skyblock_zero", "headless", "suites", "visual.lua")
+        self.assertTrue(dr.suite_info(visual)["needs"])
+        for name in ("fixture_build", "fixture_verify", "load", "world_reopen"):
             needs = dr.suite_info(os.path.join(found[name], name + ".lua"))["needs"]
             self.assertTrue(needs, name)
         for name in ("boot", "dump", "census"):
@@ -853,9 +918,11 @@ class SuiteInfoTest(Base):
             with open(os.path.join(extra, name + ".lua"), "w", encoding="utf-8") as f:
                 f.write("return true\n")
         write_suite(self.root, "fx", "-- Suite fx: the project's.")
+        write_suite(self.root, "fixture_data", "return {}")
         found = dr.suite_dirs(self.project, {"DEVKIT_SUITES_PATH": extra})
         self.assertEqual(found["from_path"], extra)
         self.assertEqual(found["fx"], self.project.headless_suites)
+        self.assertNotIn("fixture_data", found)
 
     def test_generic_suites_ship_with_the_devkit(self):
         found = dr.suite_dirs(self.project)

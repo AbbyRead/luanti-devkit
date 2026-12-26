@@ -5,8 +5,8 @@
 -- Settings:
 --   devkit_load_phase   replay (default): snapshot <world>/fixture_manifest.json
 --                    extras: recipe check only, no fixture
---   devkit_load_seed    true on the first replay: also place screen, sign and
---                    smartshop nodes, so the every-load LBMs have work to repeat
+--   devkit_load_seed    true on the first replay: also place the data's seed nodes
+--                    and entities, so the every-load LBMs have work to repeat
 --   devkit_load_settle  seconds to wait after forceload (default 4)
 -- needs: world-file fixture_manifest.json; run: devkit fixture {ref}
 
@@ -14,13 +14,18 @@ local lib = dofile(core.get_modpath("devkit_selftest") .. "/fixture_lib.lua")
 
 local CENTER = { x = 0, y = 8, z = 0 }
 local RADIUS = 80
-local WATCH = "asteroid|meteor|attract|repuls|drawer|pipeworks|smartshop|screen|sign|visual|node_visual"
+-- Game facts, from load_data.lua in a suite dir (see docs/SUITES.md).
+local data = {}
 
-local function watched(name)
-    for word in WATCH:gmatch("[^|]+") do
+local function has_word(name, words)
+    for _, word in ipairs(words or {}) do
         if name:find(word, 1, true) then return true end
     end
     return false
+end
+
+local function watched(name)
+    return has_word(name, data.watch)
 end
 
 local function round2(v)
@@ -36,7 +41,7 @@ local function keep_loaded(pos)
     }, true)
 end
 
--- Forceload a cube of blocks around pos: moving entities (asteroids keep their
+-- Forceload a cube of blocks around pos: moving entities (projectiles keep their
 -- velocity across reloads) must not leave the loaded area and deactivate.
 local function keep_loaded_margin(pos, margin)
     for dx = -margin, margin do
@@ -145,42 +150,41 @@ local function first_in_group(group)
     return best
 end
 
--- Nodes (and one garbage entity) whose every-load LBMs (screen_respawn, update_block_list, load_shop,
--- restore_attractors_repulsors) have to stay idempotent.
-local SEED_NODE_POS = { { x = 0, y = 4, z = -12 }, { x = 3, y = 4, z = -12 }, { x = 6, y = 4, z = -12 } }
-local SEED_ENTITY_POS = { x = -28, y = 20, z = -20 }
+-- Seeded nodes and entities give every-load LBMs work that has to stay
+-- idempotent. Positions are assigned in data order.
+local SEED_NODE_ORIGIN = { x = 0, y = 4, z = -12 }
+local SEED_ENTITY_ORIGIN = { x = -28, y = 20, z = -20 }
+
+local function offset(origin, i)
+    return { x = origin.x + (i - 1) * 3, y = origin.y, z = origin.z }
+end
 
 -- Transient forceloads do not persist: repeat them on every run.
 local function keep_seed_loaded()
-    for _, pos in ipairs(SEED_NODE_POS) do
-        keep_loaded(pos)
+    for i in ipairs(data.seed_nodes or {}) do
+        keep_loaded(offset(SEED_NODE_ORIGIN, i))
     end
-    keep_loaded_margin(SEED_ENTITY_POS, 1)
+    if data.seed_entities then keep_loaded_margin(SEED_ENTITY_ORIGIN, 1) end
 end
 
 local function seed_nodes()
-    local wanted = {
-        { "sbz_luacontroller_devices:screen" },
-        { first_in_group("sign") },
-        { first_in_group("smartshop") },
-    }
     local placed = {}
-    for i, w in ipairs(wanted) do
-        local name = w[1]
-        local pos = SEED_NODE_POS[i]
+    for i, want in ipairs(data.seed_nodes or {}) do
+        local name = want.name or first_in_group(want.group)
+        local pos = offset(SEED_NODE_ORIGIN, i)
         if name and core.registered_nodes[name] then
             place(pos, name)
             placed[#placed + 1] = { name = name, pos = pos }
         else
-            placed[#placed + 1] = { name = tostring(name), pos = pos, missing = true }
+            placed[#placed + 1] = { name = name or "group:" .. want.group, pos = pos, missing = true }
         end
     end
-    -- A legacy meteorite with unreadable staticdata: it has to stay, inert, with
-    -- its data, across every later load.
-    local gpos = SEED_ENTITY_POS
-    if core.registered_entities["sbz_meteorites:meteorite"] then
-        pcall(core.add_entity, gpos, "sbz_meteorites:meteorite", "garbage")
-        placed[#placed + 1] = { name = "sbz_meteorites:meteorite", pos = gpos, data = "garbage" }
+    for i, want in ipairs(data.seed_entities or {}) do
+        local pos = offset(SEED_ENTITY_ORIGIN, i)
+        if core.registered_entities[want.name] then
+            pcall(core.add_entity, pos, want.name, want.data or "")
+            placed[#placed + 1] = { name = want.name, pos = pos, data = want.data }
+        end
     end
     return placed
 end
@@ -217,15 +221,12 @@ local function check_recipes()
             end
         end
     end
-    local api = rawget(_G, "sbz_api")
-    local custom = api and api.recipe and api.recipe.registered_crafts or {}
-    for i, craft in ipairs(custom) do
-        local inputs = {}
-        for _, item in ipairs(craft.items or {}) do
-            inputs[#inputs + 1] = ItemStack(item):get_name()
-        end
-        for _, stack in ipairs(craft.output or {}) do
-            check("sbz", tostring(craft.type) .. "#" .. i, stack:get_name(), inputs)
+    -- Recipes the engine does not know: data.recipes() lists
+    -- { id = s, kind = s, outputs = { name }, inputs = { name } }.
+    local custom = data.recipes and data.recipes() or {}
+    for _, craft in ipairs(custom) do
+        for _, out in ipairs(craft.outputs or {}) do
+            check(craft.kind or "custom", craft.id, out, craft.inputs or {})
         end
     end
     return { crafts = total, custom = #custom, missing = missing }
@@ -265,6 +266,7 @@ local function trace_activations(results)
 end
 
 return function(ctx)
+    data = ctx.data("load")
     local settings = core.settings
     local phase = settings:get("devkit_load_phase") or "replay"
     local settle = tonumber(settings:get("devkit_load_settle")) or 4
@@ -296,8 +298,7 @@ return function(ctx)
     end
     for _, e in ipairs(manifest.entities) do
         if e.pos then
-            local mover = e.name:find("meteor", 1, true) or e.name:find("asteroid", 1, true)
-            keep_loaded_margin(e.pos, mover and 2 or 0)
+            keep_loaded_margin(e.pos, has_word(e.name, data.movers) and 2 or 0)
         end
     end
     keep_seed_loaded()

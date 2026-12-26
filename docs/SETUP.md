@@ -16,6 +16,9 @@ the tools, then `luantiserver` on `PATH`. See what you have:
 
     echo "$LUANTI_BIN"; command -v luantiserver
 
+`devkit engine TAG` builds a chosen version and prints a path to use there
+(see [Luanti Engines](COMMANDS.md#luanti-engines)).
+
 `LUANTI_BIN` may point at a server build or at a normal client build (for
 example `/Applications/luanti.app/Contents/MacOS/luanti` on macOS): if
 `--help` lists `--server`, the runner passes it, so no wrapper is needed. It
@@ -30,9 +33,9 @@ From the game folder, with `devkit` (this repo's script, or a symlink to it) on
 
 Expected:
 
-    4 boot: ok - suite passed (verified headless)
+    4 boot: ok - suite passed (engine 5.18.0) (verified headless)
 
-No window should appear.
+The engine version is that of your binary. No window should appear.
 
 # Choosing the Game (ROOT)
 
@@ -49,7 +52,7 @@ ROOT is the game repo under test. The first of these wins:
 A ROOT named by 1 or 2 must be a git repo. Relative output paths stay relative
 to where you run the command.
 
-    ./devkit --root ~/games/skyblock_zero run HEAD boot
+    ./devkit --root ~/games/my_game run HEAD boot
 
 # Project Files
 
@@ -60,7 +63,7 @@ All are optional. Paths are relative to ROOT:
 | `headless_suites` | `suites` | The game's own [suites](WRITING_SUITES.md). |
 | `headless_adapter` | `adapter.lua` | Game adapter for dumps. |
 | `headless_conf` | `server.conf` | Extra server settings for runs. |
-| `headless_worlds` | `worlds` | Saved fixture worlds; `fixture_names/` sits beside this folder. |
+| `headless_worlds` | `worlds` | Worlds you save by hand. `devkit fixture` does not use it. |
 
 An unset `headless_*` key takes its name from `util_headless/` if that has it,
 else from `migration/headless/`. A new file goes in `util_headless/` when that
@@ -101,4 +104,4 @@ The runner mod is `devkit_selftest`: a suite that calls
 
 For one run, `DEVKIT_HEADLESS_CONF` adds settings, one `key = value` per line:
 
-    DEVKIT_HEADLESS_CONF='sbz_visual_names = A,B' devkit run HEAD visual
+    DEVKIT_HEADLESS_CONF='my_setting = A,B' devkit run HEAD my_suite

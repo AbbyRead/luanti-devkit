@@ -496,6 +496,7 @@ M.output_strings = output_strings
 function M.build(label, commit)
     local dump = collect_items(collect_unlocked())
     dump.entities = collect_entities(core.registered_entities, true)
+    -- Separate registry of the pipeworks mod; a project adapter fills it.
     dump.pipeworks_entities = {}
     dump.aliases = table.copy(core.registered_aliases)
     dump.lbms = collect_lbms()

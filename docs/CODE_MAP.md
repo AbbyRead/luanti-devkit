@@ -8,13 +8,15 @@ Paths are relative to the devkit repo:
 | --- | --- |
 | `devkit`, `devkit.py` | Command entry point, help, ROOT selection. |
 | `paths.py` | ROOT and `devkit_project.json` paths. |
-| `devkit_submodules.py` | Fills submodules of the `run` checkout. |
+| `devkit_submodules.py` | Fills submodules of a checkout; the submodule cache. |
+| `devkit_fetch.py` | `devkit fetch`: cache submodule commits. |
+| `devkit_engine.py` | `devkit engine`: fetch, check out and build Luanti by tag or hash. |
 | `devkit_sync.py` | `devkit sync`: update ROOT's submodules. |
 | `devkit_run.py` | `devkit run` and `devkit suites`: worktree, outcomes, needs, cleanup. |
 | `devkit_fixture.py` | `devkit fixture`: names, `fixture.sh`, cleanup. |
-| `devkit_play.py` | `devkit play`: playable worktree add. |
+| `devkit_sweep.py` | `devkit sweep`: `boot` and `mapgen` per release tag, one table. |
 | `devkit_icon.py` | Version overlay for release icons (ImageMagick). |
-| `devkit_release.py` | `devkit release`: games, worlds, ownership checks. |
+| `devkit_release.py` | `devkit release`: games, worlds (or `--game-only`), ownership checks. |
 | `devkit_installs.py` | `devkit remove` and `devkit update`. |
 | `devkit_profile.py` | Per-game defaults: folder names, title, skipped state files. |
 | `headless/run.sh` | Scratch world, injection, server launch. |
@@ -22,9 +24,12 @@ Paths are relative to the devkit repo:
 | `headless/free_port.py` | Picks a free UDP port. |
 | `headless/selftest/` | Runner mod and generic suites. |
 | `headless/world_scan.py` | `devkit scan`. |
-| `headless/devkit_suites/` | `census`, `world_grid`, `world_reopen`, `devkit_probe`. |
+| `headless/devkit_suites/` | `census`, `mapgen`, `world_grid`, `world_reopen`, `devkit_probe`. |
+| `devkit_compat.py`, `compat/` | Opt-in shims for old releases. |
 | `headless/fixture.sh` | Build and verify steps of `devkit fixture`. |
 | `fixture_names.py` | Name lists for fixtures. |
+| `releases.py` | Release tags of a game, in version order. |
+| `luanti_releases.py` | Engine-at-release dates from a Luanti git checkout. |
 | `repostamp.py` | Repo HEAD stamp for `devkit scan` reports. |
 | `dump.lua` | Registry dump. |
 | `node_grid.lua` | Node placement helpers. |

@@ -30,38 +30,21 @@ local LOG_FILE = "/entity_spawner_errors.log"
 local HUD_SECONDS = 3
 local REACH_FALLBACK = 3
 
--- Entities that are never offered. Reasons are written to the log.
+-- Entities that are never offered (reasons are written to the log) and sample
+-- staticdata kinds, merged from the tables in opts.entity_data
+-- (entity_data*.lua).
 ---@type table<string, string>
-local EXCLUDED = {
-    -- legacy stubs: on_activate only removes the object
-    ["drawers:visual"] = "legacy stub",
-    ["sbz_meteorites:emerging_meteorite"] = "legacy stub",
-    ["sbz_meteorites:meteorite"] = "legacy stub",
-    ["sbz_meteorites:gravitational_attractor_entity"] = "legacy stub",
-    ["epidermis:colorpicker"] = "legacy stub",
-    ["epidermis:paintable"] = "legacy stub",
-    ["smartshop:item"] = "legacy stub",
-    ["sbz_power:manual_crafter_visual"] = "legacy stub",
-    -- need a specific node at the position (remove themselves otherwise)
-    ["sbz_asteroids:gravitational_attractor_entity"] = "needs attractor/repulsor node",
-    ["sbz_power:turret_entity"] = "needs turret node",
-    ["signs_lib:text"] = "needs sign node",
-    ["areasprotector:display_large"] = "needs protector node",
-    ["areasprotector:display_small"] = "needs protector node",
-    ["smartshop:single_sprite"] = "needs shop node and staticdata",
-    ["smartshop:single_upright_sprite"] = "needs shop node and staticdata",
-    ["smartshop:single_wielditem"] = "needs shop node and staticdata",
-    ["smartshop:quad_upright_sprite"] = "needs shop node and staticdata",
-    ["node_visuals:display"] = "needs parent node and staticdata",
-    -- need staticdata that cannot be faked
-    ["sbz_asteroids:emerging_asteroid"] = "needs staticdata (type, origin)",
-    ["sbz_multiblocks:node_ghost"] = "needs staticdata (item_name)",
-    -- attached children of another object
-    ["sbz_multiblocks:nametag_workaround"] = "attached only",
-    ["visible_wielditem:visible_wielditem"] = "attached to a player",
-    ["pipeworks:tubed_item"] = "attached child of a pipeworks luaentity",
-    ["pipeworks:color_entity"] = "attached child of a pipeworks luaentity",
-}
+local EXCLUDED = {}
+---@type table<string, string>
+local SAMPLE_KINDS = {}
+for _, part in ipairs(opts.entity_data or {}) do
+    for name, reason in pairs(part.excluded or {}) do
+        EXCLUDED[name] = reason
+    end
+    for name, kind in pairs(part.samples or {}) do
+        SAMPLE_KINDS[name] = kind
+    end
+end
 
 ---Staticdata factories for entities that need sample parameters.
 ---@type table<string, fun(player: ObjectRef, dir: vector): string>
@@ -80,21 +63,18 @@ local function owner_data(player)
     return player:get_player_name()
 end
 
-for _, name in ipairs({
-    "sbz_resources:bomb_stick_entity",
-    "sbz_resources:warp_crystal_entity",
-    "sbz_resources:shock_crystal_entity",
-    "sbz_planets:snowball_entity",
-}) do
-    SAMPLES[name] = projectile_data
-end
-SAMPLES["sbz_resources:bomb_entity"] = owner_data
-SAMPLES["sbz_resources:fission_bomb_entity"] = owner_data
-SAMPLES["stubes:item_visual"] = function()
-    return TOOL
-end
-SAMPLES["stubes:tube_placement_preview"] = function()
-    return core.serialize({ name = TOOL })
+local KINDS = {
+    projectile = projectile_data,
+    owner = owner_data,
+    tool = function()
+        return TOOL
+    end,
+    named_tool = function()
+        return core.serialize({ name = TOOL })
+    end,
+}
+for name, kind in pairs(SAMPLE_KINDS) do
+    SAMPLES[name] = KINDS[kind]
 end
 
 ---Return the reason an entity is not spawnable, or nil when it is valid.

@@ -8,9 +8,10 @@
 | --- | --- |
 | `boot` | Boots; counts registrations and log problems. |
 | `dump` | Registry dump (see [gotchas](TROUBLESHOOTING.md#gotchas)). |
-| `devkit_probe` | Which devkit helpers work on this ref. |
+| `devkit_probe` | Which devkit helpers work on this ref. Fails unless every section is ok: checks `api`, `dump_extra`, `grid`, `emerge`, `swap`. Without `devkit_probe_data.lua` no degraded variants run, which is not a failure. |
 | `census` | Places nodes, records which get inventories. `results.meta`: `devkit_version`, `accessibility_rule` (the rule used: the dump's `player_accessible`). |
 | `world_grid` | Fills a world with nodes and summarizes. |
+| `mapgen` | Generates sample areas with a real mapgen (`v7`, fixed seed); counts biomes and nodes. Args: `samples=N`, `spacing=N`. |
 | `crusher` | Multi-output crushing checks. |
 | `habitat` | Which wall types seal a habitat. |
 
@@ -37,7 +38,7 @@ input first. `devkit suites` hides all of these but `visual`; `devkit suites
   `center` and `origin`, as whole numbers without spaces. The summary records
   the layout and area used (`layout`, `origin`, `maxp`).
 
-For example, `devkit run HEAD world_grid filter=sbz_resources:matter`.
+For example, `devkit run HEAD world_grid filter=default:stone`.
 
 In a game with terrain (hills, a `v7` mapgen), the diagonal plane rises until
 every node is in air. `chains` does not: spots that are not air are skipped and
@@ -48,7 +49,7 @@ counted as `occupied`, so put it above the landscape (`center=0,200,0`).
 | Name | Shape | Default spacing |
 | --- | --- | --- |
 | `diagonal` | One sloped plane facing a body diagonal, like a pyramid side. Every node shows three faces and touches its neighbors along edges. About as many columns as rows. | 1 |
-| `spiral` | Skyblock: Zero only. A flat square spiral level with The Core, one gap between nodes. Never places a second Core. | 2 |
+| `spiral` | A flat square spiral around a center node, one gap between nodes. Needs `devkit_center_node` or a known one (Skyblock: Zero's Core). | 2 |
 | `chains` | A compact block of diagonal chains. | 2 |
 
 - **diagonal:** the first row is at foot level (the Core's Y+1 by default), 6
@@ -61,10 +62,33 @@ counted as `occupied`, so put it above the landscape (`center=0,200,0`).
 - **spacing:** `diagonal` spreads rows and columns by it, `spiral` uses it as
   the lattice step (2 leaves one gap), `chains` as the distance between chains.
 
-`census`, `world_grid`, `world_reopen` and `devkit_probe` ship in
+`census`, `mapgen`, `world_grid`, `world_reopen` and `devkit_probe` ship in
 `headless/devkit_suites/`; `boot`, `dump` and the fixture suites in
-`headless/selftest/suites/`. `crusher`, `habitat` and `visual` are Skyblock: Zero
-suites: they run when ROOT holds them in its suites folder.
+`headless/selftest/suites/`. A game adds its own suites in its suites folder;
+`games/` holds the files of particular games.
+
+## Fixture Data
+
+Suites read game facts from optional `<name>_data.lua` files in a suites
+folder. Without one, those checks are skipped. See
+`games/skyblock_zero/headless/suites/` for a full set.
+
+| File | Keys |
+| --- | --- |
+| `load_data.lua` | `watch`, `movers` (entity name substrings); `seed_nodes` (`name` or `group`); `seed_entities` (`name`, `data`); `recipes()` returning `id`, `kind`, `inputs`, `outputs`. |
+| `census_data.lua` | `groups`: node groups to report. |
+| `devkit_probe_data.lua` | `degrade`: a `global` and its `variants` the dump has to survive. |
+
+`fixture_build` and `fixture_verify` read game facts from an optional
+`fixture_data.lua` in a suites folder. It returns a table:
+
+| Key | Meaning |
+| --- | --- |
+| `storage` | Node, or a list of nodes (first registered wins), whose inventory takes legacy items. Empty slots are padded with copies, so a node that produces items cannot change the list. Needed when `fixture_names.json` lists items. |
+| `skip_lists` | Inventory lists left empty on legacy nodes, such as lists a game reads as code. |
+| `entity_setup` | By entity name: `at` (position), `velocity`, `make(pos)` returning staticdata. |
+| `known_drift` | Node names the game itself changes on load: `old = new`. |
+| `entity_drift` | Entities that consume themselves on activation: `name = reason`. |
 
 ## Suites That Need a Mod
 
@@ -83,7 +107,7 @@ that supplies it. `devkit suites --all` shows the same needs.
 | `fixture_verify` | `fixture_manifest.json` in `--from-world` | `devkit fixture REF` |
 | `load` | `fixture_manifest.json` in `--from-world` | `devkit fixture REF` |
 | `world_reopen` | `world_grid_summary.json` in `--from-world` | `--keep-world` run of `world_grid` |
-| `visual` | the `sbz_visual_names` setting | `DEVKIT_HEADLESS_CONF` |
+| `visual` | the `sbz_visual_names` (Skyblock: Zero) setting | `DEVKIT_HEADLESS_CONF` |
 
 To declare a need in your own suite, add a line to its leading comment block:
 

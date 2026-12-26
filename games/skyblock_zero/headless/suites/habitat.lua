@@ -1,6 +1,6 @@
 -- Suite habitat: build sealed rooms with set_node, run the assembly function
 -- the habitat regulator calls (sbz_api.assemble_habitat) and record per wall
--- type whether the room seals. Runs unchanged on tag 47 and HEAD.
+-- type whether the room seals. Runs unchanged on release tags and HEAD.
 -- Also records a per-node conduct table (the rule of each version) so the
 -- removal of the habitat_conducts group can be compared node by node.
 -- Output: results.* in selftest_habitat.json; rendered by habitat_report.py.
