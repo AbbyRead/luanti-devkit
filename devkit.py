@@ -28,6 +28,7 @@ import devkit_sweep  # noqa: E402
 import devkit_sync  # noqa: E402
 # Import after devkit_run: it puts headless/, which holds world_scan, on sys.path.
 import world_scan  # noqa: E402
+import migration  # noqa: E402
 import paths  # noqa: E402
 
 SHORT_USAGE = "usage: devkit [--root DIR] COMMAND ..."
@@ -46,6 +47,7 @@ DESCRIPTIONS = (
     ("fetch", "cache the submodule commits of refs (uses the network)"),
     ("engine", "fetch and build a Luanti tag or commit"),
     ("sync", "update ROOT's submodules (may use the network)"),
+    ("migration", "migration tools: dump the registries of refs"),
     ("help", "show this list, or the options of COMMAND"),
 )
 USAGE = """%s
@@ -76,6 +78,7 @@ COMMANDS = {
     "fetch": devkit_fetch.main,
     "engine": devkit_engine.main,
     "sync": devkit_sync.main,
+    "migration": migration.main,
 }
 
 
@@ -121,6 +124,13 @@ def pinned_root(root):
                 os.environ[key] = value
 
 
+def topic_length(words):
+    """The number of words that name the command: `scan index` and the like take two."""
+    two = words[:2] == ["scan", "index"] or (words[:1] == ["migration"] and words[1:2] != []
+                                             and words[1] in migration.COMMANDS)
+    return 2 if two else 1
+
+
 def unknown_command(word):
     """Name the bad WORD on stderr; return the usage exit code."""
     print("devkit: unknown command: %s\n%s\nRun `devkit help` for the list of commands."
@@ -145,7 +155,7 @@ def help_main(topic):
         return 0
     if topic[0] not in COMMANDS:
         return unknown_command(topic[0])
-    extra = topic[2:] if topic[:2] == ["scan", "index"] else topic[1:]
+    extra = topic[topic_length(topic):]
     if extra:
         print("devkit help: unexpected word: %s\nusage: devkit help [COMMAND]" % extra[0], file=sys.stderr)
         return devkit_run.EXIT["usage"]
@@ -170,7 +180,7 @@ def main(argv=None, root=None):
         return devkit_run.EXIT["usage"]
     if words[0] not in COMMANDS:
         return unknown_command(words[0])
-    options = words[2:] if words[:2] == ["scan", "index"] else words[1:]
+    options = words[topic_length(words):]
     if len(options) == 1 and options[0] in HELP_FLAGS:
         return command_help(words)
     named = flag or os.environ.get(paths.ROOT_ENV)

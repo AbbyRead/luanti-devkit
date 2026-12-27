@@ -1,0 +1,1282 @@
+$ manifest --root .
+exit 0
+--- stdout
+# Manifest lint
+
+Manifests: 2 (mods/g/migrations.lua, mods/m/migrations.lua).
+Entries: 5 (adopt 1, rename_node 2, replace_entity 2).
+Gated by a setting: g (`g_ported`). Gated manifests are skipped in the other scripts unless --gates-on is given.
+
+Findings: 0 errors, 1 warnings.
+
+## Warnings
+
+- `mods/g/migrations.lua:5` [inert_by_gate] g/m:dangling: 'm:dangling' is declared only in a manifest gated by `g_ported`, so it does nothing with the setting off; move it to an ungated manifest (the mod that owns the new name)
+
+## Not checked
+
+Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
+
+$ manifest --root . --old migration/dumps/registry_1.json --new migration/dumps/registry_HEAD.json
+exit 1
+--- stdout
+# Manifest lint
+
+Manifests: 2 (mods/g/migrations.lua, mods/m/migrations.lua).
+Entries: 5 (adopt 1, rename_node 2, replace_entity 2).
+Gated by a setting: g (`g_ported`). Gated manifests are skipped in the other scripts unless --gates-on is given.
+
+Findings: 1 errors, 2 warnings.
+
+## Errors
+
+- `mods/m/migrations.lua:14` [target_missing] m/entity m:old_ent: target entity 'm:new_ent' is not in the new dump
+
+## Warnings
+
+- `mods/m/migrations.lua:5` [from_unseen] m/m:lost: 'm:lost_too' is in none of the old dumps (registered or aliased)
+- `mods/m/migrations.lua:14` [from_unseen] m/entity m:old_ent: 'm:old_ent' is in none of the old dumps (registered or aliased)
+
+## Not checked
+
+Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
+
+$ manifest --root . --version 47
+exit 1
+--- stdout
+# Manifest lint
+
+Manifests: 2 (mods/g/migrations.lua, mods/m/migrations.lua).
+Entries: 5 (adopt 1, rename_node 2, replace_entity 2).
+Gated by a setting: g (`g_ported`). Gated manifests are skipped in the other scripts unless --gates-on is given.
+
+Findings: 5 errors, 1 warnings.
+
+## Errors
+
+- `mods/g/migrations.lua:5` [since_future] g/m:dangling: since 48 is newer than version 47
+- `mods/m/migrations.lua:5` [since_future] m/m:lost: since 48 is newer than version 47
+- `mods/m/migrations.lua:12` [since_future] m/entity m:gone: since 48 is newer than version 47
+- `mods/m/migrations.lua:14` [since_future] m/entity m:old_ent: since 48 is newer than version 47
+- `mods/m/migrations.lua:15` [since_future] m/adopt m:fix_exact: since 48 is newer than version 47
+
+## Warnings
+
+- `mods/g/migrations.lua:5` [inert_by_gate] g/m:dangling: 'm:dangling' is declared only in a manifest gated by `g_ported`, so it does nothing with the setting off; move it to an ungated manifest (the mod that owns the new name)
+
+## Not checked
+
+Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
+
+$ manifest --root . --gates-on --old migration/dumps/registry_1.json --new migration/dumps/registry_HEAD.json
+exit 1
+--- stdout
+# Manifest lint
+
+Manifests: 2 (mods/g/migrations.lua, mods/m/migrations.lua).
+Entries: 5 (adopt 1, rename_node 2, replace_entity 2).
+Gated by a setting: g (`g_ported`). Gated manifests are read in the other scripts.
+
+Findings: 1 errors, 2 warnings.
+
+## Errors
+
+- `mods/m/migrations.lua:14` [target_missing] m/entity m:old_ent: target entity 'm:new_ent' is not in the new dump
+
+## Warnings
+
+- `mods/m/migrations.lua:5` [from_unseen] m/m:lost: 'm:lost_too' is in none of the old dumps (registered or aliased)
+- `mods/m/migrations.lua:14` [from_unseen] m/entity m:old_ent: 'm:old_ent' is in none of the old dumps (registered or aliased)
+
+## Not checked
+
+Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
+
+$ migrate status
+exit 0
+--- stdout
+dumps      2 snapshots (1 .. HEAD)
+age        HEAD dump commit 0000000 is not in this repo; regenerate dumps (mods/migrate/tools/headless/README.md)
+manifests  2 files, 5 entries: adopt 1, rename_node 2, replace_entity 2
+gated      g_ported: 1 entries in g; default ? (inactive unless on)
+names      21 ever: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12
+
+$ migrate todo
+exit 0
+--- stdout
+UNCOVERED: 1 names in 1 mods (dumps up to HEAD)
+
+m (1)
+  m:dangling                                     node       1-HEAD   retire, rename or dropped (see mods/migrate/docs/POLICY.md)
+
+Details for one name: migrate why NAME
+
+$ migrate why m:lost
+exit 0
+--- stdout
+m:lost node
+history   first seen 1, last seen 1 (tag dumps)
+HEAD      not registered
+outcome   rename_node -> m:target (since 48)
+declared  in mods/m/migrations.lua:5
+lossy     shape is lost
+ACTIVE?   YES - manifest is ungated
+covers    stacks yes, placed nodes yes (alias, one hop), node inventories untested
+next step check node inventories in a real world
+
+$ migrate why m:lost_too
+exit 1
+--- stdout
+m:lost_too: never seen in the 2 dumps, no declaration, no alias.
+
+$ migrate why m:gone
+exit 0
+--- stdout
+m:gone entity (entity)
+history   first seen 1, last seen 1 (tag dumps)
+HEAD      not registered
+outcome   replace_entity (since 48)
+declared  in mods/m/migrations.lua:12
+ACTIVE?   YES - manifest is ungated
+covers    entity objects replaced on load
+next step check held stacks with a real player join
+
+$ migrate why m:old_ent
+exit 1
+--- stdout
+m:old_ent: never seen in the 2 dumps, no declaration, no alias.
+
+$ migrate why m:fix_exact
+exit 1
+--- stdout
+m:fix_exact: never seen in the 2 dumps, no declaration, no alias.
+
+$ migrate why m:dangling
+exit 0
+--- stdout
+m:dangling node
+history   first seen 1, last seen HEAD (tag dumps)
+          registered 1; alias key HEAD
+HEAD      not registered
+outcome   rename_node -> m:target (since 48)
+declared  in mods/g/migrations.lua:5
+ACTIVE?   YES - live in the HEAD dump, though the manifest is gated by `g_ported`
+covers    nothing: held stacks and saved nodes show as unknown
+next step retire, rename or dropped (see mods/migrate/docs/POLICY.md)
+
+$ migrate why m:target
+exit 0
+--- stdout
+m:target node
+history   first seen HEAD, last seen HEAD (tag dumps)
+HEAD      registered
+outcome   registered at HEAD, no migration needed
+
+Old names pointing to m:target (4):
+  m:dangling                                     rename_node g/m:dangling at mods/g/migrations.lua:5 (gated by `g_ported`)
+  m:lost                                         rename_node m/m:lost at mods/m/migrations.lua:5
+  m:lost_too                                     rename_node m/m:lost at mods/m/migrations.lua:5
+  m:renamed                                      alias in the HEAD dump
+
+$ migrate why m:new_ent
+exit 0
+--- stdout
+Old names pointing to m:new_ent (1):
+  m:old_ent                                      replace_entity m/entity m:old_ent at mods/m/migrations.lua:14
+
+$ migrate why m:no_such_name
+exit 1
+--- stdout
+m:no_such_name: never seen in the 2 dumps, no declaration, no alias.
+
+$ history_names --root . --dumps migration/dumps
+exit 1
+--- stdout
+# History names
+
+Repo HEAD: `<HEAD1>`
+
+Written by `python3 mods/migrate/tools/history_names.py` from `util/migration/dumps/`.
+
+Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
+
+- Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
+- Class in HEAD: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12.
+- Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
+- `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
+- Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
+
+## UNCOVERED (1)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
+
+## Dropped (declared) (0)
+
+None declared yet (no `dropped` manifest entries).
+
+## Declared by a manifest (2)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:gone` | entity | m | 1 | 1 | replace_entity m/entity m:gone at mods/m/migrations.lua:12 |
+| `m:lost` | node | m | 1 | 1 | rename_node m/m:lost to m:target at mods/m/migrations.lua:5 |
+
+## LBM only (2)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
+| `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
+
+## Alias in HEAD (4)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
+| `m:dropped` | node | m | 1 | 1 | to (empty target) |
+| `m:renamed` | node | m | 1 | 1 | to m:target |
+| `m:hop` | alias only | m | HEAD | HEAD | to m:final |
+
+## Registered in HEAD with a kind change or a gap (0)
+
+None.
+
+## Per snapshot
+
+Registered names (any kind) added and no longer registered compared with the previous snapshot.
+
+| Snapshot | Registered | Added | Gone | Alias keys |
+| --- | --- | --- | --- | --- |
+| 1 | 17 | 17 | 0 | 0 |
+| HEAD | 12 | 3 | 8 | 5 |
+
+$ history_names --root . --dumps migration/dumps --all
+exit 1
+--- stdout
+# History names
+
+Repo HEAD: `<HEAD1>`
+
+Written by `python3 mods/migrate/tools/history_names.py` from `util/migration/dumps/`.
+
+Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
+
+- Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
+- Class in HEAD: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12.
+- Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
+- `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
+
+## UNCOVERED (1)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
+
+## Dropped (declared) (0)
+
+None declared yet (no `dropped` manifest entries).
+
+## Declared by a manifest (2)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:gone` | entity | m | 1 | 1 | replace_entity m/entity m:gone at mods/m/migrations.lua:12 |
+| `m:lost` | node | m | 1 | 1 | rename_node m/m:lost to m:target at mods/m/migrations.lua:5 |
+
+## LBM only (2)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
+| `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
+
+## Alias in HEAD (4)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
+| `m:dropped` | node | m | 1 | 1 | to (empty target) |
+| `m:renamed` | node | m | 1 | 1 | to m:target |
+| `m:hop` | alias only | m | HEAD | HEAD | to m:final |
+
+## Registered in HEAD with a kind change or a gap (0)
+
+None.
+
+## Per snapshot
+
+Registered names (any kind) added and no longer registered compared with the previous snapshot.
+
+| Snapshot | Registered | Added | Gone | Alias keys |
+| --- | --- | --- | --- | --- |
+| 1 | 17 | 17 | 0 | 0 |
+| HEAD | 12 | 3 | 8 | 5 |
+
+## Registered in HEAD (12)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:full` | entity | m | 1 | HEAD |  |
+| `m:kept` | node | m | 1 | HEAD |  |
+| `m:moved` | entity | m2 | 1 | HEAD |  |
+| `m:regroup` | node | m | 1 | HEAD |  |
+| `m:retext` | node | m | 1 | HEAD |  |
+| `m:stack` | craftitem | m | 1 | HEAD |  |
+| `m:stubby` | entity | m | 1 | HEAD |  |
+| `m:tagged` | node | m | 1 | HEAD |  |
+| `m:tubed` | entity | m | 1 | HEAD |  |
+| `m:final` | node | m | HEAD | HEAD |  |
+| `m:lbm_exact_new` | node | m | HEAD | HEAD |  |
+| `m:target` | node | m | HEAD | HEAD |  |
+
+$ history_names --root . --dumps migration/dumps --gates-on
+exit 1
+--- stdout
+# History names
+
+Repo HEAD: `<HEAD1>`
+
+Written by `python3 mods/migrate/tools/history_names.py` from `util/migration/dumps/`.
+
+Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
+
+- Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
+- Class in HEAD: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12.
+- Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
+- `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
+- Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
+
+## UNCOVERED (1)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
+
+## Dropped (declared) (0)
+
+None declared yet (no `dropped` manifest entries).
+
+## Declared by a manifest (2)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:gone` | entity | m | 1 | 1 | replace_entity m/entity m:gone at mods/m/migrations.lua:12 |
+| `m:lost` | node | m | 1 | 1 | rename_node m/m:lost to m:target at mods/m/migrations.lua:5 |
+
+## LBM only (2)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
+| `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
+
+## Alias in HEAD (4)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
+| `m:dropped` | node | m | 1 | 1 | to (empty target) |
+| `m:renamed` | node | m | 1 | 1 | to m:target |
+| `m:hop` | alias only | m | HEAD | HEAD | to m:final |
+
+## Registered in HEAD with a kind change or a gap (0)
+
+None.
+
+## Per snapshot
+
+Registered names (any kind) added and no longer registered compared with the previous snapshot.
+
+| Snapshot | Registered | Added | Gone | Alias keys |
+| --- | --- | --- | --- | --- |
+| 1 | 17 | 17 | 0 | 0 |
+| HEAD | 12 | 3 | 8 | 5 |
+
+$ history_names --root . --dumps migration/dumps --no-manifests
+exit 1
+--- stdout
+# History names
+
+Repo HEAD: `<HEAD1>`
+
+Written by `python3 mods/migrate/tools/history_names.py` from `util/migration/dumps/`.
+
+Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
+
+- Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
+- Class in HEAD: UNCOVERED 3, dropped 0, declared 0, alias 4, LBM 2, registered 12.
+- Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
+- `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
+- Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
+
+## UNCOVERED (3)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
+| `m:gone` | entity | m | 1 | 1 | entity gone, no stub |
+| `m:lost` | node | m | 1 | 1 | no alias, no LBM, no declaration |
+
+## Dropped (declared) (0)
+
+None declared yet (no `dropped` manifest entries).
+
+## Declared by a manifest (0)
+
+None (manifests are gated off by default; `--gates-on` reads them).
+
+## LBM only (2)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
+| `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
+
+## Alias in HEAD (4)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
+| `m:dropped` | node | m | 1 | 1 | to (empty target) |
+| `m:renamed` | node | m | 1 | 1 | to m:target |
+| `m:hop` | alias only | m | HEAD | HEAD | to m:final |
+
+## Registered in HEAD with a kind change or a gap (0)
+
+None.
+
+## Per snapshot
+
+Registered names (any kind) added and no longer registered compared with the previous snapshot.
+
+| Snapshot | Registered | Added | Gone | Alias keys |
+| --- | --- | --- | --- | --- |
+| 1 | 17 | 17 | 0 | 0 |
+| HEAD | 12 | 3 | 8 | 5 |
+
+$ dead_names --root . --dumps migration/dumps --stdout
+exit 0
+--- stdout
+# Dead names
+
+Repo HEAD: `<HEAD1>`
+
+Written by `python3 mods/migrate/tools/dead_names.py`. Do not edit.
+
+Snapshots: 2 (1 to HEAD), HEAD `0000000`. Engine ?.
+
+## Summary
+
+- Names that ever existed (nodes, craftitems, tools, entities, alias keys): 21.
+- State at HEAD: registered 12, retired 0, stub 0, dropped 0, alias 5, converter 1, NONE 3.
+- Dead (state NONE): 3.
+- Dead by kind: entity 1, node 2.
+- Excluded from dead (only ever registered by sbz_devtools, sbz_selftest, migrate_selftest, devkit_selftest): 0.
+- Aliases with a flag (chain, loop, target_missing, empty_target): 3.
+- Dead names a gated manifest would cover: 2.
+- Names declared `dropped` have state `dropped`, so they are not dead.
+- Dead names by owning mod: m 3.
+
+## Dead names (3)
+
+| Name | Kind | First..last tag | Owning mod at last tag | Note |
+| --- | --- | --- | --- | --- |
+| `m:gone` | entity | 1..1 | m | gated, stub by gated replace_entity m/entity m:gone |
+| `m:lbm_group` | node | 1..1 | m |  |
+| `m:lost` | node | 1..1 | m | gated, alias by gated rename_node m/m:lost |
+
+## Flagged aliases (3)
+
+| Name | Kind | First..last tag | Flags | Detail |
+| --- | --- | --- | --- | --- |
+| `m:chained` | node | 1..1 | chain | to m:final via m:hop |
+| `m:dangling` | node | 1..1 | target_missing | to m:nowhere |
+| `m:dropped` | node | 1..1 | empty_target | to (empty) |
+
+$ migrate index --check
+exit 1
+--- stdout
+migration/index/MIGRATION_INDEX.md is missing; run `mods/migrate/tools/migrate index`
+
+$ migrate index
+exit 0
+--- stdout
+Wrote migration/index/MIGRATION_INDEX.md and migration/index/MIGRATION_INDEX.json (11 rows).
+--- created migration/index/MIGRATION_INDEX.json
+{
+ "digest": "c69fe72edc86ab98",
+ "dump_commit": "0000000",
+ "repo_head": "<HEAD1>",
+ "rows": [
+  {
+   "active": true,
+   "class": "alias",
+   "entry": "",
+   "gate": null,
+   "kind": "node",
+   "last_seen": "1",
+   "line": null,
+   "mod": "m",
+   "name": "m:chained",
+   "new": "m:final",
+   "ns": "item",
+   "outcome": "alias",
+   "since": null,
+   "source": ""
+  },
+  {
+   "active": true,
+   "class": "UNCOVERED",
+   "entry": "g/m:dangling",
+   "gate": "g_ported",
+   "kind": "node",
+   "last_seen": "1",
+   "line": 5,
+   "mod": "m",
+   "name": "m:dangling",
+   "new": "m:target",
+   "ns": "item",
+   "outcome": "rename_node",
+   "since": 48,
+   "source": "mods/g/migrations.lua"
+  },
+  {
+   "active": true,
+   "class": "alias",
+   "entry": "",
+   "gate": null,
+   "kind": "node",
+   "last_seen": "1",
+   "line": null,
+   "mod": "m",
+   "name": "m:dropped",
+   "new": "",
+   "ns": "item",
+   "outcome": "alias",
+   "since": null,
+   "source": ""
+  },
+  {
+   "active": true,
+   "class": "declared",
+   "entry": "m/entity m:gone",
+   "gate": null,
+   "kind": "entity",
+   "last_seen": "1",
+   "line": 12,
+   "mod": "m",
+   "name": "m:gone",
+   "new": "",
+   "ns": "entity",
+   "outcome": "replace_entity",
+   "since": 48,
+   "source": "mods/m/migrations.lua"
+  },
+  {
+   "active": true,
+   "class": "alias",
+   "entry": "",
+   "gate": null,
+   "kind": "alias only",
+   "last_seen": "HEAD",
+   "line": null,
+   "mod": "m",
+   "name": "m:hop",
+   "new": "m:final",
+   "ns": "item",
+   "outcome": "alias",
+   "since": null,
+   "source": ""
+  },
+  {
+   "active": true,
+   "class": "LBM",
+   "entry": "",
+   "gate": null,
+   "kind": "node",
+   "last_seen": "1",
+   "line": null,
+   "mod": "m",
+   "name": "m:lbm_exact",
+   "new": "",
+   "ns": "item",
+   "outcome": "none",
+   "since": null,
+   "source": ""
+  },
+  {
+   "active": true,
+   "class": "LBM",
+   "entry": "",
+   "gate": null,
+   "kind": "node",
+   "last_seen": "1",
+   "line": null,
+   "mod": "m",
+   "name": "m:lbm_group",
+   "new": "",
+   "ns": "item",
+   "outcome": "none",
+   "since": null,
+   "source": ""
+  },
+  {
+   "active": true,
+   "class": "declared",
+   "entry": "m/m:lost",
+   "gate": null,
+   "kind": "node",
+   "last_seen": "1",
+   "line": 5,
+   "mod": "m",
+   "name": "m:lost",
+   "new": "m:target",
+   "ns": "item",
+   "outcome": "rename_node",
+   "since": 48,
+   "source": "mods/m/migrations.lua"
+  },
+  {
+   "active": true,
+   "class": "declared",
+   "entry": "m/m:lost",
+   "gate": null,
+   "kind": "unknown",
+   "last_seen": "",
+   "line": 5,
+   "mod": "m",
+   "name": "m:lost_too",
+   "new": "m:target",
+   "ns": "item",
+   "outcome": "rename_node",
+   "since": 48,
+   "source": "mods/m/migrations.lua"
+  },
+  {
+   "active": true,
+   "class": "declared",
+   "entry": "m/entity m:old_ent",
+   "gate": null,
+   "kind": "entity",
+   "last_seen": "",
+   "line": 14,
+   "mod": "m",
+   "name": "m:old_ent",
+   "new": "m:new_ent",
+   "ns": "entity",
+   "outcome": "replace_entity",
+   "since": 48,
+   "source": "mods/m/migrations.lua"
+  },
+  {
+   "active": true,
+   "class": "alias",
+   "entry": "",
+   "gate": null,
+   "kind": "node",
+   "last_seen": "1",
+   "line": null,
+   "mod": "m",
+   "name": "m:renamed",
+   "new": "m:target",
+   "ns": "item",
+   "outcome": "alias",
+   "since": null,
+   "source": ""
+  }
+ ],
+ "schema": 1
+}
+--- created migration/index/MIGRATION_INDEX.md
+# Migration index
+
+Generated by `mods/migrate/tools/migrate index`; do not edit. One row per old name that
+is not registered at HEAD. `migrate why NAME` (or `/migrate_lookup NAME` in game)
+gives the full story.
+
+<!-- migration-index: dump=0000000 digest=c69fe72edc86ab98 repo=<HEAD1> -->
+
+Data: HEAD dump commit `0000000`, dumps 1..HEAD, 11 rows.
+Entry = `<mod whose migrations.lua declares it>#<entry id>`; the id is explicit or
+derived from the first old name (`mod:flour_old` -> `mod_flour_old`), never an item
+name. It links to the declaration.
+Active = resolves at HEAD (alias, LBM, or ungated manifest); `gated` entries are inactive
+until their setting is on.
+
+| Old name | New name | Kind | Outcome | Since | Mod | Active | Entry |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `m:chained` | `m:final` | node | alias | - | m | yes | - |
+| `m:dangling` | `m:target` | node | rename_node | 48 | m | yes | [g/m:dangling](../../mods/g/migrations.lua#L5) |
+| `m:dropped` | - | node | alias | - | m | yes | - |
+| `m:gone` | - | entity | replace_entity | 48 | m | yes | [m/entity m:gone](../../mods/m/migrations.lua#L12) |
+| `m:hop` | `m:final` | alias only | alias | - | m | yes | - |
+| `m:lbm_exact` | - | node | none | - | m | yes | - |
+| `m:lbm_group` | - | node | none | - | m | yes | - |
+| `m:lost` | `m:target` | node | rename_node | 48 | m | yes | [m/m:lost](../../mods/m/migrations.lua#L5) |
+| `m:lost_too` | `m:target` | unknown | rename_node | 48 | m | yes | [m/m:lost](../../mods/m/migrations.lua#L5) |
+| `m:old_ent` | `m:new_ent` | entity | replace_entity | 48 | m | yes | [m/entity m:old_ent](../../mods/m/migrations.lua#L14) |
+| `m:renamed` | `m:target` | node | alias | - | m | yes | - |
+
+$ migrate index --check
+exit 0
+--- stdout
+Migration index is up to date.
+
+$ registry_diff migration/dumps/registry_1.json migration/dumps/registry_HEAD.json --root .
+exit 1
+--- stdout
+# Registry diff: 1 -> HEAD
+
+Removed or stubbed names: 9 (UNCOVERED 1, declared 2, dropped 0, aliased 3, stubbed entity 1, LBM 2)
+Changed names: 4
+
+## Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
+| declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
+| declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
+| aliased | `m:chained` | node | -> m:final (chain via m:hop), target exists |
+| aliased | `m:dropped` | node | -> (empty target) |
+| aliased | `m:renamed` | node | -> m:target, target exists |
+| stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
+| LBM | `m:lbm_exact` | node | m:fix_exact |
+| LBM | `m:lbm_group` | node | m:fix_group |
+
+## Changed
+
+Most common changes: `modname` x1, `cracky:3->2` x1, `+new_g=1` x1, `-old_g` x1, `description` x1, `stack_max:99->64` x1
+
+- `m:moved`: modname:m->m2
+- `m:regroup`: cracky:3->2; +new_g=1; -old_g
+- `m:retext`: description
+- `m:stack`: stack_max:99->64
+
+## Crafts
+
+Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
+
+## Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+$ registry_diff migration/dumps --root . --strict-desc
+exit 1
+--- stdout
+# Registry diff: 1 -> HEAD
+
+Removed or stubbed names: 9 (UNCOVERED 1, declared 2, dropped 0, aliased 3, stubbed entity 1, LBM 2)
+Changed names: 5
+
+## Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
+| declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
+| declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
+| aliased | `m:chained` | node | -> m:final (chain via m:hop), target exists |
+| aliased | `m:dropped` | node | -> (empty target) |
+| aliased | `m:renamed` | node | -> m:target, target exists |
+| stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
+| LBM | `m:lbm_exact` | node | m:fix_exact |
+| LBM | `m:lbm_group` | node | m:fix_group |
+
+## Changed
+
+Most common changes: `description` x2, `modname` x1, `cracky:3->2` x1, `+new_g=1` x1, `-old_g` x1, `stack_max:99->64` x1
+
+- `m:moved`: modname:m->m2
+- `m:regroup`: cracky:3->2; +new_g=1; -old_g
+- `m:retext`: description
+- `m:stack`: stack_max:99->64
+- `m:tagged`: description
+
+## Crafts
+
+Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
+
+## Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+$ converter_lint --root .
+exit 0
+--- stdout
+# Converter lint
+
+
+Findings: 0 errors, 0 warnings.
+
+$ converter_lint --root . --strict
+exit 0
+--- stdout
+# Converter lint
+
+
+Findings: 0 errors, 0 warnings.
+
+$ alias_lint --root .
+exit 0
+--- stdout
+# Alias lint
+
+Mode: static (no dump). Aliases examined: 2.
+
+## Alias cycles (0)
+
+None.
+
+## Alias chains (0)
+
+None.
+
+## Old name still registered (0)
+
+None.
+
+## Aliases to air / empty name (0)
+
+None.
+
+## Aliases that involve a dropped name (0)
+
+None.
+
+## Conflicting aliases (0)
+
+None.
+
+## register_alias_force uses (0)
+
+None (git grep).
+
+## Not checked
+
+Static mode checks literal `register_alias("a", "b")` calls only. Loop-registered and helper-registered targets were NOT checked, and no alias target was checked for existence. Run `/dump_registry` and pass the JSON for the full lint.
+
+Alias calls with non-literal arguments (0):
+
+
+Findings: 0.
+
+$ alias_lint migration/dumps/registry_HEAD.json --root .
+exit 1
+--- stdout
+# Alias lint
+
+Mode: dump (registry_HEAD.json). Aliases examined: 5.
+
+Managed by manifests: 0 of 5 (unmanaged: 5).
+Manifest aliases not in this dump (gated off, or the dump is older): 2.
+
+## Alias cycles (0)
+
+None.
+
+## Alias chains (1)
+
+Alias target is itself an alias. Point the old name at the final target.
+
+- `m:chained -> m:hop -> m:final` (point it at `m:final`)
+
+## Alias targets that do not exist (1)
+
+Final target is not a registered item.
+
+- `m:dangling` -> `m:nowhere`
+
+## Old name still registered (0)
+
+None.
+
+## Aliases to air / empty name (1)
+
+Items in inventories vanish. Nodes in the world turn to air. Confirm this is intended.
+
+- `m:dropped` -> (empty name)
+
+## Aliases that involve a dropped name (0)
+
+None.
+
+## register_alias_force uses (0)
+
+None (git grep).
+
+Findings: 3.
+
+$ leftover_names --manifests --root .
+exit 0
+--- stdout
+# Leftover old names
+
+Names checked: 4 (0 alias keys skipped: builtin or not `mod:name`). Files read: 4.
+References: 0. Hidden compat (alias call, lbm, entity or helper registration): 4. Ignored via ignore.txt: 0.
+
+## Names with only hidden compat references (4)
+
+`m:gone`, `m:lost`, `m:lost_too`, `m:old_ent`
+
+## Names with no references (after ignores) (0)
+
+none
+
+$ compat_inventory migration/dumps/registry_1.json migration/dumps/registry_HEAD.json --root .
+exit 1
+--- stdout
+# Compat inventory
+
+Dumps (oldest first, last = current): 1, HEAD.
+Source: 4 Lua files under mods/ (git ls-files); skipped directories named .git, lua_ls, node_modules, spec, test, tests.
+Summary: LBMs 2 (every load 0, once 2), flagged 2 | stub/legacy entities 2, flagged 2 | join sweeps 0, not repeatable 0 | LBM renames 0, LBMs removed 0, LBMs re-added 0 | migrate checks flagged 0
+
+## LBMs
+
+| Name | Mod | Targets | Every load | Idempotent-looking | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:fix_exact | m | m:lbm_exact | false | unknown (no literal register_lbm); adopted by m/adopt m:fix_exact | - | ONCE-LEGACY (targets existed in 1); TARGET-UNREGISTERED m:lbm_exact (missing) |
+| m:fix_group | m | group:gadget | false | unknown (no literal register_lbm) | - | ONCE-LEGACY (targets existed in 1); TARGET-UNREGISTERED group:gadget (matches nothing) |
+
+## LBM names that changed between dumps
+
+No renamed, removed or re-added LBMs.
+
+## Stub and legacy-namespace entities
+
+| Name | Kind | Detected by | Callbacks | Properties | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:moved | legacy-namespace entity | registered in another mod's namespace (by m2) | get_staticdata,on_activate,on_punch,on_step | - | - | FULL-COPY (legacy name carries a full entity, not a stub) |
+| m:stubby | stub | callbacks shrank between dumps | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+
+## on_joinplayer sweeps
+
+None found.
+
+0 other on_joinplayer handlers are not sweeps and are not listed.
+
+## Dump migrate section
+
+The last dump has no `migrate` section (older dump).
+
+## Manifest declarations
+
+| Entry | Kind | Names | Outcome or target | Dump | Where |
+| --- | --- | --- | --- | --- | --- |
+| m/entity m:gone | replace_entity | m:gone | discard | not in dump | mods/m/migrations.lua:12 |
+| m/entity m:old_ent | replace_entity | m:old_ent | m:new_ent | not in dump | mods/m/migrations.lua:14 |
+| m/adopt m:fix_exact | adopt | m:fix_exact | lbm | in dump | mods/m/migrations.lua:15 |
+
+## Source not matched to a dump entry
+
+None.
+
+## Not verified
+
+- Idempotence is a keyword guess: `no` = adds/removes items, spawns, random, or counter arithmetic; `yes` = only absolute writes (set_node, set_string, set_stack, ...); `unclear` = neither seen. Helpers defined in the same file are followed one level; calls into other files are not.
+- `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
+- Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
+- Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
+
+$ migrate check --no-tests
+exit 0
+--- stdout
+step           result    detail
+manifest       ok        Findings: 0 errors, 1 warnings.
+history names  info      1 UNCOVERED of 21 names (migrate todo)
+converters     ok        0 errors, 0 warnings
+bake           ok        no baked mod
+index          ok        migration/index/MIGRATION_INDEX.md
+report stamps  skipped   no git HEAD or no reports here
+unit tests     skipped   --no-tests
+
+Result: 0 with findings, 0 failed to run.
+
+$ migrate check --no-tests --strict
+exit 1
+--- stdout
+step           result    detail
+manifest       ok        Findings: 0 errors, 1 warnings.
+history names  FINDINGS  1 UNCOVERED of 21 names (migrate todo)
+converters     ok        0 errors, 0 warnings
+bake           ok        no baked mod
+index          ok        migration/index/MIGRATION_INDEX.md
+report stamps  skipped   no git HEAD or no reports here
+unit tests     skipped   --no-tests
+
+Result: 1 with findings, 0 failed to run.
+
+$ manifest --root . --ledger
+exit 2
+--- stderr
+manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `manifest.py --ledger write`
+
+$ manifest --root . --ledger write
+exit 0
+--- stdout
+Ledger: migration/lbm_ledger.txt written, 0 names added.
+--- created migration/lbm_ledger.txt
+# Names of the LBMs that migrate registers (one per line), committed so a
+# name cannot vanish unnoticed. Name = migrate:<mod>_<key>_v<rev> (see
+# sweep.lua lbm_name). `manifest.py --ledger write` only ADDS names; remove one
+# by hand, in a reviewed commit, after dropping the converter on purpose.
+# A higher rev of the same converter keeps its older names valid.
+# A line may end with the converter's source hash (`name sha256:...`); a
+# changed converter under the same name warns `converter_changed_same_rev`.
+
+$ manifest --root . --ledger check
+exit 0
+--- stdout
+# LBM ledger
+
+Ledger: migration/lbm_ledger.txt (0 names); manifests register 0.
+
+No changes.
+
+$ bake --root .
+exit 0
+--- stdout
+no baked mod (no migrate_baked.lua under mods/)
+
+$ migrate bake --game-version 49 --dry-run
+exit 0
+--- stdout
+would bake mods/legacy_content: 5 names, game_version 49
+
+$ migrate bake --game-version 49
+exit 0
+--- stdout
+baked mods/legacy_content: 5 names, game_version 49
+--- created mods/legacy_content/converters/m.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- Copied from mods/m/migrations_code.lua; edit that file.
+
+return {
+    fix_ent = function(data) return data end,
+}
+--- created mods/legacy_content/init.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- 3 aliases, 2 entity stubs from 2 manifests.
+
+local mg = rawget(_G, "migrate")
+local skip = mg and mg.is_replaced or function() return false end
+
+local LOG_INTERVAL = 30 -- seconds between failure lines per entry
+
+local function new_counter()
+    return { failed = 0, last_log = -math.huge }
+end
+
+-- Stand-in for a legacy entity: replaced by `opts.to`, or removed (discard, drop_empty, max_unloaded_time).
+local function register_stub(c, label, name, opts, convert)
+    if core.registered_entities[name] then
+        core.log("warning", "[migrate] " .. label .. ": entity '" .. name .. "' is already registered")
+        return
+    end
+
+    local function fail(msg)
+        c.failed = c.failed + 1
+        local now = os.time()
+        if now - c.last_log >= LOG_INTERVAL then
+            c.last_log = now
+            core.log("warning", "[migrate] " .. label .. ": " .. msg .. " (" .. c.failed .. " failed so far)")
+        end
+    end
+
+    core.register_entity(":" .. name, {
+        initial_properties = { physical = false, pointable = false, is_visible = false },
+        _migrate = label,
+        _name = name,
+        on_activate = function(self, staticdata, dtime_s)
+            self._staticdata = staticdata or ""
+
+            local function drop(why)
+                core.log("action", "[migrate] " .. label .. ": removed legacy entity (" .. why .. ")")
+                self.object:remove()
+            end
+
+            if opts.discard then return drop(opts.discard) end
+            if opts.drop_empty and self._staticdata == "" then return drop("empty staticdata") end
+            if opts.max_unloaded_time and dtime_s and dtime_s > opts.max_unloaded_time then
+                return drop("unloaded too long")
+            end
+
+            local pos = self.object:get_pos()
+            if not pos then return fail("legacy entity has no position, kept") end
+
+            local to, data = opts.to, self._staticdata
+            if convert then
+                local ctx = { pos = pos, label = label, from = name, to = opts.to, dtime_s = dtime_s }
+                local ok, new_data, new_name = pcall(convert, data, ctx)
+                if not ok then return fail("converter failed: " .. tostring(new_data)) end
+                if new_data == nil or new_data == false then
+                    return fail("converter declined" .. (type(new_name) == "string" and (": " .. new_name) or ""))
+                end
+                if type(new_data) ~= "string" then return fail("converter must return a string") end
+                data = new_data
+                if type(new_name) == "string" then to = new_name end
+            end
+
+            local rotation = self.object:get_rotation()
+            local velocity = self.object:get_velocity()
+            local ok, obj = pcall(core.add_entity, pos, to, data)
+            if not ok or not obj or not obj:get_luaentity() then
+                return fail("could not create '" .. tostring(to) .. "', legacy entity kept")
+            end
+
+            if rotation then obj:set_rotation(rotation) end
+            if velocity then obj:set_velocity(velocity) end
+            self.object:remove()
+        end,
+        get_staticdata = function(self)
+            return self._staticdata or ""
+        end,
+    })
+end
+
+local modpath = core.get_modpath(core.get_current_modname())
+local code_m = dofile(modpath .. "/converters/m.lua")
+
+-- mods/g/migrations.lua
+if core.settings:get_bool("g_ported", false) then
+    -- m:dangling (since 48)
+    if not skip("m:dangling") then
+        core.register_alias("m:dangling", "m:target")
+    end
+end
+
+-- mods/m/migrations.lua
+-- m:lost (since 48)
+if not skip("m:lost") then
+    core.register_alias("m:lost", "m:target")
+end
+if not skip("m:lost_too") then
+    core.register_alias("m:lost_too", "m:target")
+end
+-- entity m:gone (since 48)
+do
+    local c = new_counter()
+    if not skip("m:gone") then
+        register_stub(c, "m/entity m:gone", "m:gone", { discard = "rebuilt\nelsewhere" })
+    end
+end
+-- entity m:old_ent (since 48)
+do
+    local c = new_counter()
+    if not skip("m:old_ent") then
+        register_stub(c, "m/entity m:old_ent", "m:old_ent", { to = "m:new_ent" }, code_m.fix_ent)
+    end
+end
+--- created mods/legacy_content/migrate_baked.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+return {
+    schema = 1,
+    baked_by = "migrate bake 1",
+    game_version = 49,
+    source_hash = "sha256:10219630cd7104f4522c00c7891434a47b3d3bf3fe79ffaca4d2f908fcc210b3",
+    names = { "m:dangling", "m:gone", "m:lost", "m:lost_too", "m:old_ent" },
+    lbms = {},
+    converters = {
+        ["m/fix_ent"] = "sha256:1ba94dfdb2756239b3d0e004e46cece92bdb9c0f6dc3516b4bd53aacf0da9c97",
+    },
+}
+--- created mods/legacy_content/mod.conf
+# Generated by `migrate bake`. Do not edit.
+name = legacy_content
+description = Compat aliases, retired stand-ins, entity stubs and converters (generated by migrate bake).
+optional_depends = migrate
+
+$ migrate bake --game-version 49 --allow-partial
+exit 0
+--- stdout
+baked mods/legacy_content: 5 names, game_version 49
+
+$ bake --root .
+exit 0
+--- stdout
+baked mod legacy_content: 5 names; source_hash matches
+
+$ bake --root . --hash
+exit 0
+--- stdout
+sha256:10219630cd7104f4522c00c7891434a47b3d3bf3fe79ffaca4d2f908fcc210b3
+
+$ manifest --scaffold
+exit 0
+--- stdout
+-- Migration manifest. Data only: no variables, calls or nil (see
+-- mods/migrate/docs/REFERENCE.md). Check it with mods/migrate/tools/manifest.py.
+-- Every removed or renamed name needs one declared outcome. `since` is the
+-- release that shipped the change. Aliases must point at the FINAL name.
+--
+-- Examples (copy, remove the leading dashes, edit):
+--
+-- { swap = "example_mod:old_node", to = "example_mod:new_node", as = "node", since = 48 },
+-- { swap = { "example_mod:a", "example_mod:b" }, to = "example_mod:c", as = "item", since = 48 },
+-- { swap = "example_mod:old_mob", to = "example_mod:mob", as = "entity", convert = "fix_mob", since = 48 },
+-- { swap = "example_mod:old_gem", as = "item", inert = { inventory_image = "old_gem.png" }, since = 48 },
+-- { swap = "example_mod:tool", as = "item", convert = "fix_tool", since = 48,
+--   guard = { meta_missing = "wear_v2" } },
+-- { swap = "example_mod:debug_wand", gone = "dev tool, never shipped", decided = "2026-12-12", since = 48 },
+-- { kind = "adopt", since = 48, outcome = "lbm",
+--   names = "example_mod:fix_nodes", impl = "example_mod/compat.lua" },
+return {
+    schema = 2,
+    migrations = {
+    },
+}
+
+$ manifest --root . --import m --dumps migration/dumps --new migration/dumps/registry_HEAD.json
+exit 0
+--- stdout
+-- DRAFT from `manifest.py --import m`. Review every entry before committing.
+-- `since` is the floor of the oldest dump label that has the alias (2.1 -> 2);
+-- the real release may be older. Aliases point at the final name.
+-- Entries below that are not renames were found in the dump and need a human:
+-- stubs and LBMs are adopted as they are, nothing is converted.
+return {
+    schema = 2,
+    migrations = {
+        {
+            -- m:chained: loop or helper registration (from the dump) (chain of 2 hops flattened)
+            -- m:hop: loop or helper registration (from the dump)
+            swap = {
+                "m:chained",
+                "m:hop",
+            },
+            to = "m:final",
+            as = "node",
+            since = 2,
+        },
+        {
+            -- m:renamed: loop or helper registration (from the dump)
+            swap = "m:renamed",
+            to = "m:target",
+            as = "node",
+            since = 2,
+        },
+        {
+            kind = "adopt",
+            since = 2,
+            outcome = "lbm",
+            names = "m:fix_exact",
+            impl = "m/init.lua",
+        },
+        {
+            kind = "adopt",
+            since = 2,
+            outcome = "lbm",
+            names = "m:fix_group",
+            impl = "m/init.lua",
+        },
+    },
+}
+--- stderr
+manifest: m: 3 aliases (0 literal, 3 from the dump) in 2 entries; 0 unresolved, 1 chains flattened; 2 adopt, 0 LBM names not declarable

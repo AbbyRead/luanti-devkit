@@ -1,4 +1,8 @@
-"""devkit must not depend on the migrate toolset; only compatibility names remain."""
+"""devkit must not depend on the migrate toolset.
+
+Its name may appear in docs, specs, migration/ and dump.lua's marked section;
+elsewhere only the compatibility names remain.
+"""
 import os
 import re
 import shutil
@@ -15,6 +19,10 @@ COMPAT = re.compile(
     r"|migrate_(project\.json|devkit_lib|selftest|dump|load|fixture)"
     r"|migrate_\(selftest\|dump\|load\|fixture\)|\(devkit\|migrate\)_selftest"
     r'|"migrate_" \.\. rest|to migrate_\*')
+
+# Places that serve the mod by design.
+ALLOWED_DIRS = ("tests/", "spec/", "migration/")
+SECTION = re.compile(r"^-- BEGIN migrate section.*?^-- END migrate section$", re.M | re.S)
 
 # Answers the probes run.sh makes, then saves what the server would have seen.
 FAKE_SERVER = """#!/bin/sh
@@ -35,12 +43,16 @@ class NamesTest(unittest.TestCase):
             self.skipTest("not a git checkout")
         bad = []
         for name in listed.stdout.splitlines():
-            if name.startswith("tests/"):
+            if name.startswith(ALLOWED_DIRS) or name.endswith(".md"):
                 continue
             if "migrate" in name:
                 bad.append(name)
             with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as f:
-                for number, line in enumerate(f, 1):
+                text = f.read()
+                if name == "dump.lua":
+                    # Blank the section but keep the line numbers.
+                    text = SECTION.sub(lambda m: "\n" * m.group().count("\n"), text)
+                for number, line in enumerate(text.splitlines(), 1):
                     if re.search("migrate", COMPAT.sub("", line), re.IGNORECASE):
                         bad.append("%s:%d: %s" % (name, number, line.strip()))
         self.assertEqual(bad, [])

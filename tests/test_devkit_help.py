@@ -30,6 +30,7 @@ OPTIONS = {
     "sweep": ("--compat", "--budget", "--force", "--timeout", "--out"),
     "fetch": ("--all", "--jobs"),
     "sync": (),
+    "migration": (),
     "engine": ("--repo", "--offline", "--refresh", "--no-build", "--rebuild", "--jobs", "--cmake"),
 }
 
@@ -74,6 +75,17 @@ class HelpTest(unittest.TestCase):
             self.assertIn("game selection:\n", listing)
             self.assertIn("--root=DIR", listing)
 
+    def test_migration_dump_help(self):
+        rc, out, err = call(["help", "migration", "dump"])
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("usage: devkit migration dump [--root DIR]", out)
+        listing = out.split("options:\n", 1)[1]
+        for option in ("--timeout", "--compat", "--out"):
+            self.assertRegex(listing, r"(?m)^  %s\b" % option)
+        self.assertIn("game selection:\n", listing)
+        for flag in ("-h", "--help"):
+            self.assertEqual(call(["migration", "dump", flag]), (0, out, ""), flag)
+
     def test_unknown_command_is_named(self):
         for argv, word in ((["frob"], "frob"), (["frob", "--help"], "frob"),
                            (["help", "frob"], "frob"), (["--frob"], "--frob")):
@@ -82,7 +94,8 @@ class HelpTest(unittest.TestCase):
             self.assertIn("devkit: unknown command: %s\n" % word, err)
 
     def test_extra_word_after_help_is_a_usage_error(self):
-        for argv in (["help", "run", "x"], ["help", "scan", "bogus"], ["help", "scan", "index", "x"]):
+        for argv in (["help", "run", "x"], ["help", "scan", "bogus"], ["help", "scan", "index", "x"],
+                     ["help", "migration", "bogus"], ["help", "migration", "dump", "x"]):
             rc, out, err = call(argv)
             self.assertEqual((rc, out), (64, ""), argv)
             self.assertIn("unexpected word: %s\n" % argv[-1], err)

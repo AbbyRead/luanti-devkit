@@ -15,6 +15,7 @@ Paths are relative to the devkit repo:
 | `devkit_run.py` | `devkit run` and `devkit suites`: worktree, outcomes, needs, cleanup. |
 | `devkit_fixture.py` | `devkit fixture`: names, `fixture.sh`, cleanup. |
 | `devkit_sweep.py` | `devkit sweep`: `boot` and `mapgen` per release tag, one table. |
+| `migration/` | `devkit migration`: the command group and `dump`. |
 | `devkit_icon.py` | Version overlay for release icons (ImageMagick). |
 | `devkit_release.py` | `devkit release`: games, worlds (or `--game-only`), ownership checks. |
 | `devkit_installs.py` | `devkit remove` and `devkit update`. |

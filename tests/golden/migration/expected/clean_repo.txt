@@ -1,0 +1,129 @@
+$ alias_lint --root .
+exit 0
+--- stdout
+# Alias lint
+
+Mode: static (no dump). Aliases examined: 1.
+
+## Alias cycles (0)
+
+None.
+
+## Alias chains (0)
+
+None.
+
+## Old name still registered (0)
+
+None.
+
+## Aliases to air / empty name (0)
+
+None.
+
+## Aliases that involve a dropped name (0)
+
+None.
+
+## Conflicting aliases (0)
+
+None.
+
+## register_alias_force uses (0)
+
+None (git grep).
+
+## Not checked
+
+Static mode checks literal `register_alias("a", "b")` calls only. Loop-registered and helper-registered targets were NOT checked, and no alias target was checked for existence. Run `/dump_registry` and pass the JSON for the full lint.
+
+Alias calls with non-literal arguments (0):
+
+
+Findings: 0.
+
+$ converter_lint --root .
+exit 0
+--- stdout
+# Converter lint
+
+
+Findings: 0 errors, 0 warnings.
+
+$ leftover_names names.txt --root .
+exit 1
+--- stdout
+# Leftover old names
+
+Names checked: 5 (0 alias keys skipped: builtin or not `mod:name`). Files read: 2.
+References: 5. Hidden compat (alias call, lbm, entity or helper registration): 0. Ignored via ignore.txt: 0.
+
+## By kind
+
+| Kind | Count |
+| --- | --- |
+| text file | 5 |
+
+## References
+
+| Old name | Location | Kind |
+| --- | --- | --- |
+| `m_a:ign_me` | `names.txt:6` | text file |
+| `m_a:old_item` | `names.txt:3` | text file |
+| `m_a:old_node` | `names.txt:2` | text file |
+| `m_a:old_tool` | `names.txt:4` | text file |
+| `m_a:unused` | `names.txt:5` | text file |
+
+## Names with only hidden compat references (0)
+
+none
+
+## Names with no references (after ignores) (0)
+
+none
+
+$ compat_inventory --root .
+exit 0
+--- stdout
+# Compat inventory
+
+Dumps: none. Source-only mode: no dump flags, targets and callbacks come from source.
+Source: 1 Lua files under mods/ (git ls-files); skipped directories named .git, lua_ls, node_modules, spec, test, tests.
+Summary: LBMs 0 (every load 0, once 0), flagged 0 | stub/legacy entities 0, flagged 0 | join sweeps 0, not repeatable 0 | LBM renames 0, LBMs removed 0, LBMs re-added 0 | migrate checks flagged 0
+
+## LBMs
+
+None found.
+
+## LBM names that changed between dumps
+
+Needs two or more dumps; only 0 given.
+
+## Stub and legacy-namespace entities
+
+None found.
+
+## on_joinplayer sweeps
+
+None found.
+
+0 other on_joinplayer handlers are not sweeps and are not listed.
+
+## Dump migrate section
+
+No dump given: the `migrate` section is not checked.
+
+## Manifest declarations
+
+No active manifest entries (none found, gated off, or --no-manifests).
+
+## Source not matched to a dump entry
+
+None.
+
+## Not verified
+
+- Idempotence is a keyword guess: `no` = adds/removes items, spawns, random, or counter arithmetic; `yes` = only absolute writes (set_node, set_string, set_stack, ...); `unclear` = neither seen. Helpers defined in the same file are followed one level; calls into other files are not.
+- `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
+- Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
+- Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.

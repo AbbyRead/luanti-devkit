@@ -1,0 +1,1540 @@
+$ manifest --root .
+exit 0
+--- stdout
+# Manifest lint
+
+Manifests: 3 (mods/c/migrations.lua, mods/i/migrations.lua, mods/r/migrations.lua).
+Entries: 12 (convert_item 3, rename_entity 3, replace_entity 2, retire 4).
+
+Findings: 0 errors, 1 warnings.
+
+## Warnings
+
+- `mods/r/migrations.lua:19` [visual_default] no visual: the stand-in shows the unknown texture (`migrate add swap` copies the old look)
+
+## Not checked
+
+Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
+
+$ converter_lint --root .
+exit 0
+--- stdout
+# Converter lint
+
+- warning `converter_unguarded` mods/i/migrations.lua:12: i/fix2: `fix2` has no `guard` and is not marked `-- idempotent`
+- warning `converter_unguarded` mods/i/migrations.lua:4: i/fix_gem: `fix_gem` has no `guard` and is not marked `-- idempotent`
+
+Findings: 0 errors, 2 warnings.
+
+$ manifest --root . --ledger write
+exit 0
+--- stdout
+Ledger: migration/lbm_ledger.txt written, 3 names added.
+--- created migration/lbm_ledger.txt
+# Names of the LBMs that migrate registers (one per line), committed so a
+# name cannot vanish unnoticed. Name = migrate:<mod>_<key>_v<rev> (see
+# sweep.lua lbm_name). `manifest.py --ledger write` only ADDS names; remove one
+# by hand, in a reviewed commit, after dropping the converter on purpose.
+# A higher rev of the same converter keeps its older names valid.
+# A line may end with the converter's source hash (`name sha256:...`); a
+# changed converter under the same name warns `converter_changed_same_rev`.
+migrate:i_fix2_v1 sha256:2b7001195ce46a8352ab8d7b6f8221820086aa8b797dccc46fd1c63b29d1b941
+migrate:i_fix_gem_v2 sha256:2b7001195ce46a8352ab8d7b6f8221820086aa8b797dccc46fd1c63b29d1b941
+migrate:i_to_dust_v1 sha256:9081ccf8f0c56e11f8f933c52512d86c5d1a572ac39a291e930d3ad82c9b7940
+
+$ migrate bake --game-version 3 --dry-run
+exit 1
+--- stderr
+migrate bake: not bakeable yet, and a baked world parses no manifest without replaces_baked,
+so these would stop registering. Use --allow-partial to bake the rest anyway:
+  r: 2 retire (recycle needs baked_glue.recycle in migrate_project.json)
+
+$ migrate bake --game-version 3
+exit 1
+--- stderr
+migrate bake: not bakeable yet, and a baked world parses no manifest without replaces_baked,
+so these would stop registering. Use --allow-partial to bake the rest anyway:
+  r: 2 retire (recycle needs baked_glue.recycle in migrate_project.json)
+
+$ bake --root .
+exit 0
+--- stdout
+no baked mod (no migrate_baked.lua under mods/)
+
+$ migrate bake --game-version 3 --allow-partial
+exit 0
+--- stdout
+baked mods/legacy_content: 12 names, game_version 3
+--- created mods/legacy_content/converters/c.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- Copied from mods/c/migrations_code.lua; edit that file.
+
+-- Converters.
+local KNOWN = { a = true }
+
+return {
+    fix_data = function(staticdata)
+        if KNOWN[staticdata] then return staticdata end
+        return nil, "unknown"
+    end,
+}
+--- created mods/legacy_content/converters/i.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- Copied from mods/i/migrations_code.lua; edit that file.
+
+-- Item converters.
+local DUST = "i:dust"
+
+return {
+    fix_gem = function(stack)
+        stack:set_name("i:gem")
+        return stack
+    end,
+    fix2 = function(stack)
+        stack:set_name("i:gem")
+        return stack
+    end,
+    to_dust = function(stack)
+        if stack:get_count() == 7 then error("seven") end
+        return DUST .. " " .. stack:get_count()
+    end,
+}
+--- created mods/legacy_content/init.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- 2 retired names, 6 entity stubs, 3 item converters from 3 manifests.
+
+local mg = rawget(_G, "migrate")
+local skip = mg and mg.is_replaced or function() return false end
+
+local S = core.get_translator("migrate")
+
+-- Show the status line under the description.
+local function with_status(def, recyclable)
+    local status = recyclable and S("Retired. Does nothing. Can be recycled.") or S("Retired. Does nothing.")
+    def.description = def.description .. "\n" .. core.colorize("#0080ffff", status)
+    return def
+end
+
+-- Register an inert stand-in; false when the name is taken.
+local function retire(kind, name, def, recyclable)
+    if core.registered_items[name] then
+        core.log("warning", "[migrate] cannot retire " .. name .. ": already registered")
+        return false
+    end
+    def = with_status(def, recyclable)
+    if kind == "node" then
+        core.register_node(":" .. name, def)
+    else
+        core.register_craftitem(":" .. name, def)
+    end
+    core.log("action", "[migrate] retired " .. kind .. " " .. name)
+    return true
+end
+
+local LOG_INTERVAL = 30 -- seconds between failure lines per entry
+
+local function new_counter()
+    return { failed = 0, last_log = -math.huge }
+end
+
+-- Stand-in for a legacy entity: replaced by `opts.to`, or removed (discard, drop_empty, max_unloaded_time).
+local function register_stub(c, label, name, opts, convert)
+    if core.registered_entities[name] then
+        core.log("warning", "[migrate] " .. label .. ": entity '" .. name .. "' is already registered")
+        return
+    end
+
+    local function fail(msg)
+        c.failed = c.failed + 1
+        local now = os.time()
+        if now - c.last_log >= LOG_INTERVAL then
+            c.last_log = now
+            core.log("warning", "[migrate] " .. label .. ": " .. msg .. " (" .. c.failed .. " failed so far)")
+        end
+    end
+
+    core.register_entity(":" .. name, {
+        initial_properties = { physical = false, pointable = false, is_visible = false },
+        _migrate = label,
+        _name = name,
+        on_activate = function(self, staticdata, dtime_s)
+            self._staticdata = staticdata or ""
+
+            local function drop(why)
+                core.log("action", "[migrate] " .. label .. ": removed legacy entity (" .. why .. ")")
+                self.object:remove()
+            end
+
+            if opts.discard then return drop(opts.discard) end
+            if opts.drop_empty and self._staticdata == "" then return drop("empty staticdata") end
+            if opts.max_unloaded_time and dtime_s and dtime_s > opts.max_unloaded_time then
+                return drop("unloaded too long")
+            end
+
+            local pos = self.object:get_pos()
+            if not pos then return fail("legacy entity has no position, kept") end
+
+            local to, data = opts.to, self._staticdata
+            if convert then
+                local ctx = { pos = pos, label = label, from = name, to = opts.to, dtime_s = dtime_s }
+                local ok, new_data, new_name = pcall(convert, data, ctx)
+                if not ok then return fail("converter failed: " .. tostring(new_data)) end
+                if new_data == nil or new_data == false then
+                    return fail("converter declined" .. (type(new_name) == "string" and (": " .. new_name) or ""))
+                end
+                if type(new_data) ~= "string" then return fail("converter must return a string") end
+                data = new_data
+                if type(new_name) == "string" then to = new_name end
+            end
+
+            local rotation = self.object:get_rotation()
+            local velocity = self.object:get_velocity()
+            local ok, obj = pcall(core.add_entity, pos, to, data)
+            if not ok or not obj or not obj:get_luaentity() then
+                return fail("could not create '" .. tostring(to) .. "', legacy entity kept")
+            end
+
+            if rotation then obj:set_rotation(rotation) end
+            if velocity then obj:set_velocity(velocity) end
+            self.object:remove()
+        end,
+        get_staticdata = function(self)
+            return self._staticdata or ""
+        end,
+    })
+end
+
+local modpath = core.get_modpath(core.get_current_modname())
+local code_c = dofile(modpath .. "/converters/c.lua")
+local code_i = dofile(modpath .. "/converters/i.lua")
+local sweep = dofile(modpath .. "/sweep.lua")
+
+-- Item and inventory conversion: `sweep` is a copy of migrate's sweep.lua, fed the same deps.
+local SWEEP_LOG_INTERVAL = 30 -- seconds between failure lines per entry
+
+local d = {
+    core = core,
+    ItemStack = ItemStack,
+    log = core.log,
+    now = os.time,
+    counters = {},
+    verbose = core.settings:get_bool("migrate_verbose", false),
+    register = {},
+}
+
+-- Mirror of migrate's register.lua counters_for (a test keeps them equal).
+function d.register.counters_for(dd, entry)
+    dd.counters = dd.counters or {}
+    local c = dd.counters[entry.label]
+    if not c then
+        c = { converted = 0, skipped = 0, failed = 0, last_log = -math.huge }
+        dd.counters[entry.label] = c
+    end
+    return c
+end
+
+-- Mirror of migrate's register.lua log_failure.
+function d.register.log_failure(dd, entry, c, msg)
+    c.failed = c.failed + 1
+    local now = dd.now()
+    if now - c.last_log >= SWEEP_LOG_INTERVAL then
+        c.last_log = now
+        dd.log("warning", "[migrate] " .. entry.label .. ": " .. msg .. " (" .. c.failed .. " failed so far)")
+    end
+end
+
+local item_entries = {}
+
+-- Names of an entry that no live entry replaces (`replaces_baked`).
+local function keep(names)
+    local out = {}
+    for _, name in ipairs(names) do
+        if not skip(name) then out[#out + 1] = name end
+    end
+    return out
+end
+
+-- Register one item converter: the join sweep reads `item_entries`; containers get an LBM.
+local function add_item(entry, convert, nodenames)
+    entry.kind, entry.convert_fn = "convert_item", convert
+    item_entries[#item_entries + 1] = entry
+    if #nodenames == 0 then return end
+    -- ":" keeps the "migrate:" name (and its run history) under this mod. The engine
+    -- keeps the colon on the spec, so strip it for Lua readers.
+    local name = sweep.lbm_name(entry)
+    local spec = {
+        label = "migrate: " .. entry.label .. " item conversion",
+        name = ":" .. name,
+        nodenames = nodenames,
+        run_at_every_load = false,
+        action = sweep.lbm_action(d, entry),
+    }
+    local ok, err = pcall(core.register_lbm, spec)
+    if not ok then
+        core.log("warning", "[migrate] " .. entry.label .. ": could not register LBM: " .. tostring(err))
+        return
+    end
+    spec.name = name
+end
+
+-- mods/c/migrations.lua
+-- entity c:old_ent (since 1)
+do
+    local c = new_counter()
+    if not skip("c:old_ent") then
+        register_stub(c, "c/entity c:old_ent", "c:old_ent", { drop_empty = true, to = "c:new_ent" }, code_c.fix_data)
+    end
+end
+-- entity c:plain (since 1)
+do
+    local c = new_counter()
+    if not skip("c:plain") then
+        register_stub(c, "c/entity c:plain", "c:plain", { to = "c:new_ent" })
+    end
+end
+
+-- mods/i/migrations.lua
+-- fix_gem (since 1)
+do
+    local names = keep({ "i:old_gem" })
+    if #names > 0 then
+        add_item({
+            containers = { "i:chest" },
+            key = "fix_gem",
+            label = "i/fix_gem",
+            mod = "i",
+            names = names,
+            rev = 2,
+            since = 1,
+        }, code_i.fix_gem, { "i:chest" })
+    end
+end
+-- to_dust (since 2)
+do
+    local names = keep({ "i:old_dust", "i:old_dust2" })
+    if #names > 0 then
+        add_item({
+            guard = { meta_missing = "fixed" },
+            key = "to_dust",
+            label = "i/to_dust",
+            mod = "i",
+            names = names,
+            rev = 1,
+            since = 2,
+        }, code_i.to_dust, {})
+    end
+end
+-- fix2 (since 3)
+do
+    local names = keep({ "i:old_lone" })
+    if #names > 0 then
+        add_item({ key = "fix2", label = "i/fix2", mod = "i", names = names, rev = 1, since = 3 }, code_i.fix2, {})
+    end
+end
+
+-- mods/r/migrations.lua
+-- r:bare (since 1)
+if not skip("r:bare") then
+    retire("item", "r:bare", {
+        _migrate = "r/r:bare",
+        description = S("(Legacy) @1", "r:bare"),
+        groups = { legacy = 1, not_in_creative_inventory = 1 },
+        inventory_image = "unknown_item.png",
+    }, false)
+end
+-- r:ti (since 1)
+if not skip("r:ti") then
+    retire("item", "r:ti", {
+        _migrate = "r/r:ti",
+        description = S("(Legacy) @1", "r:ti"),
+        groups = { legacy = 1, not_in_creative_inventory = 1 },
+        inventory_image = "t.png",
+        tiles = { "t.png" },
+    }, false)
+end
+-- entity r:visual (since 1)
+do
+    local c = new_counter()
+    if not skip("r:visual") then
+        register_stub(c, "r/entity r:visual", "r:visual", { discard = "drawn elsewhere now" })
+    end
+end
+-- entity r:e1 (since 1)
+do
+    local c = new_counter()
+    if not skip("r:e1") then
+        register_stub(c, "r/entity r:e1", "r:e1", { to = "r:enew" })
+    end
+    if not skip("r:e2") then
+        register_stub(c, "r/entity r:e1", "r:e2", { to = "r:enew" })
+    end
+end
+-- entity r:e3 (since 1)
+do
+    local c = new_counter()
+    if not skip("r:e3") then
+        register_stub(c, "r/entity r:e3", "r:e3", { to = "r:enew" })
+    end
+end
+
+-- Players are swept on join; offline players migrate at their next join.
+core.register_on_joinplayer(function(player)
+    sweep.sweep_player(d, player, sweep.item_entries(item_entries))
+end)
+--- created mods/legacy_content/migrate_baked.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+return {
+    schema = 1,
+    baked_by = "migrate bake 1",
+    game_version = 3,
+    source_hash = "sha256:eee699cadafa918bba5f0036ab4a4e0ef13554bed5b135b39c824f8b2d16d684",
+    names = {
+        "c:old_ent",
+        "c:plain",
+        "i:old_dust",
+        "i:old_dust2",
+        "i:old_gem",
+        "i:old_lone",
+        "r:bare",
+        "r:e1",
+        "r:e2",
+        "r:e3",
+        "r:ti",
+        "r:visual",
+    },
+    lbms = {
+        "migrate:i_fix_gem_v2",
+    },
+    converters = {
+        ["c/fix_data"] = "sha256:efae6d5811ceb4280440f2ad3aea8016a7d3eccb582229f0c72ee70e0dd49526",
+        ["i/fix2"] = "sha256:2b7001195ce46a8352ab8d7b6f8221820086aa8b797dccc46fd1c63b29d1b941",
+        ["i/fix_gem"] = "sha256:2b7001195ce46a8352ab8d7b6f8221820086aa8b797dccc46fd1c63b29d1b941",
+        ["i/to_dust"] = "sha256:9081ccf8f0c56e11f8f933c52512d86c5d1a572ac39a291e930d3ad82c9b7940",
+    },
+}
+--- created mods/legacy_content/mod.conf
+# Generated by `migrate bake`. Do not edit.
+name = legacy_content
+description = Compat aliases, retired stand-ins, entity stubs, converters and item sweeps (generated by migrate bake).
+optional_depends = migrate
+--- created mods/legacy_content/sweep.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- Copied from mods/migrate/sweep.lua; edit that file.
+
+-- Item and inventory conversion: stack converters, player join sweep and the
+-- node inventory LBM action. Pure: everything engine-specific comes in through
+-- `d`, so specs can fake it.
+--
+--   d.ItemStack  fn(stack|string) -> ItemStack   (copy constructor)
+--   d.core       get_meta, add_item, serialize, deserialize
+--   d.log        fn(level, msg)
+--   d.now        fn() -> seconds
+--   d.counters   table<label, counters>   shared with register.lua
+--   d.register   register.lua module (counters_for, log_failure)
+--   d.verbose    boolean?               one log line per converted stack
+--
+-- Rules (luanti-migration-check): copy with ItemStack(stack) before touching
+-- it, so count, wear and metadata survive; split when the new name has a
+-- smaller stack_max; write back only changed slots; never destroy a stack.
+
+local M = {}
+
+M.STAMP_KEY = "migrate:done"
+M.GUARDS = { meta_missing = true, meta_present = true }
+
+local LBM_PREFIX = "migrate:"
+local SUMMARY_INTERVAL = 30 -- seconds between rolling summary lines
+
+---------------------------------------------------------------------------
+-- Entries
+---------------------------------------------------------------------------
+
+---Order for converters of the same name: (since, mod, key).
+---@param entries table[]
+---@return table[] sorted copy
+function M.sorted(entries)
+    local list = {}
+    for i, e in ipairs(entries) do
+        list[i] = e
+    end
+    table.sort(list, function(a, b)
+        if a.since ~= b.since then return a.since < b.since end
+        if a.mod ~= b.mod then return a.mod < b.mod end
+        return a.key < b.key
+    end)
+    return list
+end
+
+---@class migrate.Index
+---@field list table[] entries in run order
+---@field names table<string, true> every old name any entry converts
+
+---Build the lookup used by `convert_stack`. Entries need `names`.
+---@param entries table[]
+---@return migrate.Index
+function M.index(entries)
+    local idx = { list = M.sorted(entries), names = {} }
+    for _, e in ipairs(idx.list) do
+        e.nameset = e.nameset or {}
+        for _, name in ipairs(e.names) do
+            e.nameset[name] = true
+            idx.names[name] = true
+        end
+    end
+    return idx
+end
+
+---Entries of `store_entries` that sweep inventories and are usable.
+---@param store_entries table[]
+---@return table[]
+function M.item_entries(store_entries)
+    local out = {}
+    for _, e in ipairs(store_entries) do
+        if e.kind == "convert_item" and not e.failed and e.convert_fn then out[#out + 1] = e end
+    end
+    return out
+end
+
+---Guard check. Both keys look at item metadata.
+---@param guard table?
+---@param stack ItemStack
+---@return boolean
+function M.guard_ok(guard, stack)
+    if not guard then return true end
+    local meta = stack:get_meta()
+    if guard.meta_missing and meta:contains(guard.meta_missing) then return false end
+    if guard.meta_present and not meta:contains(guard.meta_present) then return false end
+    return true
+end
+
+---@param entry table
+---@return string
+function M.lbm_name(entry)
+    return LBM_PREFIX .. entry.mod .. "_" .. entry.key .. "_v" .. entry.rev
+end
+
+---Container nodes an entry's LBM watches: the game's group plus explicit names.
+---@param entry table
+---@param group string? adapter `container_group`
+---@return string[]
+function M.lbm_nodenames(entry, group)
+    local out, seen = {}, {}
+    local function add(n)
+        if not seen[n] then
+            seen[n] = true
+            out[#out + 1] = n
+        end
+    end
+    if group then add("group:" .. group) end
+    for _, n in ipairs(entry.containers or {}) do
+        add(n)
+    end
+    return out
+end
+
+---------------------------------------------------------------------------
+-- Stacks
+---------------------------------------------------------------------------
+
+local function is_stack(v)
+    if type(v) ~= "table" and type(v) ~= "userdata" then return false end
+    return (pcall(function() return v:get_name() end))
+end
+
+---Run every matching converter on one stack.
+---`where` is passed to converters as part of ctx: kind ("player"|"node"),
+---player, pos, listname, index.
+---Returns a result table: `stack` (new stack, nil when unchanged), `extra`
+---(overflow stacks from a smaller stack_max), `failed` (a converter raised or
+---returned garbage; the original stays).
+---@param d table
+---@param stack ItemStack
+---@param idx migrate.Index
+---@param where table
+---@return { stack: ItemStack?, extra: ItemStack[], failed: boolean }
+function M.convert_stack(d, stack, idx, where)
+    local res = { stack = nil, extra = {}, failed = false }
+    if stack:is_empty() or not idx.names[stack:get_name()] then return res end
+
+    -- `cur` stays the caller's stack until a converter changes it; converters only ever see a copy.
+    local cur = stack
+    local changed = false
+    for _, entry in ipairs(idx.list) do
+        if entry.nameset[cur:get_name()] and M.guard_ok(entry.guard, cur) then
+            local c = d.register.counters_for(d, entry)
+            local before = cur:to_string()
+            local ctx = {
+                label = entry.label,
+                rev = entry.rev,
+                where = where.kind,
+                player = where.player,
+                pos = where.pos,
+                listname = where.listname,
+                index = where.index,
+            }
+            local work = d.ItemStack(cur)
+            local ok, out = pcall(entry.convert_fn, work, ctx)
+            local new
+            if not ok then
+                d.register.log_failure(d, entry, c, "item converter failed: " .. tostring(out))
+                res.failed = true
+            elseif out == nil or out == false then
+                c.skipped = c.skipped + 1
+            elseif type(out) == "string" then
+                new = d.ItemStack(out)
+            elseif is_stack(out) then
+                new = out
+            else
+                d.register.log_failure(d, entry, c, "item converter must return a stack, an itemstring or nil")
+                res.failed = true
+            end
+
+            if new then
+                if new:is_empty() then
+                    -- Never turn a real stack into nothing.
+                    d.register.log_failure(d, entry, c, "item converter returned an empty stack for '" .. before .. "'")
+                    res.failed = true
+                elseif new:to_string() == before then
+                    c.skipped = c.skipped + 1
+                else
+                    cur = new
+                    changed = true
+                    c.converted = c.converted + 1
+                    if not entry.guard and entry.nameset[cur:get_name()] then
+                        c.nonidempotent = (c.nonidempotent or 0) + 1
+                    end
+                    if d.verbose then
+                        local msg = ": '" .. before .. "' -> '" .. cur:to_string() .. "'"
+                        d.log("action", "[migrate] " .. entry.label .. msg)
+                    end
+                end
+            end
+        end
+    end
+
+    if not changed then return res end
+
+    -- A smaller stack_max splits the stack; the rest keeps name, wear and meta.
+    local max = cur:get_stack_max()
+    local count = cur:get_count()
+    if max >= 1 and count > max then
+        while count > max do
+            local rest = d.ItemStack(cur)
+            rest:set_count(math.min(max, count - max))
+            res.extra[#res.extra + 1] = rest
+            count = count - rest:get_count()
+        end
+        cur:set_count(count)
+    end
+    res.stack = cur
+    return res
+end
+
+---Convert every list of an inventory. Writes only changed slots, then places
+---overflow in the same list, then in "main". Returns stats and whatever did
+---not fit (the caller drops it in the world; nothing is destroyed).
+---`inv` needs get_lists, get_size, set_stack, add_item.
+---@param d table
+---@param inv table
+---@param idx migrate.Index
+---@param where table
+---@return { converted: integer, split: integer, failed: integer, visited: integer } stats, ItemStack[] leftover
+function M.sweep_inventory(d, inv, idx, where)
+    local stats = { converted = 0, split = 0, failed = 0, visited = 0 }
+    local lists = inv:get_lists()
+    local names = {}
+    for name in pairs(lists) do
+        names[#names + 1] = name
+    end
+    table.sort(names)
+
+    local rests = {}
+    for _, listname in ipairs(names) do
+        for i, stack in ipairs(lists[listname]) do
+            stats.visited = stats.visited + 1
+            where.listname, where.index = listname, i
+            local res = M.convert_stack(d, stack, idx, where)
+            if res.failed then stats.failed = stats.failed + 1 end
+            if res.stack then
+                if inv:set_stack(listname, i, res.stack) == false then
+                    -- Slot not written: also skip its overflow, or the items would be duplicated.
+                    stats.failed = stats.failed + 1
+                else
+                    stats.converted = stats.converted + 1
+                    for _, rest in ipairs(res.extra) do
+                        rests[#rests + 1] = { list = listname, stack = rest }
+                    end
+                end
+            end
+        end
+    end
+
+    local leftover = {}
+    for _, r in ipairs(rests) do
+        stats.split = stats.split + 1
+        local rest = inv:add_item(r.list, r.stack)
+        if not rest:is_empty() and r.list ~= "main" and inv:get_size("main") > 0 then
+            rest = inv:add_item("main", rest)
+        end
+        if not rest:is_empty() then leftover[#leftover + 1] = rest end
+    end
+    return stats, leftover
+end
+
+---Last resort for overflow: drop it as an item entity. Logs the itemstring
+---when even that fails, so the data is at least in the log.
+---@param d table
+---@param pos table? nil only logs
+---@param leftover ItemStack[]
+---@param who string for the log line
+function M.drop_leftover(d, pos, leftover, who)
+    for _, stack in ipairs(leftover) do
+        local ok, obj = false, nil
+        if pos then ok, obj = pcall(d.core.add_item, pos, stack) end
+        if ok and obj then
+            d.log("action", "[migrate] " .. who .. ": dropped overflow '" .. stack:to_string() .. "' in the world")
+        else
+            d.log("error", "[migrate] " .. who .. ": could not place overflow '" .. stack:to_string() .. "'")
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Rolling summary
+---------------------------------------------------------------------------
+
+local function empty_tally()
+    return { runs = 0, visited = 0, converted = 0, split = 0, failed = 0 }
+end
+
+---Print and reset the tally when due (or `force`). Silent when nothing happened.
+---@param d table
+---@param force boolean?
+function M.flush_summary(d, force)
+    local t = d.tally
+    if not t then return end
+    local now = d.now()
+    if not force and now - t.last < SUMMARY_INTERVAL then return end
+    t.last = now
+    local parts = {}
+    for _, kind in ipairs({ "player", "node" }) do
+        local k = t[kind]
+        if k.converted > 0 or k.failed > 0 or k.split > 0 then
+            parts[#parts + 1] = string.format(
+                "%s: %d runs, %d converted, %d split, %d failed",
+                kind, k.runs, k.converted, k.split, k.failed
+            )
+        end
+        t[kind] = empty_tally()
+    end
+    if #parts > 0 then d.log("action", "[migrate] inventory sweeps: " .. table.concat(parts, "; ")) end
+end
+
+---@param d table
+---@param kind "player"|"node"
+---@param stats table
+local function note_run(d, kind, stats)
+    d.tally = d.tally or { last = d.now(), player = empty_tally(), node = empty_tally() }
+    local k = d.tally[kind]
+    k.runs = k.runs + 1
+    k.visited = k.visited + stats.visited
+    k.converted = k.converted + stats.converted
+    k.split = k.split + stats.split
+    k.failed = k.failed + stats.failed
+    M.flush_summary(d, false)
+end
+
+---------------------------------------------------------------------------
+-- Players
+---------------------------------------------------------------------------
+
+---Stamps: { ["mod#id"] = rev } in player meta. Garbage reads as empty, which
+---only means converters run again (they must be idempotent).
+---@param d table
+---@param meta table
+---@return table<string, integer>
+function M.read_stamp(d, meta)
+    local raw = meta:get_string(M.STAMP_KEY)
+    if raw == "" then return {} end
+    local ok, t = pcall(d.core.deserialize, raw, true)
+    if ok and type(t) == "table" then return t end
+    return {}
+end
+
+---Entries whose rev is above the player's stamp.
+---@param entries table[]
+---@param stamp table<string, integer>
+---@return table[]
+function M.pending(entries, stamp)
+    local out = {}
+    for _, e in ipairs(entries) do
+        local done = stamp[e.label]
+        if type(done) ~= "number" or done < e.rev then out[#out + 1] = e end
+    end
+    return out
+end
+
+---Sweep one player. Never raises. The stamp is written only when nothing failed.
+---@param d table
+---@param player table
+---@param entries table[] from `item_entries`
+---@return boolean ran
+function M.sweep_player(d, player, entries)
+    local ok, ran = pcall(function()
+        local meta = player:get_meta()
+        local stamp = M.read_stamp(d, meta)
+        local todo = M.pending(entries, stamp)
+        if #todo == 0 then return false end
+
+        local inv = player:get_inventory()
+        if not inv then return false end
+
+        local name = player:get_player_name()
+        local stats, leftover = M.sweep_inventory(d, inv, M.index(todo), { kind = "player", player = name })
+        M.drop_leftover(d, player:get_pos(), leftover, "player " .. name)
+
+        if stats.failed == 0 then
+            for _, e in ipairs(todo) do
+                stamp[e.label] = e.rev
+            end
+            meta:set_string(M.STAMP_KEY, d.core.serialize(stamp))
+        end
+        note_run(d, "player", stats)
+        return true
+    end)
+    if not ok then
+        d.log("error", "[migrate] player sweep failed: " .. tostring(ran))
+        return false
+    end
+    return ran
+end
+
+---------------------------------------------------------------------------
+-- Node inventories
+---------------------------------------------------------------------------
+
+---@param pos table
+---@return string
+local function pos_string(pos)
+    return string.format("(%s,%s,%s)", tostring(pos.x), tostring(pos.y), tostring(pos.z))
+end
+
+---LBM action for one entry. Never raises.
+---@param d table
+---@param entry table
+---@return fun(pos: table, node: table, dtime_s: number?)
+function M.lbm_action(d, entry)
+    local idx = M.index({ entry })
+    return function(pos, node)
+        local ok, err = pcall(function()
+            local inv = d.core.get_meta(pos):get_inventory()
+            if not inv then return end
+            local stats, leftover = M.sweep_inventory(d, inv, idx, { kind = "node", pos = pos })
+            M.drop_leftover(d, { x = pos.x, y = pos.y + 1, z = pos.z }, leftover, entry.label)
+            note_run(d, "node", stats)
+        end)
+        if not ok then
+            local c = d.register.counters_for(d, entry)
+            local what = "node sweep at " .. pos_string(pos) .. " (" .. tostring(node and node.name) .. ")"
+            d.register.log_failure(d, entry, c, what .. ": " .. tostring(err))
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- LBM ledger
+---------------------------------------------------------------------------
+
+---Previous ledger plus every `migrate:` LBM that is registered now.
+---Names are never dropped here; `forget` does that on request.
+---@param ledger table<string, true>
+---@param registered table<string, true>
+---@return table<string, true> merged
+function M.ledger_merge(ledger, registered)
+    local out = {}
+    for name in pairs(ledger) do
+        out[name] = true
+    end
+    for name in pairs(registered) do
+        if name:sub(1, #LBM_PREFIX) == LBM_PREFIX then out[name] = true end
+    end
+    return out
+end
+
+return M
+
+$ bake --root .
+exit 0
+--- stdout
+baked mod legacy_content: 12 names; source_hash matches
+
+$ migrate bake --game-version 3
+exit 0
+--- stdout
+baked mods/legacy_content: 14 names, game_version 3
+--- changed mods/legacy_content/init.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- 4 retired names, 6 entity stubs, 3 item converters from 3 manifests.
+
+local mg = rawget(_G, "migrate")
+local skip = mg and mg.is_replaced or function() return false end
+
+local S = core.get_translator("migrate")
+
+-- Show the status line under the description.
+local function with_status(def, recyclable)
+    local status = recyclable and S("Retired. Does nothing. Can be recycled.") or S("Retired. Does nothing.")
+    def.description = def.description .. "\n" .. core.colorize("#0080ffff", status)
+    return def
+end
+
+-- Register an inert stand-in; false when the name is taken.
+local function retire(kind, name, def, recyclable)
+    if core.registered_items[name] then
+        core.log("warning", "[migrate] cannot retire " .. name .. ": already registered")
+        return false
+    end
+    def = with_status(def, recyclable)
+    if kind == "node" then
+        core.register_node(":" .. name, def)
+    else
+        core.register_craftitem(":" .. name, def)
+    end
+    core.log("action", "[migrate] retired " .. kind .. " " .. name)
+    return true
+end
+
+local function check_outputs(name, outputs)
+    for _, entry in ipairs(outputs) do
+        if not core.registered_items[ItemStack(entry):get_name()] then
+            core.log("warning", "[migrate] recycle output of " .. name .. " is not registered: " .. entry)
+        end
+    end
+end
+
+-- Tell migrate what a recipe hands out, as a live retirement does.
+local function record_recycle(name, craft_type, outputs)
+    if mg and mg.retirement then mg.retirement.recycle_state[name] = { type = craft_type, outputs = outputs } end
+end
+
+local LOG_INTERVAL = 30 -- seconds between failure lines per entry
+
+local function new_counter()
+    return { failed = 0, last_log = -math.huge }
+end
+
+-- Stand-in for a legacy entity: replaced by `opts.to`, or removed (discard, drop_empty, max_unloaded_time).
+local function register_stub(c, label, name, opts, convert)
+    if core.registered_entities[name] then
+        core.log("warning", "[migrate] " .. label .. ": entity '" .. name .. "' is already registered")
+        return
+    end
+
+    local function fail(msg)
+        c.failed = c.failed + 1
+        local now = os.time()
+        if now - c.last_log >= LOG_INTERVAL then
+            c.last_log = now
+            core.log("warning", "[migrate] " .. label .. ": " .. msg .. " (" .. c.failed .. " failed so far)")
+        end
+    end
+
+    core.register_entity(":" .. name, {
+        initial_properties = { physical = false, pointable = false, is_visible = false },
+        _migrate = label,
+        _name = name,
+        on_activate = function(self, staticdata, dtime_s)
+            self._staticdata = staticdata or ""
+
+            local function drop(why)
+                core.log("action", "[migrate] " .. label .. ": removed legacy entity (" .. why .. ")")
+                self.object:remove()
+            end
+
+            if opts.discard then return drop(opts.discard) end
+            if opts.drop_empty and self._staticdata == "" then return drop("empty staticdata") end
+            if opts.max_unloaded_time and dtime_s and dtime_s > opts.max_unloaded_time then
+                return drop("unloaded too long")
+            end
+
+            local pos = self.object:get_pos()
+            if not pos then return fail("legacy entity has no position, kept") end
+
+            local to, data = opts.to, self._staticdata
+            if convert then
+                local ctx = { pos = pos, label = label, from = name, to = opts.to, dtime_s = dtime_s }
+                local ok, new_data, new_name = pcall(convert, data, ctx)
+                if not ok then return fail("converter failed: " .. tostring(new_data)) end
+                if new_data == nil or new_data == false then
+                    return fail("converter declined" .. (type(new_name) == "string" and (": " .. new_name) or ""))
+                end
+                if type(new_data) ~= "string" then return fail("converter must return a string") end
+                data = new_data
+                if type(new_name) == "string" then to = new_name end
+            end
+
+            local rotation = self.object:get_rotation()
+            local velocity = self.object:get_velocity()
+            local ok, obj = pcall(core.add_entity, pos, to, data)
+            if not ok or not obj or not obj:get_luaentity() then
+                return fail("could not create '" .. tostring(to) .. "', legacy entity kept")
+            end
+
+            if rotation then obj:set_rotation(rotation) end
+            if velocity then obj:set_velocity(velocity) end
+            self.object:remove()
+        end,
+        get_staticdata = function(self)
+            return self._staticdata or ""
+        end,
+    })
+end
+
+local modpath = core.get_modpath(core.get_current_modname())
+local code_c = dofile(modpath .. "/converters/c.lua")
+local code_i = dofile(modpath .. "/converters/i.lua")
+local sweep = dofile(modpath .. "/sweep.lua")
+
+-- Item and inventory conversion: `sweep` is a copy of migrate's sweep.lua, fed the same deps.
+local SWEEP_LOG_INTERVAL = 30 -- seconds between failure lines per entry
+
+local d = {
+    core = core,
+    ItemStack = ItemStack,
+    log = core.log,
+    now = os.time,
+    counters = {},
+    verbose = core.settings:get_bool("migrate_verbose", false),
+    register = {},
+}
+
+-- Mirror of migrate's register.lua counters_for (a test keeps them equal).
+function d.register.counters_for(dd, entry)
+    dd.counters = dd.counters or {}
+    local c = dd.counters[entry.label]
+    if not c then
+        c = { converted = 0, skipped = 0, failed = 0, last_log = -math.huge }
+        dd.counters[entry.label] = c
+    end
+    return c
+end
+
+-- Mirror of migrate's register.lua log_failure.
+function d.register.log_failure(dd, entry, c, msg)
+    c.failed = c.failed + 1
+    local now = dd.now()
+    if now - c.last_log >= SWEEP_LOG_INTERVAL then
+        c.last_log = now
+        dd.log("warning", "[migrate] " .. entry.label .. ": " .. msg .. " (" .. c.failed .. " failed so far)")
+    end
+end
+
+local item_entries = {}
+
+-- Names of an entry that no live entry replaces (`replaces_baked`).
+local function keep(names)
+    local out = {}
+    for _, name in ipairs(names) do
+        if not skip(name) then out[#out + 1] = name end
+    end
+    return out
+end
+
+-- Register one item converter: the join sweep reads `item_entries`; containers get an LBM.
+local function add_item(entry, convert, nodenames)
+    entry.kind, entry.convert_fn = "convert_item", convert
+    item_entries[#item_entries + 1] = entry
+    if #nodenames == 0 then return end
+    -- ":" keeps the "migrate:" name (and its run history) under this mod. The engine
+    -- keeps the colon on the spec, so strip it for Lua readers.
+    local name = sweep.lbm_name(entry)
+    local spec = {
+        label = "migrate: " .. entry.label .. " item conversion",
+        name = ":" .. name,
+        nodenames = nodenames,
+        run_at_every_load = false,
+        action = sweep.lbm_action(d, entry),
+    }
+    local ok, err = pcall(core.register_lbm, spec)
+    if not ok then
+        core.log("warning", "[migrate] " .. entry.label .. ": could not register LBM: " .. tostring(err))
+        return
+    end
+    spec.name = name
+end
+
+-- mods/c/migrations.lua
+-- entity c:old_ent (since 1)
+do
+    local c = new_counter()
+    if not skip("c:old_ent") then
+        register_stub(c, "c/entity c:old_ent", "c:old_ent", { drop_empty = true, to = "c:new_ent" }, code_c.fix_data)
+    end
+end
+-- entity c:plain (since 1)
+do
+    local c = new_counter()
+    if not skip("c:plain") then
+        register_stub(c, "c/entity c:plain", "c:plain", { to = "c:new_ent" })
+    end
+end
+
+-- mods/i/migrations.lua
+-- fix_gem (since 1)
+do
+    local names = keep({ "i:old_gem" })
+    if #names > 0 then
+        add_item({
+            containers = { "i:chest" },
+            key = "fix_gem",
+            label = "i/fix_gem",
+            mod = "i",
+            names = names,
+            rev = 2,
+            since = 1,
+        }, code_i.fix_gem, { "i:chest" })
+    end
+end
+-- to_dust (since 2)
+do
+    local names = keep({ "i:old_dust", "i:old_dust2" })
+    if #names > 0 then
+        add_item({
+            guard = { meta_missing = "fixed" },
+            key = "to_dust",
+            label = "i/to_dust",
+            mod = "i",
+            names = names,
+            rev = 1,
+            since = 2,
+        }, code_i.to_dust, {})
+    end
+end
+-- fix2 (since 3)
+do
+    local names = keep({ "i:old_lone" })
+    if #names > 0 then
+        add_item({ key = "fix2", label = "i/fix2", mod = "i", names = names, rev = 1, since = 3 }, code_i.fix2, {})
+    end
+end
+
+-- mods/r/migrations.lua
+-- r:ele (since 1)
+if not skip("r:ele") then
+    if retire("node", "r:ele", {
+        _migrate = "r/r:ele",
+        description = S("(Legacy) @1", "Ele Fab"),
+        groups = { cracky = 2, legacy = 1, not_in_creative_inventory = 1 },
+        light_source = 14,
+        sunlight_propagates = true,
+        tiles = {
+            "top.png",
+            "top.png",
+            {
+                animation = { aspect_h = 16, aspect_w = 16, length = 1, type = "vertical_frames" },
+                name = "side.png",
+            },
+        },
+    }, true) then
+        core.register_on_mods_loaded(function()
+            check_outputs("r:ele", { "r:a 2", "r:b", "r:plain 3" })
+            register_recycle("r:ele", "grinding", { "r:a 2", "r:b", "r:plain 3" })
+            record_recycle("r:ele", "grinding", { "r:a 2", "r:b", "r:plain 3" })
+        end)
+    end
+end
+-- r:disk (since 1)
+if not skip("r:disk") then
+    if retire("item", "r:disk", {
+        _migrate = "r/r:disk",
+        description = S("(Legacy) @1", "r:disk"),
+        groups = { legacy = 1, not_in_creative_inventory = 1 },
+        inventory_image = "disk.png",
+    }, true) then
+        core.register_on_mods_loaded(function()
+            check_outputs("r:disk", { "r:dust 2" })
+            register_recycle("r:disk", "crushing", { "r:dust 2" })
+            record_recycle("r:disk", "crushing", { "r:dust 2" })
+        end)
+    end
+end
+-- r:bare (since 1)
+if not skip("r:bare") then
+    retire("item", "r:bare", {
+        _migrate = "r/r:bare",
+        description = S("(Legacy) @1", "r:bare"),
+        groups = { legacy = 1, not_in_creative_inventory = 1 },
+        inventory_image = "unknown_item.png",
+    }, false)
+end
+-- r:ti (since 1)
+if not skip("r:ti") then
+    retire("item", "r:ti", {
+        _migrate = "r/r:ti",
+        description = S("(Legacy) @1", "r:ti"),
+        groups = { legacy = 1, not_in_creative_inventory = 1 },
+        inventory_image = "t.png",
+        tiles = { "t.png" },
+    }, false)
+end
+-- entity r:visual (since 1)
+do
+    local c = new_counter()
+    if not skip("r:visual") then
+        register_stub(c, "r/entity r:visual", "r:visual", { discard = "drawn elsewhere now" })
+    end
+end
+-- entity r:e1 (since 1)
+do
+    local c = new_counter()
+    if not skip("r:e1") then
+        register_stub(c, "r/entity r:e1", "r:e1", { to = "r:enew" })
+    end
+    if not skip("r:e2") then
+        register_stub(c, "r/entity r:e1", "r:e2", { to = "r:enew" })
+    end
+end
+-- entity r:e3 (since 1)
+do
+    local c = new_counter()
+    if not skip("r:e3") then
+        register_stub(c, "r/entity r:e3", "r:e3", { to = "r:enew" })
+    end
+end
+
+-- Players are swept on join; offline players migrate at their next join.
+core.register_on_joinplayer(function(player)
+    sweep.sweep_player(d, player, sweep.item_entries(item_entries))
+end)
+--- changed mods/legacy_content/migrate_baked.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+return {
+    schema = 1,
+    baked_by = "migrate bake 1",
+    game_version = 3,
+    source_hash = "sha256:eee699cadafa918bba5f0036ab4a4e0ef13554bed5b135b39c824f8b2d16d684",
+    names = {
+        "c:old_ent",
+        "c:plain",
+        "i:old_dust",
+        "i:old_dust2",
+        "i:old_gem",
+        "i:old_lone",
+        "r:bare",
+        "r:disk",
+        "r:e1",
+        "r:e2",
+        "r:e3",
+        "r:ele",
+        "r:ti",
+        "r:visual",
+    },
+    lbms = {
+        "migrate:i_fix_gem_v2",
+    },
+    converters = {
+        ["c/fix_data"] = "sha256:efae6d5811ceb4280440f2ad3aea8016a7d3eccb582229f0c72ee70e0dd49526",
+        ["i/fix2"] = "sha256:2b7001195ce46a8352ab8d7b6f8221820086aa8b797dccc46fd1c63b29d1b941",
+        ["i/fix_gem"] = "sha256:2b7001195ce46a8352ab8d7b6f8221820086aa8b797dccc46fd1c63b29d1b941",
+        ["i/to_dust"] = "sha256:9081ccf8f0c56e11f8f933c52512d86c5d1a572ac39a291e930d3ad82c9b7940",
+    },
+}
+
+$ bake --root .
+exit 0
+--- stdout
+baked mod legacy_content: 14 names; source_hash matches
+
+$ migrate bake --game-version 3 --no-guard
+exit 0
+--- stdout
+baked mods/legacy_content: 14 names, game_version 3, no guard
+--- changed mods/legacy_content/init.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- 4 retired names, 6 entity stubs, 3 item converters from 3 manifests.
+
+local S = core.get_translator("migrate")
+
+-- Show the status line under the description.
+local function with_status(def, recyclable)
+    local status = recyclable and S("Retired. Does nothing. Can be recycled.") or S("Retired. Does nothing.")
+    def.description = def.description .. "\n" .. core.colorize("#0080ffff", status)
+    return def
+end
+
+-- Register an inert stand-in; false when the name is taken.
+local function retire(kind, name, def, recyclable)
+    if core.registered_items[name] then
+        core.log("warning", "[migrate] cannot retire " .. name .. ": already registered")
+        return false
+    end
+    def = with_status(def, recyclable)
+    if kind == "node" then
+        core.register_node(":" .. name, def)
+    else
+        core.register_craftitem(":" .. name, def)
+    end
+    core.log("action", "[migrate] retired " .. kind .. " " .. name)
+    return true
+end
+
+local function check_outputs(name, outputs)
+    for _, entry in ipairs(outputs) do
+        if not core.registered_items[ItemStack(entry):get_name()] then
+            core.log("warning", "[migrate] recycle output of " .. name .. " is not registered: " .. entry)
+        end
+    end
+end
+
+local LOG_INTERVAL = 30 -- seconds between failure lines per entry
+
+local function new_counter()
+    return { failed = 0, last_log = -math.huge }
+end
+
+-- Stand-in for a legacy entity: replaced by `opts.to`, or removed (discard, drop_empty, max_unloaded_time).
+local function register_stub(c, label, name, opts, convert)
+    if core.registered_entities[name] then
+        core.log("warning", "[migrate] " .. label .. ": entity '" .. name .. "' is already registered")
+        return
+    end
+
+    local function fail(msg)
+        c.failed = c.failed + 1
+        local now = os.time()
+        if now - c.last_log >= LOG_INTERVAL then
+            c.last_log = now
+            core.log("warning", "[migrate] " .. label .. ": " .. msg .. " (" .. c.failed .. " failed so far)")
+        end
+    end
+
+    core.register_entity(":" .. name, {
+        initial_properties = { physical = false, pointable = false, is_visible = false },
+        _migrate = label,
+        _name = name,
+        on_activate = function(self, staticdata, dtime_s)
+            self._staticdata = staticdata or ""
+
+            local function drop(why)
+                core.log("action", "[migrate] " .. label .. ": removed legacy entity (" .. why .. ")")
+                self.object:remove()
+            end
+
+            if opts.discard then return drop(opts.discard) end
+            if opts.drop_empty and self._staticdata == "" then return drop("empty staticdata") end
+            if opts.max_unloaded_time and dtime_s and dtime_s > opts.max_unloaded_time then
+                return drop("unloaded too long")
+            end
+
+            local pos = self.object:get_pos()
+            if not pos then return fail("legacy entity has no position, kept") end
+
+            local to, data = opts.to, self._staticdata
+            if convert then
+                local ctx = { pos = pos, label = label, from = name, to = opts.to, dtime_s = dtime_s }
+                local ok, new_data, new_name = pcall(convert, data, ctx)
+                if not ok then return fail("converter failed: " .. tostring(new_data)) end
+                if new_data == nil or new_data == false then
+                    return fail("converter declined" .. (type(new_name) == "string" and (": " .. new_name) or ""))
+                end
+                if type(new_data) ~= "string" then return fail("converter must return a string") end
+                data = new_data
+                if type(new_name) == "string" then to = new_name end
+            end
+
+            local rotation = self.object:get_rotation()
+            local velocity = self.object:get_velocity()
+            local ok, obj = pcall(core.add_entity, pos, to, data)
+            if not ok or not obj or not obj:get_luaentity() then
+                return fail("could not create '" .. tostring(to) .. "', legacy entity kept")
+            end
+
+            if rotation then obj:set_rotation(rotation) end
+            if velocity then obj:set_velocity(velocity) end
+            self.object:remove()
+        end,
+        get_staticdata = function(self)
+            return self._staticdata or ""
+        end,
+    })
+end
+
+local modpath = core.get_modpath(core.get_current_modname())
+local code_c = dofile(modpath .. "/converters/c.lua")
+local code_i = dofile(modpath .. "/converters/i.lua")
+local sweep = dofile(modpath .. "/sweep.lua")
+
+-- Item and inventory conversion: `sweep` is a copy of migrate's sweep.lua, fed the same deps.
+local SWEEP_LOG_INTERVAL = 30 -- seconds between failure lines per entry
+
+local d = {
+    core = core,
+    ItemStack = ItemStack,
+    log = core.log,
+    now = os.time,
+    counters = {},
+    verbose = core.settings:get_bool("migrate_verbose", false),
+    register = {},
+}
+
+-- Mirror of migrate's register.lua counters_for (a test keeps them equal).
+function d.register.counters_for(dd, entry)
+    dd.counters = dd.counters or {}
+    local c = dd.counters[entry.label]
+    if not c then
+        c = { converted = 0, skipped = 0, failed = 0, last_log = -math.huge }
+        dd.counters[entry.label] = c
+    end
+    return c
+end
+
+-- Mirror of migrate's register.lua log_failure.
+function d.register.log_failure(dd, entry, c, msg)
+    c.failed = c.failed + 1
+    local now = dd.now()
+    if now - c.last_log >= SWEEP_LOG_INTERVAL then
+        c.last_log = now
+        dd.log("warning", "[migrate] " .. entry.label .. ": " .. msg .. " (" .. c.failed .. " failed so far)")
+    end
+end
+
+local item_entries = {}
+
+-- Register one item converter: the join sweep reads `item_entries`; containers get an LBM.
+local function add_item(entry, convert, nodenames)
+    entry.kind, entry.convert_fn = "convert_item", convert
+    item_entries[#item_entries + 1] = entry
+    if #nodenames == 0 then return end
+    -- ":" keeps the "migrate:" name (and its run history) under this mod. The engine
+    -- keeps the colon on the spec, so strip it for Lua readers.
+    local name = sweep.lbm_name(entry)
+    local spec = {
+        label = "migrate: " .. entry.label .. " item conversion",
+        name = ":" .. name,
+        nodenames = nodenames,
+        run_at_every_load = false,
+        action = sweep.lbm_action(d, entry),
+    }
+    local ok, err = pcall(core.register_lbm, spec)
+    if not ok then
+        core.log("warning", "[migrate] " .. entry.label .. ": could not register LBM: " .. tostring(err))
+        return
+    end
+    spec.name = name
+end
+
+-- mods/c/migrations.lua
+-- entity c:old_ent (since 1)
+do
+    local c = new_counter()
+    register_stub(c, "c/entity c:old_ent", "c:old_ent", { drop_empty = true, to = "c:new_ent" }, code_c.fix_data)
+end
+-- entity c:plain (since 1)
+do
+    local c = new_counter()
+    register_stub(c, "c/entity c:plain", "c:plain", { to = "c:new_ent" })
+end
+
+-- mods/i/migrations.lua
+-- fix_gem (since 1)
+add_item({
+    containers = { "i:chest" },
+    key = "fix_gem",
+    label = "i/fix_gem",
+    mod = "i",
+    names = { "i:old_gem" },
+    rev = 2,
+    since = 1,
+}, code_i.fix_gem, { "i:chest" })
+-- to_dust (since 2)
+add_item({
+    guard = { meta_missing = "fixed" },
+    key = "to_dust",
+    label = "i/to_dust",
+    mod = "i",
+    names = { "i:old_dust", "i:old_dust2" },
+    rev = 1,
+    since = 2,
+}, code_i.to_dust, {})
+-- fix2 (since 3)
+add_item({ key = "fix2", label = "i/fix2", mod = "i", names = { "i:old_lone" }, rev = 1, since = 3 }, code_i.fix2, {})
+
+-- mods/r/migrations.lua
+-- r:ele (since 1)
+if retire("node", "r:ele", {
+    _migrate = "r/r:ele",
+    description = S("(Legacy) @1", "Ele Fab"),
+    groups = { cracky = 2, legacy = 1, not_in_creative_inventory = 1 },
+    light_source = 14,
+    sunlight_propagates = true,
+    tiles = {
+        "top.png",
+        "top.png",
+        {
+            animation = { aspect_h = 16, aspect_w = 16, length = 1, type = "vertical_frames" },
+            name = "side.png",
+        },
+    },
+}, true) then
+    core.register_on_mods_loaded(function()
+        check_outputs("r:ele", { "r:a 2", "r:b", "r:plain 3" })
+        register_recycle("r:ele", "grinding", { "r:a 2", "r:b", "r:plain 3" })
+    end)
+end
+-- r:disk (since 1)
+if retire("item", "r:disk", {
+    _migrate = "r/r:disk",
+    description = S("(Legacy) @1", "r:disk"),
+    groups = { legacy = 1, not_in_creative_inventory = 1 },
+    inventory_image = "disk.png",
+}, true) then
+    core.register_on_mods_loaded(function()
+        check_outputs("r:disk", { "r:dust 2" })
+        register_recycle("r:disk", "crushing", { "r:dust 2" })
+    end)
+end
+-- r:bare (since 1)
+retire("item", "r:bare", {
+    _migrate = "r/r:bare",
+    description = S("(Legacy) @1", "r:bare"),
+    groups = { legacy = 1, not_in_creative_inventory = 1 },
+    inventory_image = "unknown_item.png",
+}, false)
+-- r:ti (since 1)
+retire("item", "r:ti", {
+    _migrate = "r/r:ti",
+    description = S("(Legacy) @1", "r:ti"),
+    groups = { legacy = 1, not_in_creative_inventory = 1 },
+    inventory_image = "t.png",
+    tiles = { "t.png" },
+}, false)
+-- entity r:visual (since 1)
+do
+    local c = new_counter()
+    register_stub(c, "r/entity r:visual", "r:visual", { discard = "drawn elsewhere now" })
+end
+-- entity r:e1 (since 1)
+do
+    local c = new_counter()
+    register_stub(c, "r/entity r:e1", "r:e1", { to = "r:enew" })
+    register_stub(c, "r/entity r:e1", "r:e2", { to = "r:enew" })
+end
+-- entity r:e3 (since 1)
+do
+    local c = new_counter()
+    register_stub(c, "r/entity r:e3", "r:e3", { to = "r:enew" })
+end
+
+-- Players are swept on join; offline players migrate at their next join.
+core.register_on_joinplayer(function(player)
+    sweep.sweep_player(d, player, sweep.item_entries(item_entries))
+end)
+--- changed mods/legacy_content/mod.conf
+# Generated by `migrate bake`. Do not edit.
+name = legacy_content
+description = Compat aliases, retired stand-ins, entity stubs, converters and item sweeps (generated by migrate bake).
+
+$ bake --root .
+exit 0
+--- stdout
+baked mod legacy_content: 14 names; source_hash matches

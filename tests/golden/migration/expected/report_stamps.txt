@@ -1,0 +1,71 @@
+$ report_freshness --repo . --reports migration/reports
+exit 1
+--- stdout
+Report stamps: 1 current, 1 stale, 1 no stamp, 1 unverifiable (HEAD <HEAD2>, 4 reports)
+
+STALE: recorded revision differs from HEAD; the report may describe old code (1)
+  stale.md                     recorded <HEAD1>, 1 commit(s) behind HEAD
+
+WARNING, NO STAMP: cannot tell which revision these came from (1)
+  unstamped.md                 no stamp line or repo_head field
+
+WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
+  unavailable.json             stamp is unavailable (generated without git)
+
+Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
+  (no known generator for these files; see mods/migrate/tools/README.md)
+  (re-run this check afterwards: mods/migrate/tools/report_freshness.py)
+
+$ report_freshness --repo . --reports migration/reports --exact
+exit 1
+--- stdout
+Report stamps: 1 current, 1 stale, 1 no stamp, 1 unverifiable (HEAD <HEAD2>, 4 reports)
+
+STALE: recorded revision differs from HEAD; the report may describe old code (1)
+  stale.md                     recorded <HEAD1>, 1 commit(s) behind HEAD
+
+WARNING, NO STAMP: cannot tell which revision these came from (1)
+  unstamped.md                 no stamp line or repo_head field
+
+WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
+  unavailable.json             stamp is unavailable (generated without git)
+
+Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
+  (no known generator for these files; see mods/migrate/tools/README.md)
+  (re-run this check afterwards: mods/migrate/tools/report_freshness.py)
+
+$ report_freshness --repo . --reports migration/reports --strict
+exit 1
+--- stdout
+Report stamps: 1 current, 1 stale, 1 no stamp, 1 unverifiable (HEAD <HEAD2>, 4 reports)
+
+STALE: recorded revision differs from HEAD; the report may describe old code (1)
+  stale.md                     recorded <HEAD1>, 1 commit(s) behind HEAD
+
+WARNING, NO STAMP: cannot tell which revision these came from (1)
+  unstamped.md                 no stamp line or repo_head field
+
+WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
+  unavailable.json             stamp is unavailable (generated without git)
+
+Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
+  (no known generator for these files; see mods/migrate/tools/README.md)
+  (re-run this check afterwards: mods/migrate/tools/report_freshness.py --strict)
+
+$ report_freshness --repo . --reports migration/reports --warn-only
+exit 0
+--- stdout
+Report stamps: 1 current, 1 stale, 1 no stamp, 1 unverifiable (HEAD <HEAD2>, 4 reports)
+
+STALE: recorded revision differs from HEAD; the report may describe old code (1)
+  stale.md                     recorded <HEAD1>, 1 commit(s) behind HEAD
+
+WARNING, NO STAMP: cannot tell which revision these came from (1)
+  unstamped.md                 no stamp line or repo_head field
+
+WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
+  unavailable.json             stamp is unavailable (generated without git)
+
+Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
+  (no known generator for these files; see mods/migrate/tools/README.md)
+  (re-run this check afterwards: mods/migrate/tools/report_freshness.py)

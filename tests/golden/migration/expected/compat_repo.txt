@@ -1,0 +1,398 @@
+$ compat_inventory --root .
+exit 1
+--- stdout
+# Compat inventory
+
+Dumps: none. Source-only mode: no dump flags, targets and callbacks come from source.
+Source: 3 Lua files under mods/ (git ls-files); skipped directories named .git, lua_ls, node_modules, spec, test, tests.
+Summary: LBMs 10 (every load 4, once 6), flagged 8 | stub/legacy entities 5, flagged 3 | join sweeps 3, not repeatable 1 | LBM renames 0, LBMs removed 0, LBMs re-added 0 | migrate checks flagged 0
+
+## LBMs
+
+| Name | Mod | Targets | Every load | Idempotent-looking | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_lbm | m_lbm | m:keep | false | unclear (no writes seen) | mods/m_lbm/init.lua:35 | ONCE? |
+| m:convert_v2 | m_lbm | m:legacy | false | yes (absolute writes: remove_node) | mods/m_lbm/init.lua:54 | ONCE? |
+| m:fix_a2 | m_lbm | m:b, m:c | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:63 | ONCE? |
+| m:fix_brand_new | m_lbm | m:brand_new | false | yes (absolute writes: set_string) | mods/m_lbm/init.lua:91 | ONCE? |
+| m:fix_ghost | m_lbm | m:ghost | true | no (not repeatable: get_int) | mods/m_lbm/init.lua:81 | EVERYLOAD-NONIDEM |
+| m:fix_retired | m_lbm | m:retired_node | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:72 | ONCE? |
+| m:fix_state | m_lbm | m:old_switch | false | yes (absolute writes: swap_node) | mods/m_lbm/init.lua:4 | ONCE? |
+| m:give_items | m_lbm | group:giver | true | no (not repeatable: add_item) | mods/m_lbm/init.lua:13 | EVERYLOAD-NONIDEM |
+| m:respawn_entity | m_lbm | m:keep | true | unclear (spawns an entity but looks up or removes existing ones first, check) | mods/m_lbm/init.lua:23 | - |
+| m:with_helper | m_lbm | m:keep | true | yes (absolute writes: set_string via reset_meta) | mods/m_lbm/init.lua:45 | - |
+
+## LBM names that changed between dumps
+
+Needs two or more dumps; only 0 given.
+
+## Stub and legacy-namespace entities
+
+| Name | Kind | Detected by | Callbacks | Properties | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_stub | stub | on_activate removes the object at top level | on_activate,on_blast | physical=unset pointable=unset is_visible=unset | mods/m_ent/init.lua:20 | pointable!=false (unset, engine default true); is_visible!=false (unset, engine default true) |
+| m:stub_clean | stub | on_activate removes the object at top level | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:4 | - |
+| m:stub_sloppy | stub | on_activate removes the object at top level | on_activate | physical=true pointable=expr is_visible=unset | mods/m_ent/init.lua:12 | physical!=false (true); pointable!=false (not a literal, check); is_visible!=false (unset, engine default true) |
+| old:converter | stub | on_activate removes the object at top level; registered in another mod's namespace (leading ':') | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:28 | - |
+| old:full | legacy-namespace entity | registered in another mod's namespace (leading ':') | get_staticdata,on_activate,on_step | - | mods/m_ent/init.lua:57 | FULL-COPY (legacy name carries a full entity, not a stub) |
+
+## on_joinplayer sweeps
+
+| Kind | Where | Names touched | Idempotent-looking |
+| --- | --- | --- | --- |
+| inventory sweep | mods/m_join/init.lua:12 | - | yes (absolute writes: set_name, set_stack via migrate) |
+| inventory sweep | mods/m_join/init.lua:27 | m:broken, m:coin | no (not repeatable: add_item, remove_item) |
+| player meta migration (looks like) | mods/m_join/init.lua:29 | - | yes (absolute writes: set_string) |
+
+2 other on_joinplayer handlers are not sweeps and are not listed.
+
+## Dump migrate section
+
+No dump given: the `migrate` section is not checked.
+
+## Manifest declarations
+
+No active manifest entries (none found, gated off, or --no-manifests).
+
+## Source not matched to a dump entry
+
+- `register_lbm` at mods/m_lbm/init.lua:101: name is not a literal (loop or helper); its LBMs show as `no literal register_lbm`
+- `register_entity` at mods/m_ent/init.lua:60: name is not a literal
+
+## Not verified
+
+- Idempotence is a keyword guess: `no` = adds/removes items, spawns, random, or counter arithmetic; `yes` = only absolute writes (set_node, set_string, set_stack, ...); `unclear` = neither seen. Helpers defined in the same file are followed one level; calls into other files are not.
+- `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
+- Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
+- Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
+
+$ compat_inventory dumps/registry_old.json dumps/registry_new.json --root . --keep-order
+exit 1
+--- stdout
+# Compat inventory
+
+Dumps (oldest first, last = current): old, new.
+Dump order kept as given (--keep-order).
+Source: 3 Lua files under mods/ (git ls-files); skipped directories named .git, lua_ls, node_modules, spec, test, tests.
+Summary: LBMs 12 (every load 4, once 8), flagged 9 | stub/legacy entities 8, flagged 6 | join sweeps 3, not repeatable 1 | LBM renames 2, LBMs removed 1, LBMs re-added 0 | migrate checks flagged 0
+
+## LBMs
+
+| Name | Mod | Targets | Every load | Idempotent-looking | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_lbm | m_lbm | m:keep | false | unclear (no writes seen) | mods/m_lbm/init.lua:35 | ONCE-LEGACY (targets existed in old) |
+| m:convert_v2 | m_lbm | m:legacy | false | yes (absolute writes: remove_node) | mods/m_lbm/init.lua:54 | ONCE-LEGACY (targets existed in old); RENAMED from m:convert_v1 |
+| m:fix_a2 | m_lbm | m:b, m:c | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:63 | ONCE-LEGACY (targets existed in old); RENAMED from m:fix_a (targets overlap) |
+| m:fix_brand_new | m_lbm | m:brand_new | false | yes (absolute writes: set_string) | mods/m_lbm/init.lua:91 | - |
+| m:fix_ghost | m_lbm | m:ghost | true | no (not repeatable: get_int) | mods/m_lbm/init.lua:81 | EVERYLOAD-NONIDEM; TARGET-UNREGISTERED m:ghost (missing) |
+| m:fix_retired | m_lbm | m:retired_node | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:72 | ONCE-LEGACY (targets existed in old); TARGET-UNREGISTERED m:retired_node (aliased) |
+| m:fix_state | m_lbm | m:old_switch | false | yes (absolute writes: swap_node) | mods/m_lbm/init.lua:4 | ONCE-LEGACY (targets existed in old) |
+| m:give_items | m_lbm | group:giver | true | no (not repeatable: add_item) | mods/m_lbm/init.lua:13 | EVERYLOAD-NONIDEM; TARGET-UNREGISTERED group:giver (matches nothing) |
+| m:loop_a | m_lbm | m:keep | false | unknown (no literal register_lbm) | - | ONCE-LEGACY (targets existed in old) |
+| m:loop_b | m_lbm | m:keep | false | unknown (no literal register_lbm) | - | ONCE-LEGACY (targets existed in old) |
+| m:respawn_entity | m_lbm | m:keep | true | unclear (spawns an entity but looks up or removes existing ones first, check) | mods/m_lbm/init.lua:23 | - |
+| m:with_helper | m_lbm | m:keep | true | yes (absolute writes: set_string via reset_meta) | mods/m_lbm/init.lua:45 | - |
+
+## LBM names that changed between dumps
+
+A renamed once-LBM runs again on every block that already ran the old one. Pairs share a mod and at least one target and have similar names.
+
+| Old name | New name | Match | Dumps |
+| --- | --- | --- | --- |
+| m:fix_a | m:fix_a2 | targets overlap | old -> new |
+| m:convert_v1 | m:convert_v2 | same targets | old -> new |
+
+Removed with no matching new LBM (old blocks lose that conversion; check it is not needed):
+
+| Name | Targets | Dumps |
+| --- | --- | --- |
+| m:obsolete_cleanup | m:keep | old -> new |
+
+
+## Stub and legacy-namespace entities
+
+| Name | Kind | Detected by | Callbacks | Properties | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_stub | stub | on_activate removes the object at top level | on_activate,on_blast | physical=unset pointable=unset is_visible=unset | mods/m_ent/init.lua:20 | pointable!=false (unset, engine default true); is_visible!=false (unset, engine default true) |
+| m:dyn_x | stub | only on_activate (no source found, possible stub) | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:quiet_ghost | stub | only on_activate (no source found, possible stub) | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:shrunk | stub | callbacks shrank between dumps | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:stub_clean | stub | on_activate removes the object at top level | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:4 | - |
+| m:stub_sloppy | stub | on_activate removes the object at top level | on_activate | physical=true pointable=expr is_visible=unset | mods/m_ent/init.lua:12 | physical!=false (true); pointable!=false (not a literal, check); is_visible!=false (unset, engine default true) |
+| old:converter | stub | on_activate removes the object at top level; registered in another mod's namespace (by old_mod) | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:28 | - |
+| old:full | legacy-namespace entity | registered in another mod's namespace (by old_mod) | get_staticdata,on_activate,on_step | - | mods/m_ent/init.lua:57 | FULL-COPY (legacy name carries a full entity, not a stub) |
+
+## on_joinplayer sweeps
+
+| Kind | Where | Names touched | Idempotent-looking |
+| --- | --- | --- | --- |
+| inventory sweep | mods/m_join/init.lua:12 | - | yes (absolute writes: set_name, set_stack via migrate) |
+| inventory sweep | mods/m_join/init.lua:27 | m:broken, m:coin | no (not repeatable: add_item, remove_item) |
+| player meta migration (looks like) | mods/m_join/init.lua:29 | - | yes (absolute writes: set_string) |
+
+2 other on_joinplayer handlers are not sweeps and are not listed.
+
+## Dump migrate section
+
+The last dump has no `migrate` section (older dump).
+
+## Manifest declarations
+
+No active manifest entries (none found, gated off, or --no-manifests).
+
+## Source not matched to a dump entry
+
+- `register_lbm` at mods/m_lbm/init.lua:101: name is not a literal (loop or helper); its LBMs show as `no literal register_lbm`
+- `register_entity` at mods/m_ent/init.lua:60: name is not a literal
+
+## Not verified
+
+- Idempotence is a keyword guess: `no` = adds/removes items, spawns, random, or counter arithmetic; `yes` = only absolute writes (set_node, set_string, set_stack, ...); `unclear` = neither seen. Helpers defined in the same file are followed one level; calls into other files are not.
+- `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
+- Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
+- Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
+
+$ compat_inventory dumps/registry_old.json dumps/registry_new.json --root . --keep-order --include-tests
+exit 1
+--- stdout
+# Compat inventory
+
+Dumps (oldest first, last = current): old, new.
+Dump order kept as given (--keep-order).
+Source: 4 Lua files under mods/ (git ls-files); skipped directories named .git, node_modules.
+Summary: LBMs 12 (every load 4, once 8), flagged 9 | stub/legacy entities 8, flagged 6 | join sweeps 3, not repeatable 1 | LBM renames 2, LBMs removed 1, LBMs re-added 0 | migrate checks flagged 0
+
+## LBMs
+
+| Name | Mod | Targets | Every load | Idempotent-looking | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_lbm | m_lbm | m:keep | false | unclear (no writes seen) | mods/m_lbm/init.lua:35 | ONCE-LEGACY (targets existed in old) |
+| m:convert_v2 | m_lbm | m:legacy | false | yes (absolute writes: remove_node) | mods/m_lbm/init.lua:54 | ONCE-LEGACY (targets existed in old); RENAMED from m:convert_v1 |
+| m:fix_a2 | m_lbm | m:b, m:c | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:63 | ONCE-LEGACY (targets existed in old); RENAMED from m:fix_a (targets overlap) |
+| m:fix_brand_new | m_lbm | m:brand_new | false | yes (absolute writes: set_string) | mods/m_lbm/init.lua:91 | - |
+| m:fix_ghost | m_lbm | m:ghost | true | no (not repeatable: get_int) | mods/m_lbm/init.lua:81 | EVERYLOAD-NONIDEM; TARGET-UNREGISTERED m:ghost (missing) |
+| m:fix_retired | m_lbm | m:retired_node | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:72 | ONCE-LEGACY (targets existed in old); TARGET-UNREGISTERED m:retired_node (aliased) |
+| m:fix_state | m_lbm | m:old_switch | false | yes (absolute writes: swap_node) | mods/m_lbm/init.lua:4 | ONCE-LEGACY (targets existed in old) |
+| m:give_items | m_lbm | group:giver | true | no (not repeatable: add_item) | mods/m_lbm/init.lua:13 | EVERYLOAD-NONIDEM; TARGET-UNREGISTERED group:giver (matches nothing) |
+| m:loop_a | m_lbm | m:keep | false | unknown (no literal register_lbm) | - | ONCE-LEGACY (targets existed in old) |
+| m:loop_b | m_lbm | m:keep | false | unknown (no literal register_lbm) | - | ONCE-LEGACY (targets existed in old) |
+| m:respawn_entity | m_lbm | m:keep | true | unclear (spawns an entity but looks up or removes existing ones first, check) | mods/m_lbm/init.lua:23 | - |
+| m:with_helper | m_lbm | m:keep | true | yes (absolute writes: set_string via reset_meta) | mods/m_lbm/init.lua:45 | - |
+
+## LBM names that changed between dumps
+
+A renamed once-LBM runs again on every block that already ran the old one. Pairs share a mod and at least one target and have similar names.
+
+| Old name | New name | Match | Dumps |
+| --- | --- | --- | --- |
+| m:fix_a | m:fix_a2 | targets overlap | old -> new |
+| m:convert_v1 | m:convert_v2 | same targets | old -> new |
+
+Removed with no matching new LBM (old blocks lose that conversion; check it is not needed):
+
+| Name | Targets | Dumps |
+| --- | --- | --- |
+| m:obsolete_cleanup | m:keep | old -> new |
+
+
+## Stub and legacy-namespace entities
+
+| Name | Kind | Detected by | Callbacks | Properties | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_stub | stub | on_activate removes the object at top level | on_activate,on_blast | physical=unset pointable=unset is_visible=unset | mods/m_ent/init.lua:20 | pointable!=false (unset, engine default true); is_visible!=false (unset, engine default true) |
+| m:dyn_x | stub | only on_activate (no source found, possible stub) | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:quiet_ghost | stub | only on_activate (no source found, possible stub) | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:shrunk | stub | callbacks shrank between dumps | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:stub_clean | stub | on_activate removes the object at top level | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:4 | - |
+| m:stub_sloppy | stub | on_activate removes the object at top level | on_activate | physical=true pointable=expr is_visible=unset | mods/m_ent/init.lua:12 | physical!=false (true); pointable!=false (not a literal, check); is_visible!=false (unset, engine default true) |
+| old:converter | stub | on_activate removes the object at top level; registered in another mod's namespace (by old_mod) | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:28 | - |
+| old:full | legacy-namespace entity | registered in another mod's namespace (by old_mod) | get_staticdata,on_activate,on_step | - | mods/m_ent/init.lua:57 | FULL-COPY (legacy name carries a full entity, not a stub) |
+
+## on_joinplayer sweeps
+
+| Kind | Where | Names touched | Idempotent-looking |
+| --- | --- | --- | --- |
+| inventory sweep | mods/m_join/init.lua:12 | - | yes (absolute writes: set_name, set_stack via migrate) |
+| inventory sweep | mods/m_join/init.lua:27 | m:broken, m:coin | no (not repeatable: add_item, remove_item) |
+| player meta migration (looks like) | mods/m_join/init.lua:29 | - | yes (absolute writes: set_string) |
+
+2 other on_joinplayer handlers are not sweeps and are not listed.
+
+## Dump migrate section
+
+The last dump has no `migrate` section (older dump).
+
+## Manifest declarations
+
+No active manifest entries (none found, gated off, or --no-manifests).
+
+## Source not matched to a dump entry
+
+- LBM `m:test_only` in source (mods/m_lbm/tests/spec_lbm.lua:1), not in the last dump (conditional registration?)
+- `register_lbm` at mods/m_lbm/init.lua:101: name is not a literal (loop or helper); its LBMs show as `no literal register_lbm`
+- `register_entity` at mods/m_ent/init.lua:60: name is not a literal
+
+## Not verified
+
+- Idempotence is a keyword guess: `no` = adds/removes items, spawns, random, or counter arithmetic; `yes` = only absolute writes (set_node, set_string, set_stack, ...); `unclear` = neither seen. Helpers defined in the same file are followed one level; calls into other files are not.
+- `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
+- Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
+- Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
+
+$ compat_inventory dumps/registry_old.json dumps/registry_new.json --root . --keep-order --strict-physical
+exit 1
+--- stdout
+# Compat inventory
+
+Dumps (oldest first, last = current): old, new.
+Dump order kept as given (--keep-order).
+Source: 3 Lua files under mods/ (git ls-files); skipped directories named .git, lua_ls, node_modules, spec, test, tests.
+Summary: LBMs 12 (every load 4, once 8), flagged 9 | stub/legacy entities 8, flagged 6 | join sweeps 3, not repeatable 1 | LBM renames 2, LBMs removed 1, LBMs re-added 0 | migrate checks flagged 0
+
+## LBMs
+
+| Name | Mod | Targets | Every load | Idempotent-looking | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_lbm | m_lbm | m:keep | false | unclear (no writes seen) | mods/m_lbm/init.lua:35 | ONCE-LEGACY (targets existed in old) |
+| m:convert_v2 | m_lbm | m:legacy | false | yes (absolute writes: remove_node) | mods/m_lbm/init.lua:54 | ONCE-LEGACY (targets existed in old); RENAMED from m:convert_v1 |
+| m:fix_a2 | m_lbm | m:b, m:c | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:63 | ONCE-LEGACY (targets existed in old); RENAMED from m:fix_a (targets overlap) |
+| m:fix_brand_new | m_lbm | m:brand_new | false | yes (absolute writes: set_string) | mods/m_lbm/init.lua:91 | - |
+| m:fix_ghost | m_lbm | m:ghost | true | no (not repeatable: get_int) | mods/m_lbm/init.lua:81 | EVERYLOAD-NONIDEM; TARGET-UNREGISTERED m:ghost (missing) |
+| m:fix_retired | m_lbm | m:retired_node | false | yes (absolute writes: set_node) | mods/m_lbm/init.lua:72 | ONCE-LEGACY (targets existed in old); TARGET-UNREGISTERED m:retired_node (aliased) |
+| m:fix_state | m_lbm | m:old_switch | false | yes (absolute writes: swap_node) | mods/m_lbm/init.lua:4 | ONCE-LEGACY (targets existed in old) |
+| m:give_items | m_lbm | group:giver | true | no (not repeatable: add_item) | mods/m_lbm/init.lua:13 | EVERYLOAD-NONIDEM; TARGET-UNREGISTERED group:giver (matches nothing) |
+| m:loop_a | m_lbm | m:keep | false | unknown (no literal register_lbm) | - | ONCE-LEGACY (targets existed in old) |
+| m:loop_b | m_lbm | m:keep | false | unknown (no literal register_lbm) | - | ONCE-LEGACY (targets existed in old) |
+| m:respawn_entity | m_lbm | m:keep | true | unclear (spawns an entity but looks up or removes existing ones first, check) | mods/m_lbm/init.lua:23 | - |
+| m:with_helper | m_lbm | m:keep | true | yes (absolute writes: set_string via reset_meta) | mods/m_lbm/init.lua:45 | - |
+
+## LBM names that changed between dumps
+
+A renamed once-LBM runs again on every block that already ran the old one. Pairs share a mod and at least one target and have similar names.
+
+| Old name | New name | Match | Dumps |
+| --- | --- | --- | --- |
+| m:fix_a | m:fix_a2 | targets overlap | old -> new |
+| m:convert_v1 | m:convert_v2 | same targets | old -> new |
+
+Removed with no matching new LBM (old blocks lose that conversion; check it is not needed):
+
+| Name | Targets | Dumps |
+| --- | --- | --- |
+| m:obsolete_cleanup | m:keep | old -> new |
+
+
+## Stub and legacy-namespace entities
+
+| Name | Kind | Detected by | Callbacks | Properties | Source | Flags |
+| --- | --- | --- | --- | --- | --- | --- |
+| m:const_stub | stub | on_activate removes the object at top level | on_activate,on_blast | physical=unset pointable=unset is_visible=unset | mods/m_ent/init.lua:20 | physical!=false (unset, engine default false); pointable!=false (unset, engine default true); is_visible!=false (unset, engine default true) |
+| m:dyn_x | stub | only on_activate (no source found, possible stub) | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:quiet_ghost | stub | only on_activate (no source found, possible stub) | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:shrunk | stub | callbacks shrank between dumps | on_activate | - | - | PROPS-UNKNOWN (no literal register_entity) |
+| m:stub_clean | stub | on_activate removes the object at top level | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:4 | - |
+| m:stub_sloppy | stub | on_activate removes the object at top level | on_activate | physical=true pointable=expr is_visible=unset | mods/m_ent/init.lua:12 | physical!=false (true); pointable!=false (not a literal, check); is_visible!=false (unset, engine default true) |
+| old:converter | stub | on_activate removes the object at top level; registered in another mod's namespace (by old_mod) | on_activate | physical=false pointable=false is_visible=false | mods/m_ent/init.lua:28 | - |
+| old:full | legacy-namespace entity | registered in another mod's namespace (by old_mod) | get_staticdata,on_activate,on_step | - | mods/m_ent/init.lua:57 | FULL-COPY (legacy name carries a full entity, not a stub) |
+
+## on_joinplayer sweeps
+
+| Kind | Where | Names touched | Idempotent-looking |
+| --- | --- | --- | --- |
+| inventory sweep | mods/m_join/init.lua:12 | - | yes (absolute writes: set_name, set_stack via migrate) |
+| inventory sweep | mods/m_join/init.lua:27 | m:broken, m:coin | no (not repeatable: add_item, remove_item) |
+| player meta migration (looks like) | mods/m_join/init.lua:29 | - | yes (absolute writes: set_string) |
+
+2 other on_joinplayer handlers are not sweeps and are not listed.
+
+## Dump migrate section
+
+The last dump has no `migrate` section (older dump).
+
+## Manifest declarations
+
+No active manifest entries (none found, gated off, or --no-manifests).
+
+## Source not matched to a dump entry
+
+- `register_lbm` at mods/m_lbm/init.lua:101: name is not a literal (loop or helper); its LBMs show as `no literal register_lbm`
+- `register_entity` at mods/m_ent/init.lua:60: name is not a literal
+
+## Not verified
+
+- Idempotence is a keyword guess: `no` = adds/removes items, spawns, random, or counter arithmetic; `yes` = only absolute writes (set_node, set_string, set_stack, ...); `unclear` = neither seen. Helpers defined in the same file are followed one level; calls into other files are not.
+- `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
+- Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
+- Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
+
+$ registry_diff dumps/registry_old.json dumps/registry_new.json --root . --keep-order
+exit 0
+--- stdout
+# Registry diff: old -> new
+
+Removed or stubbed names: 3 (UNCOVERED 0, declared 0, dropped 0, aliased 2, stubbed entity 1, LBM 0)
+Changed names: 0
+
+## Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| aliased | `m:a` | node | -> m:c, target exists |
+| aliased | `m:retired_node` | node | -> m:keep, target exists |
+| stubbed entity | `m:shrunk` | entity | callbacks now: on_activate |
+
+## Changed
+
+None.
+
+## Crafts
+
+Not compared: no `crafts` list in old, new (newer dumps carry it).
+
+## Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+$ alias_lint --root .
+exit 0
+--- stdout
+# Alias lint
+
+Mode: static (no dump). Aliases examined: 0.
+
+## Alias cycles (0)
+
+None.
+
+## Alias chains (0)
+
+None.
+
+## Old name still registered (0)
+
+None.
+
+## Aliases to air / empty name (0)
+
+None.
+
+## Aliases that involve a dropped name (0)
+
+None.
+
+## Conflicting aliases (0)
+
+None.
+
+## register_alias_force uses (0)
+
+None (git grep).
+
+## Not checked
+
+Static mode checks literal `register_alias("a", "b")` calls only. Loop-registered and helper-registered targets were NOT checked, and no alias target was checked for existence. Run `/dump_registry` and pass the JSON for the full lint.
+
+Alias calls with non-literal arguments (0):
+
+
+Findings: 0.

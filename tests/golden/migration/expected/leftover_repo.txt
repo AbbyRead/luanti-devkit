@@ -1,0 +1,381 @@
+$ leftover_names names.txt --root .
+exit 1
+--- stdout
+# Leftover old names
+
+Names checked: 5 (0 alias keys skipped: builtin or not `mod:name`). Files read: 11.
+References: 34. Hidden compat (alias call, lbm, entity or helper registration): 4. Ignored via ignore.txt: 0.
+
+## By kind
+
+| Kind | Count |
+| --- | --- |
+| text file | 7 |
+| comment | 3 |
+| data | 3 |
+| group | 2 |
+| local assignment | 2 |
+| mod storage key | 2 |
+| recipe | 2 |
+| string literal | 2 |
+| abm | 1 |
+| docs | 1 |
+| formspec | 1 |
+| locale | 1 |
+| mapgen | 1 |
+| meta value | 1 |
+| name compare | 1 |
+| registration (still registered) | 1 |
+| registry lookup (alias not followed) | 1 |
+| schematic (.mts) | 1 |
+| table key | 1 |
+
+## References
+
+| Old name | Location | Kind |
+| --- | --- | --- |
+| `m_a:ign_me` | `ignore.txt:2` | text file |
+| `m_a:ign_me` | `mods/m_a/ign.txt:1` | text file |
+| `m_a:ign_me` | `mods/m_a/init.lua:63` | local assignment |
+| `m_a:ign_me` | `names.txt:6` | text file |
+| `m_a:old_item` | `aliases.json:1` | data |
+| `m_a:old_item` | `docs/NOTES.md:1` | docs |
+| `m_a:old_item` | `mods/m_a/init.lua:35` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:36` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:49` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:54` | comment |
+| `m_a:old_item` | `mods/m_a/init.lua:57` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:59` | formspec |
+| `m_a:old_item` | `names.txt:3` | text file |
+| `m_a:old_node` | `aliases.json:1` | data |
+| `m_a:old_node` | `mods/m_a/init.lua:2` | local assignment |
+| `m_a:old_node` | `mods/m_a/init.lua:8` | recipe |
+| `m_a:old_node` | `mods/m_a/init.lua:12` | mapgen |
+| `m_a:old_node` | `mods/m_a/init.lua:23` | abm |
+| `m_a:old_node` | `mods/m_a/init.lua:34` | name compare |
+| `m_a:old_node` | `mods/m_a/init.lua:37` | registry lookup (alias not followed) |
+| `m_a:old_node` | `mods/m_a/init.lua:47` | group |
+| `m_a:old_node` | `mods/m_a/init.lua:52` | comment |
+| `m_a:old_node` | `mods/m_a/init.lua:60` | group |
+| `m_a:old_node` | `mods/m_a/locale/m_a.tr:2` | locale |
+| `m_a:old_node` | `mods/m_a/schems/s.mts:names` | schematic (.mts) |
+| `m_a:old_node` | `names.txt:2` | text file |
+| `m_a:old_tool` | `mods/m_a/data.json:1` | data |
+| `m_a:old_tool` | `mods/m_a/init.lua:8` | recipe |
+| `m_a:old_tool` | `mods/m_a/init.lua:38` | table key |
+| `m_a:old_tool` | `mods/m_a/init.lua:39` | meta value |
+| `m_a:old_tool` | `mods/m_a/init.lua:44` | registration (still registered) |
+| `m_a:old_tool` | `mods/m_a/init.lua:61` | comment |
+| `m_a:old_tool` | `names.txt:4` | text file |
+| `m_a:unused` | `names.txt:5` | text file |
+
+## Names with only hidden compat references (0)
+
+none
+
+## Names with no references (after ignores) (0)
+
+none
+
+$ leftover_names names.txt --root . --ignore ignore.txt
+exit 1
+--- stdout
+# Leftover old names
+
+Names checked: 5 (0 alias keys skipped: builtin or not `mod:name`). Files read: 11.
+References: 31. Hidden compat (alias call, lbm, entity or helper registration): 4. Ignored via ignore.txt: 3.
+
+## By kind
+
+| Kind | Count |
+| --- | --- |
+| text file | 6 |
+| comment | 3 |
+| data | 3 |
+| group | 2 |
+| mod storage key | 2 |
+| recipe | 2 |
+| string literal | 2 |
+| abm | 1 |
+| formspec | 1 |
+| local assignment | 1 |
+| locale | 1 |
+| mapgen | 1 |
+| meta value | 1 |
+| name compare | 1 |
+| registration (still registered) | 1 |
+| registry lookup (alias not followed) | 1 |
+| schematic (.mts) | 1 |
+| table key | 1 |
+
+## References
+
+| Old name | Location | Kind |
+| --- | --- | --- |
+| `m_a:ign_me` | `ignore.txt:2` | text file |
+| `m_a:ign_me` | `names.txt:6` | text file |
+| `m_a:old_item` | `aliases.json:1` | data |
+| `m_a:old_item` | `mods/m_a/init.lua:35` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:36` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:49` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:54` | comment |
+| `m_a:old_item` | `mods/m_a/init.lua:57` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:59` | formspec |
+| `m_a:old_item` | `names.txt:3` | text file |
+| `m_a:old_node` | `aliases.json:1` | data |
+| `m_a:old_node` | `mods/m_a/init.lua:2` | local assignment |
+| `m_a:old_node` | `mods/m_a/init.lua:8` | recipe |
+| `m_a:old_node` | `mods/m_a/init.lua:12` | mapgen |
+| `m_a:old_node` | `mods/m_a/init.lua:23` | abm |
+| `m_a:old_node` | `mods/m_a/init.lua:34` | name compare |
+| `m_a:old_node` | `mods/m_a/init.lua:37` | registry lookup (alias not followed) |
+| `m_a:old_node` | `mods/m_a/init.lua:47` | group |
+| `m_a:old_node` | `mods/m_a/init.lua:52` | comment |
+| `m_a:old_node` | `mods/m_a/init.lua:60` | group |
+| `m_a:old_node` | `mods/m_a/locale/m_a.tr:2` | locale |
+| `m_a:old_node` | `mods/m_a/schems/s.mts:names` | schematic (.mts) |
+| `m_a:old_node` | `names.txt:2` | text file |
+| `m_a:old_tool` | `mods/m_a/data.json:1` | data |
+| `m_a:old_tool` | `mods/m_a/init.lua:8` | recipe |
+| `m_a:old_tool` | `mods/m_a/init.lua:38` | table key |
+| `m_a:old_tool` | `mods/m_a/init.lua:39` | meta value |
+| `m_a:old_tool` | `mods/m_a/init.lua:44` | registration (still registered) |
+| `m_a:old_tool` | `mods/m_a/init.lua:61` | comment |
+| `m_a:old_tool` | `names.txt:4` | text file |
+| `m_a:unused` | `names.txt:5` | text file |
+
+## Names with only hidden compat references (0)
+
+none
+
+## Names with no references (after ignores) (0)
+
+none
+
+$ leftover_names names.txt --root . --show-compat --context
+exit 1
+--- stdout
+# Leftover old names
+
+Names checked: 5 (0 alias keys skipped: builtin or not `mod:name`). Files read: 11.
+References: 38. Hidden compat (alias call, lbm, entity or helper registration): 0. Ignored via ignore.txt: 0.
+
+## By kind
+
+| Kind | Count |
+| --- | --- |
+| text file | 7 |
+| comment | 3 |
+| data | 3 |
+| group | 2 |
+| local assignment | 2 |
+| mod storage key | 2 |
+| recipe | 2 |
+| string literal | 2 |
+| abm | 1 |
+| alias call | 1 |
+| docs | 1 |
+| entity registration | 1 |
+| formspec | 1 |
+| lbm | 1 |
+| locale | 1 |
+| mapgen | 1 |
+| meta value | 1 |
+| name compare | 1 |
+| register helper call | 1 |
+| registration (still registered) | 1 |
+| registry lookup (alias not followed) | 1 |
+| schematic (.mts) | 1 |
+| table key | 1 |
+
+## References
+
+| Old name | Location | Kind | Source |
+| --- | --- | --- | --- |
+| `m_a:ign_me` | `ignore.txt:2` | text file | m_a:ign_me @ mods/m_a/* |
+| `m_a:ign_me` | `mods/m_a/ign.txt:1` | text file | m_a:ign_me |
+| `m_a:ign_me` | `mods/m_a/init.lua:63` | local assignment | local ignored_here = "m_a:ign_me" |
+| `m_a:ign_me` | `names.txt:6` | text file | m_a:ign_me |
+| `m_a:old_item` | `aliases.json:1` | data | {"aliases": {"node": "", "mapgen_stone": "m_a:stone", "m_a:old_node": "m_a:new_n |
+| `m_a:old_item` | `docs/NOTES.md:1` | docs | Use 'm_a:old_item' and m_a:old_nodes (not a match). |
+| `m_a:old_item` | `mods/m_a/init.lua:4` | alias call | core.register_alias("m_a:old_item", "m_a:new_item") |
+| `m_a:old_item` | `mods/m_a/init.lua:27` | entity registration | core.register_entity("m_a:old_item", {}) |
+| `m_a:old_item` | `mods/m_a/init.lua:35` | mod storage key | storage:set_string("m_a:old_item", "x") |
+| `m_a:old_item` | `mods/m_a/init.lua:36` | mod storage key | storage:get_int("m_a:old_item") |
+| `m_a:old_item` | `mods/m_a/init.lua:49` | string literal | drop = "m_a:old_item", |
+| `m_a:old_item` | `mods/m_a/init.lua:54` | comment | block m_a:old_item |
+| `m_a:old_item` | `mods/m_a/init.lua:57` | string literal | -- not a comment m_a:old_item |
+| `m_a:old_item` | `mods/m_a/init.lua:59` | formspec | local fs = "item_image[0,0;1,1;m_a:old_item]" |
+| `m_a:old_item` | `names.txt:3` | text file | m_a:old_item  # trailing note |
+| `m_a:old_node` | `aliases.json:1` | data | {"aliases": {"node": "", "mapgen_stone": "m_a:stone", "m_a:old_node": "m_a:new_n |
+| `m_a:old_node` | `mods/m_a/init.lua:2` | local assignment | local old = "m_a:old_node" -- local assignment |
+| `m_a:old_node` | `mods/m_a/init.lua:8` | recipe | recipe = { { "m_a:old_node", "m_a:old_tool" } }, |
+| `m_a:old_node` | `mods/m_a/init.lua:12` | mapgen | ore = "m_a:old_node", |
+| `m_a:old_node` | `mods/m_a/init.lua:23` | abm | nodenames = { "m_a:old_node" }, |
+| `m_a:old_node` | `mods/m_a/init.lua:34` | name compare | if node.name == "m_a:old_node" then |
+| `m_a:old_node` | `mods/m_a/init.lua:37` | registry lookup (alias not followed) | local def = core.registered_nodes["m_a:old_node"] |
+| `m_a:old_node` | `mods/m_a/init.lua:47` | group | ["m_a:old_node"] = 1, |
+| `m_a:old_node` | `mods/m_a/init.lua:52` | comment | -- see m_a:old_node for details |
+| `m_a:old_node` | `mods/m_a/init.lua:60` | group | local rec = "group:m_a:old_node" |
+| `m_a:old_node` | `mods/m_a/locale/m_a.tr:2` | locale | m_a:old_node=Old |
+| `m_a:old_node` | `mods/m_a/schems/s.mts:names` | schematic (.mts) | 2 nodes |
+| `m_a:old_node` | `names.txt:2` | text file | m_a:old_node |
+| `m_a:old_tool` | `mods/m_a/data.json:1` | data | {"x": "m_a:old_tool"} |
+| `m_a:old_tool` | `mods/m_a/init.lua:8` | recipe | recipe = { { "m_a:old_node", "m_a:old_tool" } }, |
+| `m_a:old_tool` | `mods/m_a/init.lua:18` | lbm | nodenames = { "m_a:old_tool" }, |
+| `m_a:old_tool` | `mods/m_a/init.lua:29` | register helper call | "m_a:old_tool", |
+| `m_a:old_tool` | `mods/m_a/init.lua:38` | table key | local g = { ["m_a:old_tool"] = "x" } |
+| `m_a:old_tool` | `mods/m_a/init.lua:39` | meta value | meta:set_string("item", "m_a:old_tool") |
+| `m_a:old_tool` | `mods/m_a/init.lua:44` | registration (still registered) | core.register_node("m_a:old_tool", { |
+| `m_a:old_tool` | `mods/m_a/init.lua:61` | comment | local after = 1 -- m_a:old_tool |
+| `m_a:old_tool` | `names.txt:4` | text file | :m_a:old_tool |
+| `m_a:unused` | `names.txt:5` | text file | m_a:unused |
+
+## Names with only hidden compat references (0)
+
+none
+
+## Names with no references (after ignores) (0)
+
+none
+
+$ leftover_names names.txt --root . --exclude docs
+exit 1
+--- stdout
+# Leftover old names
+
+Names checked: 5 (0 alias keys skipped: builtin or not `mod:name`). Files read: 10.
+References: 33. Hidden compat (alias call, lbm, entity or helper registration): 4. Ignored via ignore.txt: 0.
+
+## By kind
+
+| Kind | Count |
+| --- | --- |
+| text file | 7 |
+| comment | 3 |
+| data | 3 |
+| group | 2 |
+| local assignment | 2 |
+| mod storage key | 2 |
+| recipe | 2 |
+| string literal | 2 |
+| abm | 1 |
+| formspec | 1 |
+| locale | 1 |
+| mapgen | 1 |
+| meta value | 1 |
+| name compare | 1 |
+| registration (still registered) | 1 |
+| registry lookup (alias not followed) | 1 |
+| schematic (.mts) | 1 |
+| table key | 1 |
+
+## References
+
+| Old name | Location | Kind |
+| --- | --- | --- |
+| `m_a:ign_me` | `ignore.txt:2` | text file |
+| `m_a:ign_me` | `mods/m_a/ign.txt:1` | text file |
+| `m_a:ign_me` | `mods/m_a/init.lua:63` | local assignment |
+| `m_a:ign_me` | `names.txt:6` | text file |
+| `m_a:old_item` | `aliases.json:1` | data |
+| `m_a:old_item` | `mods/m_a/init.lua:35` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:36` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:49` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:54` | comment |
+| `m_a:old_item` | `mods/m_a/init.lua:57` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:59` | formspec |
+| `m_a:old_item` | `names.txt:3` | text file |
+| `m_a:old_node` | `aliases.json:1` | data |
+| `m_a:old_node` | `mods/m_a/init.lua:2` | local assignment |
+| `m_a:old_node` | `mods/m_a/init.lua:8` | recipe |
+| `m_a:old_node` | `mods/m_a/init.lua:12` | mapgen |
+| `m_a:old_node` | `mods/m_a/init.lua:23` | abm |
+| `m_a:old_node` | `mods/m_a/init.lua:34` | name compare |
+| `m_a:old_node` | `mods/m_a/init.lua:37` | registry lookup (alias not followed) |
+| `m_a:old_node` | `mods/m_a/init.lua:47` | group |
+| `m_a:old_node` | `mods/m_a/init.lua:52` | comment |
+| `m_a:old_node` | `mods/m_a/init.lua:60` | group |
+| `m_a:old_node` | `mods/m_a/locale/m_a.tr:2` | locale |
+| `m_a:old_node` | `mods/m_a/schems/s.mts:names` | schematic (.mts) |
+| `m_a:old_node` | `names.txt:2` | text file |
+| `m_a:old_tool` | `mods/m_a/data.json:1` | data |
+| `m_a:old_tool` | `mods/m_a/init.lua:8` | recipe |
+| `m_a:old_tool` | `mods/m_a/init.lua:38` | table key |
+| `m_a:old_tool` | `mods/m_a/init.lua:39` | meta value |
+| `m_a:old_tool` | `mods/m_a/init.lua:44` | registration (still registered) |
+| `m_a:old_tool` | `mods/m_a/init.lua:61` | comment |
+| `m_a:old_tool` | `names.txt:4` | text file |
+| `m_a:unused` | `names.txt:5` | text file |
+
+## Names with only hidden compat references (0)
+
+none
+
+## Names with no references (after ignores) (0)
+
+none
+
+$ leftover_names aliases.json --root .
+exit 1
+--- stdout
+# Leftover old names
+
+Names checked: 2 (2 alias keys skipped: builtin or not `mod:name`). Files read: 11.
+References: 22. Hidden compat (alias call, lbm, entity or helper registration): 2. Ignored via ignore.txt: 0.
+
+## By kind
+
+| Kind | Count |
+| --- | --- |
+| comment | 2 |
+| data | 2 |
+| group | 2 |
+| mod storage key | 2 |
+| string literal | 2 |
+| text file | 2 |
+| abm | 1 |
+| docs | 1 |
+| formspec | 1 |
+| local assignment | 1 |
+| locale | 1 |
+| mapgen | 1 |
+| name compare | 1 |
+| recipe | 1 |
+| registry lookup (alias not followed) | 1 |
+| schematic (.mts) | 1 |
+
+## References
+
+| Old name | Location | Kind |
+| --- | --- | --- |
+| `m_a:old_item` | `aliases.json:1` | data |
+| `m_a:old_item` | `docs/NOTES.md:1` | docs |
+| `m_a:old_item` | `mods/m_a/init.lua:35` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:36` | mod storage key |
+| `m_a:old_item` | `mods/m_a/init.lua:49` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:54` | comment |
+| `m_a:old_item` | `mods/m_a/init.lua:57` | string literal |
+| `m_a:old_item` | `mods/m_a/init.lua:59` | formspec |
+| `m_a:old_item` | `names.txt:3` | text file |
+| `m_a:old_node` | `aliases.json:1` | data |
+| `m_a:old_node` | `mods/m_a/init.lua:2` | local assignment |
+| `m_a:old_node` | `mods/m_a/init.lua:8` | recipe |
+| `m_a:old_node` | `mods/m_a/init.lua:12` | mapgen |
+| `m_a:old_node` | `mods/m_a/init.lua:23` | abm |
+| `m_a:old_node` | `mods/m_a/init.lua:34` | name compare |
+| `m_a:old_node` | `mods/m_a/init.lua:37` | registry lookup (alias not followed) |
+| `m_a:old_node` | `mods/m_a/init.lua:47` | group |
+| `m_a:old_node` | `mods/m_a/init.lua:52` | comment |
+| `m_a:old_node` | `mods/m_a/init.lua:60` | group |
+| `m_a:old_node` | `mods/m_a/locale/m_a.tr:2` | locale |
+| `m_a:old_node` | `mods/m_a/schems/s.mts:names` | schematic (.mts) |
+| `m_a:old_node` | `names.txt:2` | text file |
+
+## Names with only hidden compat references (0)
+
+none
+
+## Names with no references (after ignores) (0)
+
+none

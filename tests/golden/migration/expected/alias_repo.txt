@@ -1,0 +1,112 @@
+$ alias_lint --root .
+exit 1
+--- stdout
+# Alias lint
+
+Mode: static (no dump). Aliases examined: 11.
+
+## Alias cycles (1)
+
+The engine cannot resolve these.
+
+- `m:x -> m:y -> m:x`
+
+## Alias chains (1)
+
+Alias target is itself an alias. Point the old name at the final target.
+
+- `m:a -> m:b -> m:c` (point it at `m:c`)
+
+## Old name still registered (1)
+
+The alias is ignored or shadowed while the real item exists.
+
+- `m:real` -> `m:other` (alias mods/m_a/init.lua:21, registered mods/m_a/init.lua:20)
+
+## Aliases to air / empty name (1)
+
+Items in inventories vanish. Nodes in the world turn to air. Confirm this is intended.
+
+- `m:gone` -> `air`
+
+## Aliases that involve a dropped name (0)
+
+None.
+
+## Conflicting aliases (1)
+
+Same old name aliased to different targets (static mode).
+
+- `m:twice`: `m:one` (mods/m_a/init.lua:17) vs `m:two` (mods/m_a/init.lua:18)
+
+## register_alias_force uses (1)
+
+Force-aliases rewrite names that are still registered (git grep).
+
+- `mods/m_b/init.lua:2`: `core.register_alias_force("m:forced", "m:final")`
+
+## Not checked
+
+Static mode checks literal `register_alias("a", "b")` calls only. Loop-registered and helper-registered targets were NOT checked, and no alias target was checked for existence. Run `/dump_registry` and pass the JSON for the full lint.
+
+Alias calls with non-literal arguments (1):
+
+- `mods/m_a/init.lua:24`
+
+Findings: 6.
+
+$ alias_lint alias_dump.json --root .
+exit 1
+--- stdout
+# Alias lint
+
+Mode: dump (alias_dump.json). Aliases examined: 13.
+
+Managed by manifests: 0 of 13 (unmanaged: 13).
+
+## Alias cycles (2)
+
+The engine cannot resolve these.
+
+- `m:cyc_a -> m:cyc_b -> m:cyc_a`
+- `m:self -> m:self`
+
+## Alias chains (2)
+
+Alias target is itself an alias. Point the old name at the final target.
+
+- `m:hop1 -> m:hop2 -> m:final` (point it at `m:final`)
+- `m:to_missing_chain -> m:hop_missing -> m:nowhere` (point it at `m:nowhere`)
+
+## Alias targets that do not exist (3)
+
+Final target is not a registered item.
+
+- `m:dangling` -> `m:nowhere2`
+- `m:hop_missing` -> `m:nowhere`
+- `m:to_missing_chain` -> `m:nowhere` (via `m:hop_missing`)
+
+## Old name still registered (1)
+
+The alias is ignored or shadowed while the real item exists.
+
+- `m:still_here` -> `m:final`
+
+## Aliases to air / empty name (2)
+
+Items in inventories vanish. Nodes in the world turn to air. Confirm this is intended.
+
+- `m:to_air` -> `air`
+- `m:to_empty` -> (empty name)
+
+## Aliases that involve a dropped name (0)
+
+None.
+
+## register_alias_force uses (1)
+
+Force-aliases rewrite names that are still registered (git grep).
+
+- `mods/m_b/init.lua:2`: `core.register_alias_force("m:forced", "m:final")`
+
+Findings: 11.

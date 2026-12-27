@@ -33,6 +33,7 @@ run from the game folder:
 | Build a legacy-world fixture | [Build a Fixture](docs/RECIPES.md#build-a-fixture-for-any-ref) |
 | Run across all tags | [Scan Every Tag](docs/RECIPES.md#scan-every-tag) |
 | Check boot and mapgen on every release | [Sweep](docs/COMMANDS.md#sweep) |
+| Dump the registries of releases | [Migration Dump](docs/COMMANDS.md#migration-dump) |
 | Install releases with laid-out worlds | [Playable Release Worlds](docs/RELEASE.md) |
 | Install a release without a world | [Install the Game Only](docs/RELEASE.md#install-the-game-only) |
 | Remove or update installs | [Remove and Update](docs/COMMANDS.md#remove-and-update) |

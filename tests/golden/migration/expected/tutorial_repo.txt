@@ -1,0 +1,550 @@
+$ migrate --dumps dumps status
+exit 0
+--- stdout
+dumps      3 snapshots (1 .. HEAD)
+age        HEAD dump commit 0000000 is not in this repo; regenerate dumps (mods/migrate/tools/headless/README.md)
+manifests  0 files, 0 entries: 
+names      3 ever: UNCOVERED 1, dropped 0, declared 0, alias 0, LBM 0, registered 2
+
+$ migrate --dumps dumps todo
+exit 0
+--- stdout
+UNCOVERED: 1 names in 1 mods (dumps up to HEAD)
+
+tutorial_old (1)
+  tutorial_old:glow_lamp                         node       1-2      rename -> tutorial_lamps:glow_lamp? (same base name; check the texture and recipe)
+
+Details for one name: migrate why NAME
+
+$ migrate --dumps dumps why tutorial_old:glow_lamp
+exit 0
+--- stdout
+tutorial_old:glow_lamp node
+history   first seen 1, last seen 2 (tag dumps)
+HEAD      not registered
+outcome   none
+ACTIVE?   n/a
+covers    nothing: held stacks and saved nodes show as unknown
+next step rename -> tutorial_lamps:glow_lamp? (same base name; check the texture and recipe)
+
+$ history_names --root . --dumps dumps
+exit 1
+--- stdout
+# History names
+
+Repo HEAD: `<HEAD1>`
+
+Written by `python3 mods/migrate/tools/history_names.py` from `util/migration/dumps/`.
+
+Names across 3 snapshots (1, 2, HEAD). HEAD is `0000000`.
+
+- Names that ever existed: 3 (3 ever registered, 0 only ever alias keys).
+- Class in HEAD: UNCOVERED 1, dropped 0, declared 0, alias 0, LBM 0, registered 2.
+- Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Snapshots with groups (for `group:` LBM matching): 1, 2, HEAD. Others match LBMs by exact name only.
+- `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
+- Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
+
+## UNCOVERED (1)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `tutorial_old:glow_lamp` | node | tutorial_old | 1 | 2 | no alias, no LBM, no declaration |
+
+## Dropped (declared) (0)
+
+None declared yet (no `dropped` manifest entries).
+
+## Declared by a manifest (0)
+
+None (manifests are gated off by default; `--gates-on` reads them).
+
+## LBM only (0)
+
+None.
+
+## Alias in HEAD (0)
+
+None.
+
+## Registered in HEAD with a kind change or a gap (0)
+
+None.
+
+## Per snapshot
+
+Registered names (any kind) added and no longer registered compared with the previous snapshot.
+
+| Snapshot | Registered | Added | Gone | Alias keys |
+| --- | --- | --- | --- | --- |
+| 1 | 2 | 2 | 0 | 0 |
+| 2 | 3 | 1 | 0 | 0 |
+| HEAD | 2 | 0 | 1 | 0 |
+
+$ registry_diff dumps --root .
+exit 1
+--- stdout
+# Registry diff: 1 -> 2 -> HEAD
+
+Summary: 3 dumps, 3 pairs | UNCOVERED rows 2, in pairs ending at HEAD 2 | only in consecutive pairs 0 (still UNCOVERED against HEAD: 0)
+
+## Pairs
+
+| Pair | Kind | Removed or stubbed | UNCOVERED | Changed |
+| --- | --- | --- | --- | --- |
+| 1 -> HEAD | ends | 1 | 1 | 0 |
+| 1 -> 2 | consecutive | 0 | 0 | 0 |
+| 2 -> HEAD | consecutive | 1 | 1 | 0 |
+
+## UNCOVERED only in consecutive pairs
+
+None. Every UNCOVERED name of a consecutive pair is also UNCOVERED in oldest -> newest, or there is none.
+
+## Pair (ends): 1 -> HEAD
+
+Removed or stubbed names: 1 (UNCOVERED 1, declared 0, dropped 0, aliased 0, stubbed entity 0, LBM 0)
+Changed names: 0
+
+### Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| UNCOVERED | `tutorial_old:glow_lamp` | node | no alias, no LBM |
+
+### Changed
+
+None.
+
+### Crafts
+
+Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
+
+### Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+## Pair (consecutive): 1 -> 2
+
+Removed or stubbed names: 0 (UNCOVERED 0, declared 0, dropped 0, aliased 0, stubbed entity 0, LBM 0)
+Changed names: 0
+
+### Removed or stubbed names
+
+None.
+
+### Changed
+
+None.
+
+### Crafts
+
+Not compared: no `crafts` list in 1, 2 (newer dumps carry it).
+
+### Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+## Pair (consecutive): 2 -> HEAD
+
+Removed or stubbed names: 1 (UNCOVERED 1, declared 0, dropped 0, aliased 0, stubbed entity 0, LBM 0)
+Changed names: 0
+
+### Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| UNCOVERED | `tutorial_old:glow_lamp` | node | no alias, no LBM |
+
+### Changed
+
+None.
+
+### Crafts
+
+Not compared: no `crafts` list in 2, HEAD (newer dumps carry it).
+
+### Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+$ registry_diff dumps --root . --pairs consecutive
+exit 1
+--- stdout
+# Registry diff: 1 -> 2 -> HEAD
+
+Summary: 3 dumps, 2 pairs | UNCOVERED rows 1, in pairs ending at HEAD 1 | only in consecutive pairs 0 (still UNCOVERED against HEAD: 0)
+
+## Pairs
+
+| Pair | Kind | Removed or stubbed | UNCOVERED | Changed |
+| --- | --- | --- | --- | --- |
+| 1 -> 2 | consecutive | 0 | 0 | 0 |
+| 2 -> HEAD | consecutive | 1 | 1 | 0 |
+
+## UNCOVERED only in consecutive pairs
+
+Not computed: `--pairs consecutive` skips oldest -> newest, so a name cannot be told apart from one the ends pair already shows. The UNCOVERED rows of each pair above are all there is.
+
+## Pair (consecutive): 1 -> 2
+
+Removed or stubbed names: 0 (UNCOVERED 0, declared 0, dropped 0, aliased 0, stubbed entity 0, LBM 0)
+Changed names: 0
+
+### Removed or stubbed names
+
+None.
+
+### Changed
+
+None.
+
+### Crafts
+
+Not compared: no `crafts` list in 1, 2 (newer dumps carry it).
+
+### Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+## Pair (consecutive): 2 -> HEAD
+
+Removed or stubbed names: 1 (UNCOVERED 1, declared 0, dropped 0, aliased 0, stubbed entity 0, LBM 0)
+Changed names: 0
+
+### Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| UNCOVERED | `tutorial_old:glow_lamp` | node | no alias, no LBM |
+
+### Changed
+
+None.
+
+### Crafts
+
+Not compared: no `crafts` list in 2, HEAD (newer dumps carry it).
+
+### Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+$ registry_diff dumps --root . --pairs ends
+exit 1
+--- stdout
+# Registry diff: 1 -> 2 -> HEAD
+
+Summary: 2 dumps, 1 pairs | UNCOVERED rows 1, in pairs ending at HEAD 1 | only in consecutive pairs 0 (still UNCOVERED against HEAD: 0)
+
+## Pairs
+
+| Pair | Kind | Removed or stubbed | UNCOVERED | Changed |
+| --- | --- | --- | --- | --- |
+| 1 -> HEAD | ends | 1 | 1 | 0 |
+
+## UNCOVERED only in consecutive pairs
+
+None. Every UNCOVERED name of a consecutive pair is also UNCOVERED in oldest -> newest, or there is none.
+
+## Pair (ends): 1 -> HEAD
+
+Removed or stubbed names: 1 (UNCOVERED 1, declared 0, dropped 0, aliased 0, stubbed entity 0, LBM 0)
+Changed names: 0
+
+### Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| UNCOVERED | `tutorial_old:glow_lamp` | node | no alias, no LBM |
+
+### Changed
+
+None.
+
+### Crafts
+
+Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
+
+### Migrate section
+
+Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+
+$ migrate --dumps dumps add rename tutorial_old:glow_lamp tutorial_lamps:glow_lamp --dry-run
+exit 0
+--- stdout
+add rename: tutorial_old:glow_lamp -> tutorial_lamps:glow_lamp (rename_node, since 3) in mods/tutorial_lamps/migrations.lua
+last seen in tag 2
+
+--- /dev/null
++++ b/mods/tutorial_lamps/migrations.lua
+@@ -0,0 +1,12 @@
++-- Migration declarations for tutorial_lamps. Data only: see mods/migrate/tools/README.md.
++return {
++    schema = 2,
++    migrations = {
++        {
++            swap = "tutorial_old:glow_lamp",
++            to = "tutorial_lamps:glow_lamp",
++            as = "node",
++            last_seen = 2,
++        },
++    },
++}
+
+lint (in memory, with dumps): 0 new errors, 0 new warnings; before: 0 errors, 0 warnings
+preview only: nothing written
+
+$ migrate --dumps dumps add draft --guesses
+exit 0
+--- stdout
+add draft: all 2 tags; 1 UNCOVERED item names, 1 entries drafted
+  + tutorial_old:glow_lamp -> tutorial_lamps:glow_lamp (rename_node, since 3) in mods/tutorial_lamps/migrations.lua
+
+--- /dev/null
++++ b/mods/tutorial_lamps/migrations.lua
+@@ -0,0 +1,13 @@
++-- Migration declarations for tutorial_lamps. Data only: see mods/migrate/tools/README.md.
++return {
++    schema = 2,
++    migrations = {
++        {
++            -- GUESS: same base name; verify texture and recipe
++            swap = "tutorial_old:glow_lamp",
++            to = "tutorial_lamps:glow_lamp",
++            as = "node",
++            last_seen = 2,
++        },
++    },
++}
+
+lint (in memory, with dumps): 0 new errors, 0 new warnings; before: 0 errors, 0 warnings
+preview only: nothing written
+
+$ migrate --dumps dumps add swap tutorial_old:glow_lamp --gone cut for the test --decided 2026-01-01 --mod tutorial_lamps --dry-run
+exit 0
+--- stdout
+add swap: tutorial_old:glow_lamp gone (since 3, decided 2026-01-01) in mods/tutorial_lamps/migrations.lua
+
+--- /dev/null
++++ b/mods/tutorial_lamps/migrations.lua
+@@ -0,0 +1,13 @@
++-- Migration declarations for tutorial_lamps. Data only: see mods/migrate/tools/README.md.
++return {
++    schema = 2,
++    migrations = {
++        {
++            -- last seen in tag 2
++            swap = "tutorial_old:glow_lamp",
++            since = 3,
++            gone = "cut for the test",
++            decided = "2026-01-01",
++        },
++    },
++}
+
+lint (in memory, with dumps): 0 new errors, 0 new warnings; before: 0 errors, 0 warnings
+preview only: nothing written
+
+$ migrate --dumps dumps add swap tutorial_old:glow_lamp --inert --as node --mod tutorial_lamps --dry-run
+exit 0
+--- stdout
+add swap: tutorial_old:glow_lamp inert (node, since 3; look from the dump of 2) in mods/tutorial_lamps/migrations.lua
+
+--- /dev/null
++++ b/mods/tutorial_lamps/migrations.lua
+@@ -0,0 +1,14 @@
++-- Migration declarations for tutorial_lamps. Data only: see mods/migrate/tools/README.md.
++return {
++    schema = 2,
++    migrations = {
++        {
++            -- last seen in tag 2
++            -- no look in the dumps: the stand-in shows the unknown texture
++            swap = "tutorial_old:glow_lamp",
++            as = "node",
++            inert = true,
++            last_seen = 2,
++        },
++    },
++}
+
+  new warning [visual_default] no visual: the stand-in shows the unknown texture (`migrate add swap` copies the old look)
+  expected until the HEAD dump is regenerated with the new stand-in: 1 x [retire_missing]
+lint (in memory, with dumps): 0 new errors, 1 new warnings; before: 0 errors, 0 warnings
+preview only: nothing written
+
+$ migrate --dumps dumps add rename tutorial_old:glow_lamp tutorial_lamps:glow_lamp
+exit 0
+--- stdout
+add rename: tutorial_old:glow_lamp -> tutorial_lamps:glow_lamp (rename_node, since 3) in mods/tutorial_lamps/migrations.lua
+last seen in tag 2
+
+--- /dev/null
++++ b/mods/tutorial_lamps/migrations.lua
+@@ -0,0 +1,12 @@
++-- Migration declarations for tutorial_lamps. Data only: see mods/migrate/tools/README.md.
++return {
++    schema = 2,
++    migrations = {
++        {
++            swap = "tutorial_old:glow_lamp",
++            to = "tutorial_lamps:glow_lamp",
++            as = "node",
++            last_seen = 2,
++        },
++    },
++}
+
+lint (in memory, with dumps): 0 new errors, 0 new warnings; before: 0 errors, 0 warnings
+wrote: mods/tutorial_lamps/migrations.lua
+manifest.py: Findings: 0 errors, 0 warnings.
+--- created mods/tutorial_lamps/migrations.lua
+-- Migration declarations for tutorial_lamps. Data only: see mods/migrate/tools/README.md.
+return {
+    schema = 2,
+    migrations = {
+        {
+            swap = "tutorial_old:glow_lamp",
+            to = "tutorial_lamps:glow_lamp",
+            as = "node",
+            last_seen = 2,
+        },
+    },
+}
+
+$ manifest --root . --version 3 --old dumps/registry_1.json --old dumps/registry_2.json --new dumps/registry_HEAD.json
+exit 0
+--- stdout
+# Manifest lint
+
+Manifests: 1 (mods/tutorial_lamps/migrations.lua).
+Entries: 1 (rename_node 1).
+
+Findings: 0 errors, 0 warnings.
+
+## Not checked
+
+Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
+
+$ migrate --dumps dumps why tutorial_old:glow_lamp
+exit 0
+--- stdout
+tutorial_old:glow_lamp node
+history   first seen 1, last seen 2 (tag dumps)
+HEAD      not registered
+outcome   rename_node -> tutorial_lamps:glow_lamp (since 3)
+declared  in mods/tutorial_lamps/migrations.lua:5
+ACTIVE?   YES - manifest is ungated
+covers    stacks yes, placed nodes yes (alias, one hop), node inventories untested
+next step check node inventories in a real world
+
+$ migrate --dumps dumps todo
+exit 0
+--- stdout
+Nothing UNCOVERED.
+
+$ migrate --dumps dumps index
+exit 0
+--- stdout
+Wrote migration/index/MIGRATION_INDEX.md and migration/index/MIGRATION_INDEX.json (1 rows).
+--- created migration/index/MIGRATION_INDEX.json
+{
+ "digest": "a16c2381bd4a2685",
+ "dump_commit": "0000000",
+ "repo_head": "<HEAD1>",
+ "rows": [
+  {
+   "active": true,
+   "class": "declared",
+   "entry": "tutorial_lamps/tutorial_old:glow_lamp",
+   "gate": null,
+   "kind": "node",
+   "last_seen": "2",
+   "line": 5,
+   "mod": "tutorial_old",
+   "name": "tutorial_old:glow_lamp",
+   "new": "tutorial_lamps:glow_lamp",
+   "ns": "item",
+   "outcome": "rename_node",
+   "since": 3,
+   "source": "mods/tutorial_lamps/migrations.lua"
+  }
+ ],
+ "schema": 1
+}
+--- created migration/index/MIGRATION_INDEX.md
+# Migration index
+
+Generated by `mods/migrate/tools/migrate index`; do not edit. One row per old name that
+is not registered at HEAD. `migrate why NAME` (or `/migrate_lookup NAME` in game)
+gives the full story.
+
+<!-- migration-index: dump=0000000 digest=a16c2381bd4a2685 repo=<HEAD1> -->
+
+Data: HEAD dump commit `0000000`, dumps 1..HEAD, 1 rows.
+Entry = `<mod whose migrations.lua declares it>#<entry id>`; the id is explicit or
+derived from the first old name (`mod:flour_old` -> `mod_flour_old`), never an item
+name. It links to the declaration.
+Active = resolves at HEAD (alias, LBM, or ungated manifest); `gated` entries are inactive
+until their setting is on.
+
+| Old name | New name | Kind | Outcome | Since | Mod | Active | Entry |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `tutorial_old:glow_lamp` | `tutorial_lamps:glow_lamp` | node | rename_node | 3 | tutorial_old | yes | [tutorial_lamps/tutorial_old:glow_lamp](../../mods/tutorial_lamps/migrations.lua#L5) |
+
+$ migrate --dumps dumps index --check
+exit 0
+--- stdout
+Migration index is up to date.
+
+$ migrate --dumps dumps bake --game-version 3
+exit 0
+--- stdout
+baked mods/legacy_content: 1 names, game_version 3
+--- created mods/legacy_content/init.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- 1 aliases from 1 manifests.
+
+local mg = rawget(_G, "migrate")
+local skip = mg and mg.is_replaced or function() return false end
+
+-- mods/tutorial_lamps/migrations.lua
+-- tutorial_old:glow_lamp (since 3)
+if not skip("tutorial_old:glow_lamp") then
+    core.register_alias("tutorial_old:glow_lamp", "tutorial_lamps:glow_lamp")
+end
+--- created mods/legacy_content/migrate_baked.lua
+-- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+return {
+    schema = 1,
+    baked_by = "migrate bake 1",
+    game_version = 3,
+    source_hash = "sha256:b6dde5d564bac1873e703c9fd45fec0e9346013dbad672cbc1bb67e5e55c2921",
+    names = { "tutorial_old:glow_lamp" },
+    lbms = {},
+    converters = {},
+}
+--- created mods/legacy_content/mod.conf
+# Generated by `migrate bake`. Do not edit.
+name = legacy_content
+description = Compat aliases for renamed names (generated by migrate bake).
+optional_depends = migrate
+
+$ bake --root .
+exit 0
+--- stdout
+baked mod legacy_content: 1 names; source_hash matches
+
+$ migrate --dumps dumps check --no-tests
+exit 0
+--- stdout
+step           result    detail
+manifest       ok        Findings: 0 errors, 0 warnings.
+history names  info      0 UNCOVERED of 3 names (migrate todo); none
+converters     ok        0 errors, 0 warnings
+bake           ok        legacy_content: 1 names, source_hash matches
+index          ok        migration/index/MIGRATION_INDEX.md
+report stamps  skipped   no git HEAD or no reports here
+unit tests     skipped   --no-tests
+
+Result: 0 with findings, 0 failed to run.

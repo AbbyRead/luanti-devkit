@@ -13,6 +13,7 @@
 -- `lib.add_recipes`, `lib.craft_summaries` and `lib.collect_entities`.
 -- Option `extras`: more `{ dump_extra = fn }` tables, run after the adapter's,
 -- so another tool can add its own sections without replacing the adapter.
+-- A built-in section runs after the adapter's and before the extras (see below).
 -- Option `devkit = true` (injected harness only): a failing `dump_extra` is
 -- recorded in `dump.meta.dump_extra_error` instead of aborting the build.
 
@@ -489,6 +490,46 @@ end
 M.collect_entities = collect_entities
 M.output_strings = output_strings
 
+-- BEGIN migrate section: `dump.migrate` and `meta.baked`, read through the
+-- public API of the migrate mod only. A ref without it gets { present = false }.
+
+---Resolved migrate state (see migrate.report).
+---@return table
+local function collect_migrate()
+    local api = rawget(_G, "migrate")
+    if type(api) ~= "table" or type(api.report) ~= "function" then return { present = false } end
+    local ok, report, status = pcall(function()
+        return api.report(), api.status()
+    end)
+    if not ok then return { present = false, error = tostring(report) } end
+    report.present = true
+    report.counts = { entries = status.entries, errors = status.errors, warnings = status.warnings }
+    for _, entry in ipairs(report.entries) do
+        entry.from = M.array(entry.from)
+    end
+    for _, key in ipairs({ "entries", "gates", "findings", "skipped", "dropped" }) do
+        report[key] = M.array(report[key])
+    end
+    return report
+end
+
+---`meta.baked`: { mod, game_version, source_hash } of the bake marker, or nil.
+---@return table?
+local function collect_baked()
+    local api = rawget(_G, "migrate")
+    if type(api) ~= "table" or type(api.baked) ~= "function" then return nil end
+    local ok, info = pcall(api.baked)
+    return ok and info or nil
+end
+
+local builtin = {
+    dump_extra = function(dump)
+        dump.meta.baked = collect_baked()
+        dump.migrate = collect_migrate()
+    end,
+}
+-- END migrate section
+
 ---Build the full dump table.
 ---@param label string
 ---@param commit string? meta.commit, if known
@@ -524,6 +565,7 @@ function M.build(label, commit)
         if not ok then errors[#errors + 1] = tostring(err) end
     end
     run_extra(adapter)
+    run_extra(builtin)
     for _, extra in ipairs(extras) do
         run_extra(extra)
     end

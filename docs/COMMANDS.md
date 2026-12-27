@@ -366,6 +366,25 @@ unbootable, 3 missing data, 4 missing deps, 1 (a suite failed, or runs are
 pending) that occurred; else 0. Refs that pass only with shims count as 0.
 A bad REF or option is 64; a ROOT without version tags is 3.
 
+## Migration Dump
+
+    devkit migration dump [--root DIR] [--timeout SEC] [--compat NAMES] [--out DIR] REF...
+
+Run the `dump` suite on each REF and store the result as
+`<dumps>/registry_<label>.json`. `<dumps>` is the `dumps` key of
+`devkit_project.json` (default `migration/dumps`). `HEAD` means the last
+commit, not the working tree.
+
+- The label is REF with characters other than letters, digits, `_`, `.` and
+  `-` replaced by `_`. Two REFs with one label are a usage error.
+- `meta.commit` holds the full commit hash; `meta.tag` holds REF when it is a
+  tag, else `""`.
+- A failed REF keeps its old dump; the other REFs still run.
+- A game without the migrate mod gets `"migrate": {"present": false}`.
+
+`--timeout` and `--compat` work as for [Run](#run); run logs go to `--out`.
+The exit code is 0, or that of the worst failed REF.
+
 ## Fetch Submodules
 
     devkit fetch [--root DIR] [--jobs N] (--all | REF...)
