@@ -5,12 +5,17 @@ devkit_project.json, else one holding mods/ and .git. The old names $MIGRATE_PRO
 migrate_project.json still work. Keys in the config are
 paths relative to the root (or absolute); omitted keys use neutral defaults.
 Optional files are never required to exist.
+
+devkit's games/<name>/ (<name> from ROOT's game.conf) is an overlay laid out like
+a game repo. It gives defaults; the game repo's config keys and headless files win.
 """
 import json
 import os
+import re
 import sys
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
+GAMES = os.path.join(TOOLS, "games")
 CONFIG_NAME = "devkit_project.json"
 # Accept the pre-devkit file name; the new one wins.
 CONFIG_NAMES = (CONFIG_NAME, "migrate_project.json")
@@ -80,27 +85,75 @@ def _warn_both(root, keys_set):
                      % (root, HEADLESS_BASES[0], HEADLESS_BASES[1], used))
 
 
+def conf_value(text, key):
+    """Return the value of `key = value` in conf TEXT, or an empty string."""
+    found = re.search(r"^[ \t]*%s[ \t]*=[ \t]*(.*?)[ \t]*$" % re.escape(key), text, re.M)
+    return found.group(1) if found else ""
+
+
+def overlay_dir(root):
+    """devkit's games/ folder for the game at ROOT, or None."""
+    try:
+        with open(os.path.join(root, "game.conf"), encoding="utf-8", errors="replace") as f:
+            conf = f.read()
+    except OSError:
+        return None
+    name = conf_value(conf, "name") or os.path.basename(os.path.abspath(root))
+    if not re.match(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\Z", name):
+        return None
+    path = os.path.join(GAMES, name)
+    return path if os.path.isdir(path) else None
+
+
+def _overlay_headless(overlay, root, data):
+    """{key: path} of the headless files OVERLAY has; its config keys are relative to it."""
+    found = {}
+    for key in HEADLESS_ITEMS:
+        val = data.get(key)
+        path = os.path.normpath(os.path.join(overlay, headless_default(overlay, key) if val is None else val))
+        # Drop a path the game's own config already points at.
+        if os.path.exists(path) and os.path.realpath(path) != os.path.realpath(root[key]):
+            found[key] = path
+    return found
+
+
 class Project:
     """Resolved paths: root, config (or None), plus one attribute per key.
 
-    `baked_glue` is the config's object of that name ({} when absent).
+    `baked_glue` is the config's object of that name ({} when absent). The
+    headless_* attributes are the game's own paths, where new files go; readers
+    use layers(), which adds the OVERLAY's.
     """
 
-    def __init__(self, root, config=None, data=None):
+    def __init__(self, root, config=None, data=None, overlay=None, overlay_data=None):
         self.root = os.path.abspath(root)
         self.config = config
+        self.overlay = overlay
+        # Headless paths stay per layer; every other key is merged, game value wins.
+        merged = {k: v for k, v in (overlay_data or {}).items() if k not in HEADLESS_ITEMS}
+        merged.update((k, v) for k, v in (data or {}).items() if v is not None)
+        data = merged
         for key in KEYS:
-            val = (data or {}).get(key)
+            val = data.get(key)
             if val is None:
                 val = headless_default(self.root, key) if key in HEADLESS_ITEMS else DEFAULTS[key]
             setattr(self, key, os.path.normpath(os.path.join(self.root, val)))
-        glue = (data or {}).get("baked_glue", {})
+        glue = data.get("baked_glue", {})
         if not isinstance(glue, dict):
             raise ValueError("baked_glue must be an object")
         self.baked_glue = dict(glue)
-        self.tag_format = (data or {}).get("tag_format", "")
+        self.tag_format = data.get("tag_format", "")
         if not isinstance(self.tag_format, str):
             raise ValueError("tag_format must be a string")
+        self.overlay_headless = {}
+        if overlay:
+            own = {k: getattr(self, k) for k in HEADLESS_ITEMS}
+            self.overlay_headless = _overlay_headless(overlay, own, overlay_data or {})
+
+    def layers(self, key):
+        """Paths of headless KEY, lowest priority first: the overlay's, then the game's."""
+        base = self.overlay_headless.get(key)
+        return ([base] if base else []) + [getattr(self, key)]
 
     def rel(self, path):
         """Path relative to the root, with forward slashes."""
@@ -159,6 +212,20 @@ def find_root(start=None):
     return None
 
 
+def _read_config(path):
+    """The checked object in config PATH; {} for None."""
+    if not path:
+        return {}
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("%s: expected a JSON object" % path)
+    bad = sorted(set(data) - set(KEYS) - set(TEXT_KEYS) - set(OBJECT_KEYS) - set(IGNORED_KEYS))
+    if bad:
+        raise ValueError("%s: unknown keys: %s" % (path, ", ".join(bad)))
+    return data
+
+
 def load(root=None, config=None):
     """Project for ROOT (default: found) and CONFIG (default: $DEVKIT_PROJECT or ROOT/devkit_project.json)."""
     config = config or getenv("PROJECT")
@@ -168,16 +235,10 @@ def load(root=None, config=None):
     root = root or find_root() or os.getcwd()
     if not config:
         config = _config_in(root)
-    data = {}
-    if config:
-        with open(config, encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            raise ValueError("%s: expected a JSON object" % config)
-        bad = sorted(set(data) - set(KEYS) - set(TEXT_KEYS) - set(OBJECT_KEYS) - set(IGNORED_KEYS))
-        if bad:
-            raise ValueError("%s: unknown keys: %s" % (config, ", ".join(bad)))
-    project = Project(root, config, data)
+    data = _read_config(config)
+    overlay = overlay_dir(root)
+    overlay_data = _read_config(_config_in(overlay)) if overlay else {}
+    project = Project(root, config, data, overlay, overlay_data)
     _warn_both(project.root, data)
     return project
 
@@ -197,16 +258,19 @@ SPECIAL = ("root", "config")
 
 
 def main(argv=None):
-    """CLI: paths.py --get KEY [--rel] [--root DIR] [--start DIR]; print one path."""
+    """CLI: paths.py --get KEY [--rel] | --layers KEY [--root DIR] [--start DIR]."""
     import argparse
 
     ap = argparse.ArgumentParser(description="Print one resolved project path.")
-    ap.add_argument("--get", required=True, metavar="KEY", help="one of: " + ", ".join(SPECIAL + KEYS))
+    ask = ap.add_mutually_exclusive_group(required=True)
+    ask.add_argument("--get", metavar="KEY", help="one of: " + ", ".join(SPECIAL + KEYS))
+    ask.add_argument("--layers", metavar="KEY", choices=tuple(HEADLESS_ITEMS),
+                     help="print the existing files of a headless_* KEY, one per line, devkit's games/ first")
     ap.add_argument("--rel", action="store_true", help="print relative to the root")
     ap.add_argument("--root", help="project root (default: found from --start, cwd or the tools dir)")
     ap.add_argument("--start", help="directory to search upward from (default: cwd)")
     args = ap.parse_args(argv)
-    if args.get not in SPECIAL + KEYS:
+    if args.get and args.get not in SPECIAL + KEYS:
         sys.stderr.write("paths.py: unknown key: %s\n" % args.get)
         return 2
     try:
@@ -215,6 +279,11 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         sys.stderr.write("paths.py: %s\n" % e)
         return 2
+    if args.layers:
+        for path in proj.layers(args.layers):
+            if os.path.exists(path):
+                print(path)
+        return 0
     val = {"root": proj.root, "config": proj.config}.get(args.get)
     if val is None and args.get in KEYS:
         val = getattr(proj, args.get)

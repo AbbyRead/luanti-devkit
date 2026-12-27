@@ -40,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import history_names  # noqa: E402
 import manifest  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 import registry_diff  # noqa: E402
 import repostamp  # noqa: E402

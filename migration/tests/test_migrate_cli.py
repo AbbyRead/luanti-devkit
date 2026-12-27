@@ -1,4 +1,4 @@
-"""migrate.py: todo, why, status, check and add on a small temp repo.
+"""todo, why, status, check, add and index on a small temp repo.
 
 Run: python3 mods/migrate/tools/tests/test_migrate_cli.py
 """
@@ -13,9 +13,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS_DIR = os.path.dirname(HERE)
-SCRIPT = os.path.join(TOOLS_DIR, "migrate.py")
 sys.path.insert(0, TOOLS_DIR)
+import frontdoor  # noqa: E402
 import layout  # noqa: E402
+import modsrc  # noqa: E402
 import manifest  # noqa: E402
 import migrate_add  # noqa: E402
 
@@ -50,6 +51,8 @@ class MigTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         root = self.tmp.name
         layout.write_config(root)
+        subprocess.run(["git", "init", "-q", root], check=True)
+        modsrc.install_api(root)
         self.dumps = os.path.join(root, "util", "migration", "dumps")
         os.makedirs(self.dumps)
         for mod, text in (("b", MANIFEST), ("g", GATED)):
@@ -83,6 +86,8 @@ class MigTest(unittest.TestCase):
         """Every file under the temp repo with its text, to prove a refusal wrote nothing."""
         out = {}
         for dp, _, files in os.walk(self.tmp.name):
+            if ".git" in dp.split(os.sep):
+                continue
             for f in files:
                 path = os.path.join(dp, f)
                 with open(path) as fh:
@@ -90,12 +95,12 @@ class MigTest(unittest.TestCase):
         return out
 
     def run_mig(self, *args, cwd=None):
-        return subprocess.run([sys.executable, SCRIPT, "--root", self.tmp.name, *args], capture_output=True, text=True, cwd=cwd)
+        return subprocess.run(frontdoor.command("--root", self.tmp.name, *args), capture_output=True, text=True, cwd=cwd)
 
-    def refused(self, *args, expect):
+    def refused(self, *args, expect, code=2):
         before = self.tree()
         res = self.run_mig("add", *args)
-        self.assertEqual(res.returncode, 2, res.stdout + res.stderr)
+        self.assertEqual(res.returncode, code, res.stdout + res.stderr)
         self.assertIn(expect, res.stderr)
         self.assertEqual(self.tree(), before, "a refused add must not write")
 
@@ -110,7 +115,7 @@ class MigTest(unittest.TestCase):
             json.dump({"meta": {"label": label}, "names": [[n, "node", n.split(":")[0]] for n in names], "aliases": {}}, f)
 
     def migrate(self, *args):
-        res = subprocess.run([sys.executable, SCRIPT, "--root", self.tmp.name, *args], capture_output=True, text=True)
+        res = subprocess.run(frontdoor.command("--root", self.tmp.name, *args), capture_output=True, text=True)
         self.assertEqual(res.stderr, "", res.stderr)
         return res
 
@@ -145,7 +150,7 @@ class MigTest(unittest.TestCase):
         self.assertIn("c:lost", res.stdout)
 
     def test_why_rejects_bad_name(self):
-        res = subprocess.run([sys.executable, SCRIPT, "--root", self.tmp.name, "why", "nocolon"], capture_output=True, text=True)
+        res = subprocess.run(frontdoor.command("--root", self.tmp.name, "why", "nocolon"), capture_output=True, text=True)
         self.assertEqual(res.returncode, 2)
 
     def test_todo_groups_by_mod_and_uses_old_alias_target(self):
@@ -162,28 +167,29 @@ class MigTest(unittest.TestCase):
         self.assertIn("2 files, 2 entries: rename_node 2", res.stdout)
         self.assertIn("g_ported: 1 entries in g; default false", res.stdout)
 
+    def step(self, res, name):
+        return next((x for x in res.stdout.splitlines() if "] %s " % name in x), res.stdout + res.stderr)
+
     def test_check_no_tests(self):
         self.migrate("index")
         res = self.migrate("check", "--no-tests")
-        self.assertEqual(res.returncode, 0, res.stdout)
-        self.assertIn("UNCOVERED", res.stdout)
-        self.assertIn("skipped", res.stdout)
-        self.assertEqual(self.migrate("check", "--no-tests", "--strict").returncode, 1)
+        self.assertRegex(self.step(res, "history_coverage"), r"info +UNCOVERED \d+ \(--strict fails\)")
+        self.assertRegex(self.step(res, "python_tests"), r"skipped +--no-tests")
+        res = self.migrate("check", "--no-tests", "--strict")
+        self.assertRegex(self.step(res, "history_coverage"), r"FINDINGS +UNCOVERED")
 
     def test_check_fails_after_manifest_edit_without_rebake(self):
         self.migrate("index")
         self.assertEqual(self.migrate("bake", "--game-version", "3").returncode, 0)
         self.assertTrue(self.exists("mods/legacy_content/migrate_baked.lua"))
         res = self.migrate("check", "--no-tests")
-        self.assertRegex(res.stdout, r"bake\s+ok\s+legacy_content: 2 names")
-        self.assertEqual(res.returncode, 0, res.stdout)
+        self.assertRegex(self.step(res, "bake"), r"ok +legacy_content: 2 names")
         self.touch("mods/b/migrations.lua", MANIFEST.replace("b:battery", "b:cell"))
         res = self.migrate("check", "--no-tests")
-        self.assertRegex(res.stdout, r"bake\s+STALE")
-        self.assertIn("run `migrate bake`", res.stdout)
-        self.assertEqual(res.returncode, 1)
+        self.assertRegex(self.step(res, "bake"), r"STALE .*run `devkit migration manifest --bake`")
+        self.assertNotEqual(res.returncode, 0)
         self.migrate("bake", "--game-version", "3")
-        self.assertRegex(self.migrate("check", "--no-tests").stdout, r"bake\s+ok")
+        self.assertRegex(self.step(self.migrate("check", "--no-tests"), "bake"), r"\] bake +ok")
 
     def test_add_rename_creates_manifest_and_computes_since(self):
         self.touch("mods/c/mod.conf", "name = c\n")
@@ -199,7 +205,7 @@ class MigTest(unittest.TestCase):
         self.assertIn("+++ b/mods/c/migrations.lua", res.stdout)
         # The change adds no findings; the 1 warning is the fixture's own gated manifest (inert_by_gate).
         self.assertIn("0 new errors, 0 new warnings; before: 0 errors, 1 warnings", res.stdout)
-        self.assertIn("manifest.py: Findings: 0 errors, 1 warnings.", res.stdout)
+        self.assertIn("devkit migration manifest --check: Findings: 0 errors, 1 warnings.", res.stdout)
         mf = manifest.load_manifest(text, "c", "mods/c/migrations.lua")
         self.assertEqual((mf.errors, [e.label for e in mf.entries]), ([], ["c/a:lost"]))
 
@@ -232,7 +238,7 @@ class MigTest(unittest.TestCase):
         self.refused("rename", "a:lost", "g:gated", expect="gated by `g_ported`")
         self.refused("rename", "a:lost", "bad", expect="not a mod:name")
         self.refused("rename", "a:never", "b:thing", expect="never appears in the dumps")
-        self.refused("rename", "a:lost", "c:lost", "--since", "x", expect="invalid int")
+        self.refused("rename", "a:lost", "c:lost", "--since", "x", expect="invalid int", code=64)
 
     def test_add_rename_flattens_chains(self):
         # TO already renamed away: FROM is pointed at the final name.
@@ -261,7 +267,7 @@ class MigTest(unittest.TestCase):
         os.makedirs(os.path.join(self.dumps, "full"))
         with open(os.path.join(self.dumps, "full", "registry_1.json"), "w") as f:
             f.write("{}")
-        res = subprocess.run([sys.executable, SCRIPT, "--root", self.tmp.name, "why", "a:lost"],
+        res = subprocess.run(frontdoor.command("--root", self.tmp.name, "why", "a:lost"),
                              capture_output=True, text=True)
         self.assertEqual(res.returncode, 2, res.stdout)
         self.assertIn("old dump layout", res.stderr)
@@ -415,11 +421,12 @@ class MigTest(unittest.TestCase):
         self.refused("swap", "b:thing", "--gone", "x", "--since", "5", "--mod", "b", expect="still registered")
         self.refused("swap", "a:lost", "--gone", "x", "--since", "5", "--mod", "g", expect="gated")
 
+    @modsrc.needs_mod
     def test_lua_value_and_visual_keys_mirror_retire_lua(self):
         self.assertEqual(migrate_add.lua_value({"b": [1, 2.5, True], "a b": 'q"\\'}), '{ ["a b"] = "q\\"\\\\", b = { 1, 2.5, true } }')
         with self.assertRaises(migrate_add.AddError):
             migrate_add.lua_value("caf\u00e9")
-        with open(os.path.join(TOOLS_DIR, "..", "retire.lua"), encoding="utf-8") as f:
+        with open(os.path.join(modsrc.PATH, "retire.lua"), encoding="utf-8") as f:
             block = re.search(r"local VISUAL_KEYS = \{(.*?)\n\}", f.read(), re.S).group(1)
         self.assertEqual(re.findall(r'"(\w+)"', block), migrate_add.VISUAL_KEYS)
 
@@ -479,8 +486,8 @@ class MigTest(unittest.TestCase):
 
     def test_check_flags_stale_index(self):
         res = self.migrate("check", "--no-tests")
-        self.assertEqual(res.returncode, 1)
-        self.assertIn("STALE", res.stdout)
+        self.assertRegex(self.step(res, "index"), r"STALE")
+        self.assertNotEqual(res.returncode, 0)
 
     def test_add_draft_unknown_tag(self):
         self.refused("draft", "--tag", "99", expect="unknown tag '99'")

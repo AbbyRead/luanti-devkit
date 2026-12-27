@@ -30,6 +30,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 
 NAME_PAT = re.compile(r"^[A-Za-z0-9_]+:[A-Za-z0-9_]+$")
@@ -869,7 +870,7 @@ def _normalize(mf, raw, line):
         if isinstance(raw.get("visual"), (dict, list)) and not raw["visual"]:
             err("visual must not be empty (copy the original look)")
         elif raw.get("visual") is None:
-            mf.warn(line, "visual_default", "no visual: the stand-in shows the unknown texture (`migrate add swap` copies the old look)")
+            mf.warn(line, "visual_default", "no visual: the stand-in shows the unknown texture (`devkit migration manifest --add swap` copies the old look)")
         rec, outs = raw.get("on_recycle"), raw.get("recycle_outputs")
         is_fn = isinstance(rec, str)
         if rec is None:
@@ -1294,7 +1295,7 @@ def render(manifests, findings, root, gates_on):
 
 SCAFFOLD = """\
 -- Migration manifest. Data only: no variables, calls or nil (see
--- mods/migrate/docs/REFERENCE.md). Check it with mods/migrate/tools/manifest.py.
+-- mods/migrate/docs/REFERENCE.md). Check it with `devkit migration manifest`.
 -- Every removed or renamed name needs one declared outcome. `since` is the
 -- release that shipped the change. Aliases must point at the FINAL name.
 --
@@ -1524,7 +1525,7 @@ def import_mod(root, mod, dump, snaps):
         parts.append("\n".join(lines))
 
     head = [
-        "-- DRAFT from `manifest.py --import %s`. Review every entry before committing." % mod,
+        "-- DRAFT from `devkit migration manifest --import %s`. Review every entry before committing." % mod,
         "-- `since` is the floor of the oldest dump label that has the alias (2.1 -> 2);",
         "-- the real release may be older. Aliases point at the final name.",
         "-- Entries below that are not renames were found in the dump and need a human:",
@@ -1570,7 +1571,7 @@ def _impl_for(moddir, root, name):
 LEDGER_HEAD = """\
 # Names of the LBMs that migrate registers (one per line), committed so a
 # name cannot vanish unnoticed. Name = migrate:<mod>_<key>_v<rev> (see
-# sweep.lua lbm_name). `manifest.py --ledger write` only ADDS names; remove one
+# sweep.lua lbm_name). `devkit migration manifest --ledger write` only ADDS names; remove one
 # by hand, in a reviewed commit, after dropping the converter on purpose.
 # A higher rev of the same converter keeps its older names valid.
 # A line may end with the converter's source hash (`name sha256:...`); a
@@ -1633,7 +1634,7 @@ def ledger_check(manifests, path, label=None, hashes=None):
     current = ledger_names(manifests)
     ledger = read_ledger(path)
     if ledger is None:
-        return 2, "manifest: %s does not exist; run `manifest.py --ledger write`\n" % path
+        return 2, "manifest: %s does not exist; run `devkit migration manifest --ledger write`\n" % path
     gone = ledger_disappeared(ledger, current)
     new = sorted(current - ledger)
     out = ["# LBM ledger", "", "Ledger: %s (%d names); manifests register %d." % (label or path, len(ledger), len(current)), ""]
@@ -1645,7 +1646,7 @@ def ledger_check(manifests, path, label=None, hashes=None):
     if new:
         out.append("## Not yet in the ledger (%d)" % len(new))
         out.append("")
-        out += ["- `%s` (run `manifest.py --ledger write` and commit)" % n for n in new]
+        out += ["- `%s` (run `devkit migration manifest --ledger write` and commit)" % n for n in new]
         out.append("")
     old_hashes = read_ledger_hashes(path) or {}
     same_rev = sorted(n for n, h in (hashes or {}).items() if h and old_hashes.get(n) and old_hashes[n].lower() != h.lower())
@@ -1685,7 +1686,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(
         description="Parse every mods/**/migrations.lua and run the static checks. "
         "Markdown on stdout; exit 1 on findings.",
-        epilog="example: manifest.py --old util/migration/dumps/registry_OLD.json --new util/migration/dumps/registry_HEAD.json",
+        epilog="example: devkit migration manifest --old <dumps>/registry_OLD.json --new <dumps>/registry_HEAD.json",
     )
     ap.add_argument("--root", default=None, help="repo root holding mods/ (default: .)")
     ap.add_argument("--version", type=int, help="current game version (adapter version()); entries with a newer `since` are errors")
@@ -1694,8 +1695,8 @@ def main(argv=None):
     ap.add_argument("--gates-on", action="store_true", help="only changes the wording of the report")
     ap.add_argument("--scaffold", action="store_true", help="print an empty valid manifest with comments")
     ap.add_argument("--import", dest="import_mod", metavar="MOD", help="draft a manifest for MOD from its register_alias calls and the dumps")
-    ap.add_argument("--dumps", metavar="DIR", help="history dumps for --import (default: util/migration/dumps under --root)")
-    ap.add_argument("--ledger", nargs="?", const="check", choices=("check", "write"), help="check (default) or write util/migration/lbm_ledger.txt")
+    ap.add_argument("--dumps", metavar="DIR", help="history dumps for --import (default: the project's `dumps`)")
+    ap.add_argument("--ledger", nargs="?", const="check", choices=("check", "write"), help="check (default) or write the project's `lbm_ledger`")
     ap.add_argument("--out", metavar="FILE", help="write the --scaffold or --import text here instead of stdout")
     ap.add_argument("--force", action="store_true", help="let --out overwrite a file")
     args = ap.parse_args(argv)
@@ -1735,7 +1736,7 @@ def main(argv=None):
         label = proj.rel(path)
         bad = [m for m in manifests if m.errors]
         if bad:
-            sys.stderr.write("manifest: %s does not parse; fix it first (run without --ledger)\n" % bad[0].source)
+            sys.stderr.write("manifest: %s does not parse; fix it first (run `devkit migration manifest --check`)\n" % bad[0].source)
             return 2
         if args.ledger == "write":
             import bake  # late: it imports this module

@@ -98,7 +98,7 @@ DEVKIT_SUITES = os.path.join(HERE, "headless", "devkit_suites")
 CONF_KEY = "devkit_selftest_args"
 # World-root names that are not suite output: injected inputs, logs, map, and
 # engine and mod state. Everything else a suite wrote there is copied to `.files/`.
-SKIP_FILES = ("world.mt", "debug.txt", "dump.lua", "node_grid.lua", "adapter.lua",
+SKIP_FILES = ("world.mt", "debug.txt", "dump.lua", "node_grid.lua", "adapter.lua", "adapter_base.lua",
               "dump_extra_*.lua", "fixture_names.json", "selftest_*.json", "*.sqlite", "*.sqlite-*",
               "env_meta.txt", "map_meta.txt", "force_loaded.txt", "ipban.txt",
               "luaentities", "playereffects.mt", "*_areastore", "*_data", "areas.dat", "homes",
@@ -185,13 +185,14 @@ def suite_dirs(project, env=None):
     """Return {suite: dir} for every runnable suite; the project's win over generic ones.
 
     Dirs in $DEVKIT_SUITES_PATH come before the project's, so the project wins.
+    The project's are devkit's games/ suites, then the game's.
     """
     env = os.environ if env is None else env
     # The first dir wins inside the runner, so list the path in reverse here.
     extra = [d for d in env.get("DEVKIT_SUITES_PATH", "").split(":") if d]
     found = {}
     for d in [os.path.join(HERE, "headless", "selftest", "suites"),
-              DEVKIT_SUITES] + extra[::-1] + [project.headless_suites]:
+              DEVKIT_SUITES] + extra[::-1] + project.layers("headless_suites"):
         if not os.path.isdir(d):
             continue
         for name in os.listdir(d):
@@ -618,10 +619,10 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         cmd = [os.path.join(HERE, "headless", "run.sh")]
         if suites[suite] == DEVKIT_SUITES:
             merged = os.path.join(base, "suites")
-            if os.path.isdir(project.headless_suites):
-                shutil.copytree(project.headless_suites, merged)
-            else:
-                os.makedirs(merged)
+            os.makedirs(merged)
+            for d in project.layers("headless_suites"):
+                if os.path.isdir(d):
+                    shutil.copytree(d, merged, dirs_exist_ok=True)
             shutil.copytree(DEVKIT_SUITES, merged, dirs_exist_ok=True)
             # devkit_probe loads the devkit beside itself.
             shutil.copyfile(os.path.join(HERE, "node_grid.lua"), os.path.join(merged, "node_grid.lua"))

@@ -47,7 +47,7 @@ DESCRIPTIONS = (
     ("fetch", "cache the submodule commits of refs (uses the network)"),
     ("engine", "fetch and build a Luanti tag or commit"),
     ("sync", "update ROOT's submodules (may use the network)"),
-    ("migration", "migration tools: dump the registries of refs"),
+    ("migration", "migration tools: dump, manifest, lint, check, verify"),
     ("help", "show this list, or the options of COMMAND"),
 )
 USAGE = """%s

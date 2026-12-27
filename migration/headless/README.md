@@ -8,7 +8,7 @@ behavior stay with the user.
 The runner and the generic suites (`boot`, `dump`, `fixture_*`, `load`) come
 from [devkit](../../docs/DEVKIT_GUIDE.md), a separate download. Everything here
 needs it. This folder holds `migrate`'s scripts around that runner; its suites
-are in `../devkit_suites/`. A game adds its own suites, server config, adapter
+are in devkit's `headless/devkit_suites/`. A game adds its own suites, server config, adapter
 and replay worlds in the directories named by `migrate_project.json`
 (`headless_suites`, `headless_conf`, `headless_adapter`).
 
@@ -21,6 +21,9 @@ other copy is tried. So is a devkit that lacks a file the script uses
 the missing files.
 
 ## Run
+
+`devkit migration verify [boot|load|probe|textures|minimal]` runs these; see
+`devkit migration verify --help`.
 
     mods/migrate/tools/headless/run.sh GAME_DIR [PRISTINE_WORLD|-] [SUITE] [TIMEOUT]
     python3 mods/migrate/tools/headless/parse_result.py RESULT.json|WORLD_DIR [--suite NAME]
@@ -58,7 +61,7 @@ the strict-mode abort of `migrate.finish()` and go on.
 
 See devkit's `docs/WRITING_SUITES.md`. A game suite goes in the project
 `headless_suites` dir. A suite about `migrate` itself goes in
-`../devkit_suites/`; add a row above.
+`headless/devkit_suites/`; add a row above.
 
 ## Minimal Game (Agnosticism Check)
 

@@ -153,6 +153,7 @@ def suite_hash(project, env):
               project.headless_suites, project.headless_adapter, project.headless_conf]
     for name in ("DEVKIT_SUITES_PATH", "DEVKIT_DUMP_EXTRA"):
         inputs += [p for p in env.get(name, "").split(":") if p]
+    inputs += [project.overlay_headless[k] for k in sorted(project.overlay_headless)]
     h = hashlib.sha256()
     for i, item in enumerate(inputs):
         for rel, path in _files(item):
@@ -250,6 +251,17 @@ def expected_path(project):
     return os.path.join(os.path.dirname(project.headless_suites), EXPECTED)
 
 
+def recorded_path(project):
+    """The record to read: the game's, else the one beside devkit's games/ suites."""
+    own = expected_path(project)
+    base = project.overlay_headless.get("headless_suites")
+    if base and not os.path.isfile(own):
+        other = os.path.join(os.path.dirname(base), EXPECTED)
+        if os.path.isfile(other):
+            return other
+    return own
+
+
 def compare(record, res):
     """Differences between a recorded entry and a result."""
     out = []
@@ -263,8 +275,8 @@ def compare(record, res):
     return out
 
 
-def record_results(path, results):
-    data = _read_json(path)
+def record_results(path, results, source=None):
+    data = _read_json(source or path)
     for r in results:
         if r["outcome"] in CACHED:
             data[r["ref"]] = {k: r.get(k) for k in RECORDED}
@@ -459,7 +471,7 @@ def main(argv, root=None, **kw):
                 return EXIT["missing_data"]
         dr.sweep_stale(root)
         project = kw.get("project") or paths.load(root=root)
-        expected = {} if args.record else _read_json(expected_path(project))
+        expected = {} if args.record else _read_json(recorded_path(project))
         start = time.monotonic()
 
         def one(ref):
@@ -482,7 +494,7 @@ def main(argv, root=None, **kw):
                 results.append(r)
                 print(report_line(r), flush=True)
         if args.record:
-            record_results(expected_path(project), results)
+            record_results(expected_path(project), results, recorded_path(project))
             print("recorded: %s" % expected_path(project))
     except dr.UsageError as e:
         print("devkit fixture: %s" % e, file=sys.stderr)

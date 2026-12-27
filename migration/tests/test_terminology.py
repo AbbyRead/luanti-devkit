@@ -27,7 +27,7 @@ BANNED = {
 }
 
 
-PROJECT = os.path.join(TOOLS_DIR, "..", "..", "..", "util", "migration")
+PROJECT = os.path.join(hostgame.ROOT, "util", "migration")
 
 
 def read(name):

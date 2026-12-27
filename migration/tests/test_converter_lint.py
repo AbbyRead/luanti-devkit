@@ -9,6 +9,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+import hostgame  # noqa: E402
 import converter_lint  # noqa: E402
 
 MANIFEST = """return { schema = 2, migrations = {
@@ -148,7 +149,7 @@ class AllowListTest(unittest.TestCase):
             self.assertNotIn(name, allowed)
 
     def test_real_repo_runs(self):
-        root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
+        root = hostgame.ROOT
         found = converter_lint.lint(root)
         self.assertTrue(all(r["code"] in converter_lint.SEVERITY for r in found))
 

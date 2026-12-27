@@ -95,7 +95,7 @@ fi
 # Strip run artifacts; what is left is the pristine world.
 rm -rf "$BUILD/worldmods" "$BUILD"/selftest_*.json "$BUILD/debug.txt" "$BUILD/dump_registry.lua"
 # Injected files are copied in per run; a kept copy would drift.
-rm -rf "$BUILD/dump.lua" "$BUILD/node_grid.lua" "$BUILD/adapter.lua" "$BUILD/suites_extra" "$BUILD"/suites_path_* "$BUILD"/dump_extra_*.lua
+rm -rf "$BUILD/dump.lua" "$BUILD/node_grid.lua" "$BUILD/adapter.lua" "$BUILD/adapter_base.lua" "$BUILD/suites_extra" "$BUILD"/suites_path_* "$BUILD"/dump_extra_*.lua
 
 echo "== verify $TAG (on a copy)"
 run "$GAME" "$BUILD" fixture_verify 120 >/dev/null

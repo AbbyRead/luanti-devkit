@@ -14,7 +14,7 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
   (no known generator for these files; see mods/migrate/tools/README.md)
-  (re-run this check afterwards: mods/migrate/tools/report_freshness.py)
+  (re-run this check afterwards: devkit migration lint reports)
 
 $ report_freshness --repo . --reports migration/reports --exact
 exit 1
@@ -32,7 +32,7 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
   (no known generator for these files; see mods/migrate/tools/README.md)
-  (re-run this check afterwards: mods/migrate/tools/report_freshness.py)
+  (re-run this check afterwards: devkit migration lint reports)
 
 $ report_freshness --repo . --reports migration/reports --strict
 exit 1
@@ -50,7 +50,7 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
   (no known generator for these files; see mods/migrate/tools/README.md)
-  (re-run this check afterwards: mods/migrate/tools/report_freshness.py --strict)
+  (re-run this check afterwards: devkit migration lint reports --strict)
 
 $ report_freshness --repo . --reports migration/reports --warn-only
 exit 0
@@ -68,4 +68,4 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
   (no known generator for these files; see mods/migrate/tools/README.md)
-  (re-run this check afterwards: mods/migrate/tools/report_freshness.py)
+  (re-run this check afterwards: devkit migration lint reports)

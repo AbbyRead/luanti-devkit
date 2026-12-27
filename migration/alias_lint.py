@@ -28,6 +28,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
 import manifest  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 
 ITEM_KEYS = ("nodes", "craftitems", "tools", "other_items")

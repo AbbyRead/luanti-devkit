@@ -8,10 +8,11 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import manifest  # noqa: E402
+import modsrc  # noqa: E402
 import hostgame  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-MOD = os.path.dirname(os.path.dirname(HERE))
+ROOT = hostgame.ROOT
+MOD = modsrc.PATH
 README = os.path.join(MOD, "docs", "REFERENCE.md")
 LANDING = os.path.join(MOD, "README.md")
 LINKED = [
@@ -46,6 +47,7 @@ def code_finding_codes():
     return codes
 
 
+@modsrc.needs_mod
 class ReadmeTest(unittest.TestCase):
     def setUp(self):
         self.text = read(README)

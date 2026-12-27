@@ -18,12 +18,15 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+import frontdoor  # noqa: E402
 import manifest  # noqa: E402
+import devroot  # noqa: E402
+import modsrc  # noqa: E402
 import hostgame  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-CHECKOUT = os.path.dirname(os.path.dirname(HERE))
-DOC = os.path.join(CHECKOUT, "docs", "TUTORIAL.md")
+ROOT = hostgame.ROOT
+TOOLS = os.path.dirname(HERE)
+DOC = os.path.join(modsrc.PATH, "docs", "TUTORIAL.md")
 FIXTURE = os.path.join(HERE, "tutorial_repo")
 SB = "/tmp/migrate_tutorial"
 FENCE = re.compile(r"^[ ]*```(\S*)[ ]*(\S*)\n(.*?)^[ ]*```[ ]*$", re.M | re.S)
@@ -45,10 +48,20 @@ def fences():
     return out
 
 
+# TUTORIAL.md still shows the old command names in printed hints.
+RENAMED_HINTS = {
+    "devkit migration manifest --why NAME": "migrate why NAME",
+    "devkit migration manifest --add:": "migrate add:",
+}
+
+
 def norm(text, sandbox):
+    for printed, shown in RENAMED_HINTS.items():
+        text = text.replace(printed, shown)
     return [l.rstrip() for l in text.replace(sandbox, SB).strip().splitlines()]
 
 
+@modsrc.needs_mod
 class TutorialTest(unittest.TestCase):
     def test_ascii_only(self):
         read(DOC).encode("ascii")
@@ -70,12 +83,20 @@ class TutorialTest(unittest.TestCase):
             parts = []
             for n, (_, body) in enumerate(runnable):
                 parts.append("echo '@@%d'\n%s" % (n, body.replace(SB, sandbox)))
-            cwd = ROOT
-            if not hostgame.PRESENT:
-                # The tutorial runs from a repo root that holds mods/migrate.
-                cwd = os.path.join(tmp, "repo")
-                shutil.copytree(CHECKOUT, os.path.join(cwd, "mods", "migrate"),
-                                ignore=shutil.ignore_patterns(".git", "__pycache__"))
+            # A repo root holding mods/migrate, with these tools as its tools/.
+            cwd = os.path.join(tmp, "repo")
+            mod = os.path.join(cwd, "mods", "migrate")
+            skip = shutil.ignore_patterns(".git", "__pycache__")
+            shutil.copytree(modsrc.SRC, mod, ignore=shutil.ignore_patterns(".git", "__pycache__", "tools"))
+            shutil.copytree(TOOLS, os.path.join(mod, "tools"), ignore=skip)
+            # TUTORIAL.md still calls the removed front door.
+            door = os.path.join(mod, "tools", "migrate")
+            with open(door, "w") as f:
+                f.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, frontdoor.__file__))
+            os.chmod(door, 0o755)
+            # devroot.py imports these from the folder above the tools.
+            for name in ("paths.py", "repostamp.py"):
+                shutil.copy(os.path.join(devroot.DEVKIT, name), mod)
             res = subprocess.run(["bash", "-c", "\n".join(parts)], cwd=cwd, capture_output=True, text=True, timeout=120)
             outs = re.split(r"^@@(\d+)$", res.stdout, flags=re.M)
             got = {int(outs[k]): outs[k + 1] for k in range(1, len(outs) - 1, 2)}

@@ -1,4 +1,0 @@
-#!/bin/sh
-# Front door for the migration scripts; see `migrate --help`.
-TOOLS=$(cd "$(dirname "$0")" && pwd -P) || exit 2
-exec "${PYTHON:-python3}" "$TOOLS/migrate.py" "$@"

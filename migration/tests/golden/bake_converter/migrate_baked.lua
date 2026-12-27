@@ -1,4 +1,4 @@
--- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- BAKED by migrate bake. Do not edit; regenerate with `devkit migration manifest --bake`.
 return {
     schema = 1,
     baked_by = "migrate bake 1",

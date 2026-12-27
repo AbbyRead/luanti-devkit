@@ -903,7 +903,7 @@ class SuiteInfoTest(Base):
 
     def test_real_suites_declare_their_inputs(self):
         found = dr.suite_dirs(paths.load(root=TOOLS))
-        visual = os.path.join(TOOLS, "games", "skyblock_zero", "headless", "suites", "visual.lua")
+        visual = os.path.join(TOOLS, "games", "skyblock_zero", "util_headless", "suites", "visual.lua")
         self.assertTrue(dr.suite_info(visual)["needs"])
         for name in ("fixture_build", "fixture_verify", "load", "world_reopen"):
             needs = dr.suite_info(os.path.join(found[name], name + ".lua"))["needs"]
@@ -958,7 +958,9 @@ class SuiteInfoTest(Base):
                     if not ln.startswith(" ")}
 
         self.assertEqual(names(["--all"]) - names([]),
-                         {"fixture_build", "fixture_verify", "load", "world_reopen"})
+                         {"fixture_build", "fixture_verify", "load", "world_reopen",
+                          # Migration suites with needs.
+                          "boot_ported", "load_migrate", "migrate_status"})
 
     def test_run_accepts_a_hidden_suite(self):
         write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: world-file a.json")

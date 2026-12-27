@@ -20,8 +20,7 @@ Order: numeric version labels sort numerically (`1` < `2` < `2.1` < `10` <
 `2.1` before `2`). When any label is not a version (`dev`, `old`, `new`), or
 `keep_order` is set, the given order is kept.
 
-As a command, it prints the ordered file names, one per line (check_all.sh
-uses this instead of `sort -V`):
+As a command, it prints the ordered file names, one per line:
 
     python3 mods/migrate/tools/dumplib.py [--keep-order] FILE_OR_DIR...
 

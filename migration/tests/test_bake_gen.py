@@ -17,6 +17,8 @@ TOOLS = os.path.dirname(HERE)
 GOLDEN = os.path.join(HERE, "golden")
 sys.path.insert(0, TOOLS)
 import bake  # noqa: E402
+import frontdoor  # noqa: E402
+import modsrc  # noqa: E402
 import manifest  # noqa: E402
 
 M = """return {
@@ -222,8 +224,13 @@ class Refusals(Gen):
 
 
 class Cli(Gen):
+    def setUp(self):
+        super().setUp()
+        modsrc.install_api(self.root)
+        subprocess.run(["git", "init", "-q", self.root], check=True)
+
     def run_cli(self, *args):
-        return subprocess.run([os.path.join(TOOLS, "migrate"), "--root", self.root, *args], capture_output=True, text=True)
+        return subprocess.run(frontdoor.command("--root", self.root, *args), capture_output=True, text=True)
 
     def test_bake_command_and_stale_check_line(self):
         res = self.run_cli("bake", "--game-version", "50")

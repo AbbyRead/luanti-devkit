@@ -23,10 +23,7 @@ BUILTIN = {
 }
 
 
-def conf_value(text, key):
-    """Return the value of `key = value` in conf TEXT, or an empty string."""
-    found = re.search(r"^[ \t]*%s[ \t]*=[ \t]*(.*?)[ \t]*$" % re.escape(key), text, re.M)
-    return found.group(1) if found else ""
+conf_value = paths.conf_value
 
 
 def safe_name(text):

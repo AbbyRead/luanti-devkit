@@ -6,7 +6,6 @@ Run: python3 mods/migrate/tools/tests/test_bake.py
 import contextlib
 import io
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 sys.path.insert(0, TOOLS)
 import bake  # noqa: E402
+import frontdoor  # noqa: E402
 import manifest  # noqa: E402
 import registry_diff  # noqa: E402
 
@@ -258,14 +258,13 @@ class ManagedTest(Repo):
         self.assertIn("| UNCOVERED | `m:dangling` | node |", after)  # others stay
 
 
-@unittest.skipUnless(shutil.which("sh"), "needs sh")
 class CliTest(Repo):
     def check(self, *args):
         res = subprocess.run(
-            [os.path.join(TOOLS, "migrate"), "check", "--no-tests", *args],
+            frontdoor.command("check", "--no-tests", *args),
             cwd=self.root, capture_output=True, text=True, env=dict(os.environ, MIGRATE_PROJECT=os.path.join(self.root, "migrate_project.json")),
         )
-        line = next((x for x in res.stdout.splitlines() if x.startswith("bake")), "")
+        line = next((x for x in res.stdout.splitlines() if "] bake " in x), "")
         return res.returncode, line
 
     def setUp(self):
@@ -285,7 +284,7 @@ class CliTest(Repo):
         self.put_manifest(MANIFEST.replace("m:pick", "m:pick2"))
         rc, line = self.check()
         self.assertRegex(line, r"STALE\s+legacy_content: 2 names; source_hash differs")
-        self.assertIn("migrate bake", line)
+        self.assertIn("devkit migration manifest --bake", line)
         self.assertNotEqual(rc, 0)
 
     def test_bake_py_cli(self):

@@ -26,6 +26,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import manifest  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))

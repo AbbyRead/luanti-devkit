@@ -25,16 +25,13 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import dumplib  # noqa: E402
-import external_devkit  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
+import runner  # noqa: E402
 
 
 class WorldsError(Exception):
     """No worlds can be listed at all."""
-
-
-class NoDevkit(WorldsError):
-    """devkit is missing; the message is already printed."""
 
 
 def add_arguments(ap):
@@ -77,13 +74,10 @@ def fixture_worlds(root, refs=None, jobs=1, budget=None):
         if not tags:
             sys.stderr.write("no release tags in %s: no worlds to replay\n" % root)
             return [], [], []
-    if external_devkit.require("worlds.py", "devkit_fixture.py", "releases.py"):
-        raise NoDevkit("cannot build worlds without devkit (or pass --worlds DIR)")
-    devkit = external_devkit.locate(paths.load(root=root))
-    env = external_devkit.runner_env(os.environ, root)
+    env = runner.runner_env(os.environ, root)
     with tempfile.TemporaryDirectory(prefix="migrate_worlds.") as tmp:
         report = os.path.join(tmp, "fixtures.json")
-        cmd = [sys.executable, os.path.join(devkit, "devkit.py"), "--root", root, "fixture",
+        cmd = [sys.executable, runner.ENTRY, "--root", root, "fixture",
                "--json", report, "--jobs", str(jobs)]
         cmd += ["--budget", str(budget)] if budget is not None else []
         cmd += list(refs) if refs else ["--all-tags"]
@@ -129,9 +123,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         worlds, skipped, failed = resolve(paths.resolve_root(a.root), a.refs, a.worlds, a.jobs, a.budget)
-    except NoDevkit:
-        return 2
-    except (WorldsError, dumplib.DumpError, external_devkit.NotFound, OSError, ValueError) as err:
+    except (WorldsError, dumplib.DumpError, OSError, ValueError) as err:
         sys.stderr.write("worlds.py: %s\n" % err)
         return 2
     for label, path in worlds:

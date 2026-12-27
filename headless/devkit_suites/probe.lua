@@ -366,8 +366,6 @@ end
 -- replay: HEAD against a kept legacy world
 ----------------------------------------------------------------------------
 
-local KNOWN_DRIFT = { ["sbz_meteorites:meteorite_maker_on"] = "sbz_meteorites:meteorite_maker_off" }
-
 local function replay(ctx, results, obs)
     local f = io.open(ctx.worldpath .. "/fixture_manifest.json", "r")
     local manifest = f and core.parse_json(f:read("*a"))
@@ -376,8 +374,10 @@ local function replay(ctx, results, obs)
         ctx.fail("fixture_manifest.json missing or invalid")
         return false, results
     end
+    local G = D.game
+    local drift = G.known_drift or {}
     local seen = {}
-    local storinators, neutronium = 0, 0
+    local once_count, alias_count = 0, 0
     for _, n in ipairs(manifest.nodes) do
         local b = { x = math.floor(n.pos.x / 16), y = math.floor(n.pos.y / 16), z = math.floor(n.pos.z / 16) }
         local k = key(b)
@@ -385,8 +385,8 @@ local function replay(ctx, results, obs)
             seen[k] = true
             core.forceload_block({ x = b.x * 16, y = b.y * 16, z = b.z * 16 }, true)
         end
-        if n.name == "sbz_resources:storinator" then storinators = storinators + 1 end
-        if n.name == "sbz_meteorites:neutronium" then neutronium = neutronium + 1 end
+        if n.name == G.once_node then once_count = once_count + 1 end
+        if n.name == G.alias_node then alias_count = alias_count + 1 end
     end
     results.tag = manifest.tag
     wait_then(4, function()
@@ -400,7 +400,7 @@ local function replay(ctx, results, obs)
                 total = total + 1
                 local want = final_name(n.name)
                 local got = nodename(n.pos)
-                if got == want or (KNOWN_DRIFT[n.name] and got == final_name(KNOWN_DRIFT[n.name])) then
+                if got == want or (drift[n.name] and got == final_name(drift[n.name])) then
                     good = good + 1
                 else
                     bad[#bad + 1] = n.name .. " -> " .. got .. " (want " .. want .. ")"
@@ -417,22 +417,24 @@ local function replay(ctx, results, obs)
         local seen_alias = D.fired.lbm_alias_real
         -- Report nil, not false, for a release with no such node.
         local p3
-        if neutronium > 0 then p3 = seen_alias >= neutronium end
+        if alias_count > 0 then p3 = seen_alias >= alias_count end
         obs(3, "p3_replay_" .. tostring(manifest.tag), p3,
-            "LBM with nodenames {sbz_meteorites:neutronium (alias)} fired " .. seen_alias
-                .. "x for " .. neutronium .. " such nodes")
+            G.alias_node and ("LBM with nodenames {" .. G.alias_node .. " (alias)} fired " .. seen_alias
+                .. "x for " .. alias_count .. " such nodes") or "no alias_node in probe_data.lua")
 
         -- Probe 6 with a real world saved long before the LBM existed.
         local once = D.fired.lbm_once_real
         local p6
-        if storinators > 0 then p6 = once >= storinators end
+        if once_count > 0 then p6 = once >= once_count end
+        local label = G.once_node and G.once_node:match("[^:]*$")
         obs(6, "p6_replay_" .. tostring(manifest.tag), p6,
-            "lbm_once_real (run_at_every_load=false, new in this run) fired " .. once .. "x for " .. storinators
-                .. " storinator nodes in a world saved by tag " .. tostring(manifest.tag))
+            label and ("lbm_once_real (run_at_every_load=false, new in this run) fired " .. once .. "x for "
+                .. once_count .. " " .. label .. " nodes in a world saved by tag " .. tostring(manifest.tag))
+                or "no once_node in probe_data.lua")
 
-        -- Probe 5 with the real HEAD chain (sbz_asteroids/init.lua).
-        local chain_from = "sbz_meteorites:meteorite_maker"
-        local hop1 = core.registered_aliases[chain_from]
+        -- Probe 5 with a real HEAD chain.
+        local chain_from = G.chain_from
+        local hop1 = chain_from and core.registered_aliases[chain_from]
         local hop2 = hop1 and core.registered_aliases[hop1]
         if hop1 and hop2 then
             core.set_node(POS.scratch, { name = "air" })
@@ -446,31 +448,31 @@ local function replay(ctx, results, obs)
             core.set_node(POS.scratch, { name = "air" })
         else
             obs(5, "p5_head_real_chain_" .. tostring(manifest.tag), nil,
-                "no two-hop alias at " .. chain_from .. " in this game (checked " .. tostring(hop1) .. ")")
+                chain_from and ("no two-hop alias at " .. chain_from .. " in this game (checked "
+                    .. tostring(hop1) .. ")") or "no chain_from in probe_data.lua")
         end
 
-        -- Probe 8: HEAD's own ":" registrations. sbz_base (first mod to load)
-        -- registers names of mods that no longer exist; sbz_asteroids does the
-        -- same for entities of the old sbz_meteorites.
-        local items = { "epidermis:pen", "epidermis:guide" }
-        local entities = {
-            "epidermis:colorpicker",
-            "epidermis:paintable",
-            "sbz_meteorites:gravitational_attractor_entity",
-        }
-        local missing = {}
-        for _, name in ipairs(items) do
-            if not rawget(core.registered_items, name) then missing[#missing + 1] = name end
+        -- Probe 8: HEAD's own ":" registrations for a mod that is gone.
+        local colon = G.colon
+        if colon then
+            local missing = {}
+            for _, name in ipairs(colon.items) do
+                if not rawget(core.registered_items, name) then missing[#missing + 1] = name end
+            end
+            for _, name in ipairs(colon.entities) do
+                if not core.registered_entities[name] then missing[#missing + 1] = name end
+            end
+            local first = colon.items[1]
+            local origin = rawget(core.registered_items, first)
+            local loaded = core.get_modpath(colon.absent_mod) ~= nil
+            obs(8, "p8_head_colon_names", #missing == 0 and not loaded,
+                colon.by .. " ':'-names registered under the stripped name: " .. (#missing == 0 and "all"
+                    or ("missing " .. table.concat(missing, ", "))) .. "; mod_origin of " .. first .. " = "
+                    .. tostring(origin and origin.mod_origin) .. "; mod '" .. colon.absent_mod .. "' loaded: "
+                    .. tostring(loaded))
+        else
+            obs(8, "p8_head_colon_names", nil, "no colon names in probe_data.lua")
         end
-        for _, name in ipairs(entities) do
-            if not core.registered_entities[name] then missing[#missing + 1] = name end
-        end
-        local origin = rawget(core.registered_items, "epidermis:pen")
-        obs(8, "p8_head_colon_names", #missing == 0 and core.get_modpath("epidermis") == nil,
-            "sbz_base ':'-names registered under the stripped name: " .. (#missing == 0 and "all"
-                or ("missing " .. table.concat(missing, ", "))) .. "; mod_origin of epidermis:pen = "
-                .. tostring(origin and origin.mod_origin) .. "; mod 'epidermis' loaded: "
-                .. tostring(core.get_modpath("epidermis") ~= nil))
         local legacy = 0
         for _, def in pairs(core.registered_nodes) do
             if def.groups and def.groups.legacy then legacy = legacy + 1 end

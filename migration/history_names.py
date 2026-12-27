@@ -37,6 +37,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dumplib  # noqa: E402
 import manifest  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 import registry_diff  # noqa: E402
 import repostamp  # noqa: E402
@@ -45,6 +46,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ITEM_KEYS = {"nodes": "node", "craftitems": "craftitem", "tools": "tool", "other_items": "other"}
 ENTITY_KEYS = {"entities": "entity", "pipeworks_entities": "entity"}
 NAME_RE = re.compile(r"^[^:\s]+:[^:\s]+$")
+DUMP_HINT = "run `devkit migration dump HEAD`"
 STATUSES = ["UNCOVERED", "dropped", "declared", "alias", "LBM", "registered"]
 
 
@@ -114,7 +116,7 @@ def load_snapshots(dumps_dir):
             fail("label %s appears twice (%s)" % (snap.label, path))
         snaps[snap.label] = snap
     if "HEAD" not in snaps:
-        fail("no HEAD dump (registry_HEAD.json with meta.label HEAD) in " + dumps_dir)
+        fail("no HEAD dump (registry_HEAD.json with meta.label HEAD) in %s; %s" % (dumps_dir, DUMP_HINT))
     return [snaps[k] for k in sorted(snaps, key=version_key)]
 
 
@@ -287,7 +289,8 @@ def render(snaps, rows, skipped, args, gated=()):
     counts = Counter(row["class"] for row in rows)
     ever_reg = sum(1 for row in rows if row["kind"] != "alias only")
     out = ["# History names", ""]
-    out.append("Written by `python3 mods/migrate/tools/history_names.py` from `util/migration/dumps/`.")
+    dumps = paths.load(root=args.root).rel(args.dumps)
+    out.append("Written by `devkit migration manifest --history` from `%s/`." % dumps.rstrip("/"))
     out.append("")
     out.append(
         "Names across %d snapshots (%s). HEAD is `%s`." % (len(snaps), ", ".join(labels), head.commit[:8] or "?")
@@ -353,7 +356,7 @@ def render(snaps, rows, skipped, args, gated=()):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--dumps", default=None, help="dump directory (default: util/migration/dumps)")
+    ap.add_argument("--dumps", default=None, help="dump directory (default: the project's `dumps`)")
     ap.add_argument("--all", action="store_true", help="also list names registered in HEAD")
     ap.add_argument("--root", default=None, help="repo root that holds mods/ (default .)")
     manifest.add_manifest_args(ap)
@@ -362,14 +365,14 @@ def main(argv=None):
     proj = paths.load(root=args.root)
     args.dumps = args.dumps or proj.dumps
     if not os.path.isdir(args.dumps):
-        fail("dump directory not found: " + args.dumps)
+        fail("dump directory not found: %s; %s" % (args.dumps, DUMP_HINT))
     if not args.no_manifests and not os.path.isdir(os.path.join(args.root, "mods")):
         fail("no mods/ under --root " + args.root)
     snaps = load_snapshots(args.dumps)
     recs, skipped = collect(snaps)
     rows = build_rows(snaps, recs, args)
     gated = gated_only(snaps, recs, args, rows)
-    sys.stdout.write(repostamp.stamp_md(render(snaps, rows, skipped, args, gated)) + "\n")
+    sys.stdout.write(repostamp.stamp_md(render(snaps, rows, skipped, args, gated), repo=args.root) + "\n")
     return 1 if any(r["class"] == "UNCOVERED" for r in rows) else 0
 
 

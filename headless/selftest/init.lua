@@ -43,9 +43,19 @@ local function find_file(name, suffix)
     end
 end
 
+-- Project data for a suite: <name>_data.lua from the suite dirs returns a table.
+local function data(name)
+    local file = find_file(name, "_data.lua")
+    if not file then return {} end
+    local res = dofile(file)
+    assert(type(res) == "table", name .. "_data.lua must return a table")
+    return res
+end
+
 if suite_name:match("^[%w_]+$") then
     local defs = find_file(suite_name, "_defs.lua")
-    if defs then dofile(defs) end
+    -- The chunk gets data() as `...`.
+    if defs then assert(loadfile(defs))(data) end
 end
 
 local errors = {}
@@ -54,22 +64,32 @@ local mods_loaded = false
 local started_at = os.time()
 
 -- Optional game adapter (devkit_dump_adapter, a world copy), for dumps and
--- the version facts of the result file.
+-- the version facts of the result file. devkit_dump_adapter_base, when set, is
+-- devkit's games/ adapter: the game's keys win over it.
+---@param setting string
+---@return table?
+local function read_adapter(setting)
+    local path = settings:get(setting)
+    if not path or path == "" then return nil end
+    local chunk, err = loadfile(path)
+    local ok, res = false, err
+    if chunk then ok, res = pcall(chunk) end
+    if ok and type(res) == "table" then return res end
+    core.log("error", "[devkit_selftest] cannot load adapter " .. path .. ": " .. tostring(res))
+end
+
 local adapter_cache
 local function load_adapter()
     if adapter_cache == nil then
-        adapter_cache = false
-        local path = settings:get("devkit_dump_adapter")
-        if path and path ~= "" then
-            local chunk, err = loadfile(path)
-            local ok, res = false, err
-            if chunk then ok, res = pcall(chunk) end
-            if ok and type(res) == "table" then
-                adapter_cache = res
-            else
-                core.log("error", "[devkit_selftest] cannot load adapter " .. path .. ": " .. tostring(res))
-            end
+        local base = read_adapter("devkit_dump_adapter_base")
+        local own = read_adapter("devkit_dump_adapter")
+        if base and own then
+            local merged = {}
+            for key, value in pairs(base) do merged[key] = value end
+            for key, value in pairs(own) do merged[key] = value end
+            own = merged
         end
+        adapter_cache = own or base or false
     end
     return adapter_cache or nil
 end
@@ -188,15 +208,6 @@ local function run_suite()
         errors[#errors + 1] = "cannot load suite: " .. tostring(suite)
         return finish(false)
     end
-    -- Project data for a suite: <name>_data.lua from the suite dirs returns a table.
-    local function data(name)
-        local file = find_file(name, "_data.lua")
-        if not file then return {} end
-        local res = dofile(file)
-        assert(type(res) == "table", name .. "_data.lua must return a table")
-        return res
-    end
-
     local ctx = {
         data = data,
         suite = suite_name,

@@ -21,7 +21,11 @@ COMPAT = re.compile(
     r'|"migrate_" \.\. rest|to migrate_\*')
 
 # Places that serve the mod by design.
-ALLOWED_DIRS = ("tests/", "spec/", "migration/")
+ALLOWED_DIRS = ("tests/", "spec/", "migration/", "headless/spec/", "games/skyblock_zero/spec/")
+# The migration suites sit with the other built-in suites.
+ALLOWED_FILES = tuple("headless/devkit_suites/%s.lua" % name for name in (
+    "boot_migrate", "boot_ported", "boot_ported_defs", "dump_defs", "load_migrate",
+    "migrate_status", "probe", "probe_defs", "retire_textures"))
 SECTION = re.compile(r"^-- BEGIN migrate section.*?^-- END migrate section$", re.M | re.S)
 
 # Answers the probes run.sh makes, then saves what the server would have seen.
@@ -43,7 +47,7 @@ class NamesTest(unittest.TestCase):
             self.skipTest("not a git checkout")
         bad = []
         for name in listed.stdout.splitlines():
-            if name.startswith(ALLOWED_DIRS) or name.endswith(".md"):
+            if name.startswith(ALLOWED_DIRS) or name in ALLOWED_FILES or name.endswith(".md"):
                 continue
             if "migrate" in name:
                 bad.append(name)
@@ -129,7 +133,7 @@ class RunShCompatTest(unittest.TestCase):
         self.assertIn("return function", self.read("world/suites_path_1/ts.lua"))
         self.assertIn("\noptional_depends = alpha\n", self.read("world/worldmods/devkit_selftest/mod.conf"))
         conf = self.read("server.conf")
-        self.assertIn("devkit_selftest_path_count = 1", conf)
+        self.assertIn("devkit_selftest_path_count = 2", conf)  # plus the built-in dir
         self.assertLess(conf.index("tool_flag = true"), conf.index("tool_flag = false"))
 
     def test_missing_suites_path_dir_stops_before_launch(self):

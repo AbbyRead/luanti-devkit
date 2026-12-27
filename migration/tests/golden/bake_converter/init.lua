@@ -1,4 +1,4 @@
--- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- BAKED by migrate bake. Do not edit; regenerate with `devkit migration manifest --bake`.
 -- 2 entity stubs from 1 manifests.
 
 local mg = rawget(_G, "migrate")

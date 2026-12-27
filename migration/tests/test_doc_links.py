@@ -5,11 +5,12 @@ import unittest
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import modsrc  # noqa: E402
 import hostgame  # noqa: E402
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-# The mod's own files come from this checkout; ROOT is only for the host game's.
-MOD = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = hostgame.ROOT
+# The mod's own files come from $MIGRATE_SRC; ROOT is only for the host game's.
+MOD = modsrc.PATH
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 ANCHOR = re.compile(r"\]\(([^)#\s]*)#([^)\s]+)\)")
 
@@ -54,6 +55,7 @@ def real_entries(path):
     return sorted(n for n in os.listdir(path) if n not in OS_JUNK and not n.startswith("._"))
 
 
+@modsrc.needs_mod
 class DocLinks(unittest.TestCase):
     def test_relative_links_resolve(self):
         bad = []

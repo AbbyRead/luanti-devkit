@@ -30,8 +30,9 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import dumplib  # noqa: E402
-import external_devkit  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
+import runner  # noqa: E402
 sys.path.insert(0, HERE)
 import worlds as world_lib  # noqa: E402
 
@@ -128,8 +129,8 @@ def norm_verify(res):
 
 
 def run_suite(game, world, suite, timeout, tmp):
-    env = dict(os.environ, TMPDIR=tmp)
-    cmd = [os.path.join(HERE, "run.sh"), game, world, suite, str(timeout)]
+    env = runner.runner_env(dict(os.environ, TMPDIR=tmp), paths.find_root())
+    cmd = ["bash", runner.RUN_SH, game, world, suite, str(timeout)]
     out = subprocess.run(cmd, env=env, capture_output=True, text=True).stdout
     m = re.search(r"^run dir: (.*)$", out, re.M)
     if not m:
@@ -150,8 +151,6 @@ def main(argv=None):
     ap.add_argument("--glue", default="game_migrate", help="comma list of game glue mods cut with migrate in `baked`")
     ap.add_argument("--timeout", type=int, default=100)
     a = ap.parse_args(argv)
-    if external_devkit.require("live_vs_baked.py", external_devkit.RUNNER):
-        return 2
     proj = paths.load(root=a.game)
     baked_mod = os.path.basename(proj.baked_mod)
     group = proj.baked_glue.get("container_group")
@@ -162,7 +161,7 @@ def main(argv=None):
     root = a.game if os.path.exists(os.path.join(a.game, ".git")) else paths.find_root() or a.game
     try:
         worlds, skipped, failed = world_lib.resolve(os.path.abspath(root), a.refs, a.worlds, a.jobs, a.budget)
-    except (world_lib.WorldsError, dumplib.DumpError, external_devkit.NotFound, OSError, ValueError) as err:
+    except (world_lib.WorldsError, dumplib.DumpError, OSError, ValueError) as err:
         print(f"setup failed: {err}")
         return 2
     tmp = a.out or tempfile.mkdtemp(prefix="migrate_lvb.")

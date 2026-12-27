@@ -7,20 +7,19 @@ set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
-"$PY" "$TOOLS/external_devkit.py" --require "${0##*/}" headless/run.sh headless/parse_result.py || exit 2
-P() { "$PY" "$TOOLS/paths.py" --get "$@"; }
+. "$HERE/lib.sh"
+P() { "$PY" "$TOOLS/../paths.py" --get "$@"; }
 ROOT=$(P root) || { echo "legacy_tips.sh: cannot resolve the project root" >&2; exit 2; }
 GAME=${1:-$ROOT}
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/migrate_legacy_tips.XXXXXX") || exit 2
 
 for v in false true; do
-    MIGRATE_HEADLESS_CONF="migrate_ported_manifests = $v" \
-        "$HERE/run.sh" "$GAME" - legacy_tips 120 >"$OUT/run_$v.txt" || {
+    run_suite "migrate_ported_manifests = $v" "$GAME" - legacy_tips 120 >"$OUT/run_$v.txt" || {
         cat "$OUT/run_$v.txt" >&2
         exit 2
     }
     RUN=$(sed -n 's/^run dir: //p' "$OUT/run_$v.txt")
-    "$PY" "$HERE/parse_result.py" "$RUN/world" --suite legacy_tips >/dev/null || exit 1
+    "$PY" "$TOOLS/runner.py" --parse "$RUN/world" --suite legacy_tips >/dev/null || exit 1
     cp "$RUN"/world/legacy_tips_*.json "$OUT/$v.json"
     rm -rf "$RUN"
 done

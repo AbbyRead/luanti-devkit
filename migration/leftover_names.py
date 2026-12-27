@@ -29,6 +29,7 @@ import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import manifest  # noqa: E402
+import devroot  # noqa: E402
 import paths  # noqa: E402
 
 # Engine legacy aliases that map to the empty name on purpose.
@@ -390,7 +391,9 @@ def walk(root, excludes):
 def tool_dirs(proj):
     """Repo-relative dirs holding migration data or tools; never scanned."""
     out = []
-    for d in (os.path.dirname(proj.dumps), os.path.dirname(proj.ignore), proj.tools):
+    # The mod still holds a frozen copy of the tools.
+    mod_tools = os.path.join(devroot.mod_dir(proj.root), "tools")
+    for d in (os.path.dirname(proj.dumps), os.path.dirname(proj.ignore), proj.tools, mod_tools):
         rel = proj.rel(d)
         if not rel.startswith("..") and rel != "." and rel not in out:
             out.append(rel)

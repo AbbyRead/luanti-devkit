@@ -4,6 +4,7 @@ import contextlib
 import io
 import os
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -115,6 +116,17 @@ class ContextAndMtsTest(unittest.TestCase):
         code, out = run(NAMES, "--root", os.path.join(HERE, "clean_repo"), "--ignore", IGNORE)
         self.assertEqual(code, 0)
         self.assertIn("References: 0.", out)
+
+
+class ModToolsTest(unittest.TestCase):
+    def test_the_mods_tools_copy_is_not_scanned(self):
+        with tempfile.TemporaryDirectory() as root:
+            names = os.path.join(root, "migration", "names.txt")
+            for path, text in ((names, "m:old\n"), (os.path.join(root, "mods", "migrate", "tools", "x.lua"), 'x = "m:old"\n')):
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            self.assertIn("References: 0.", run(names, "--root", root)[1])
 
 
 class BadInputTest(unittest.TestCase):

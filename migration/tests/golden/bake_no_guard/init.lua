@@ -1,4 +1,4 @@
--- BAKED by migrate bake. Do not edit; regenerate with `migrate bake`.
+-- BAKED by migrate bake. Do not edit; regenerate with `devkit migration manifest --bake`.
 -- 6 aliases from 2 manifests.
 
 -- mods/g/migrations.lua

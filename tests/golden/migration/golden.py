@@ -4,9 +4,9 @@
     MIGRATE_SRC=../migrate python3 tests/golden/migration/golden.py            compare
     MIGRATE_SRC=../migrate python3 tests/golden/migration/golden.py --record   rewrite expected/
 
-$MIGRATE_SRC is a migrate checkout; it supplies the tools and the test repos.
+$MIGRATE_SRC is a migrate checkout; it supplies sweep.lua and api.lua for the bake scenarios.
 Each scenario runs in a throwaway git repo and nothing is written to the
-checkout. To check a moved tool, change only command().
+checkout. The tools come from migration/ here; see command().
 
 Exit: 0 clean (or recorded), 1 differences, 2 bad setup.
 """
@@ -23,14 +23,41 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EXPECTED = os.path.join(HERE, "expected")
+DEVKIT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 
 DATE = "2026-01-01T00:00:00+00:00"
 DIFF_LINES = 60
 
 
 def command(src, argv):
-    """Map (tool, args...) to the process that implements it today."""
-    return [sys.executable, os.path.join(src, "tools", argv[0] + ".py")] + argv[1:]
+    """Map (tool, args...) to the process that implements it."""
+    if argv[0] == "migrate" and "check" in argv:
+        i = argv.index("check")
+        return [sys.executable, os.path.join(DEVKIT, "devkit.py"), "migration", "check",
+                "--keep-going"] + argv[1:i] + argv[i + 1:]
+    words = manifest_words(argv)
+    if words:
+        return [sys.executable, os.path.join(DEVKIT, "devkit.py"), "migration", "manifest"] + words
+    return [sys.executable, os.path.join(DEVKIT, "migration", argv[0] + ".py")] + argv[1:]
+
+
+def manifest_words(argv):
+    """`devkit migration manifest` words for ARGV, or None to run the script."""
+    tool, rest = argv[0], argv[1:]
+    if tool == "bake":
+        return ["--baked-check"] + rest
+    if tool == "manifest":
+        return rest if {"--ledger", "--import", "--scaffold"} & set(rest) else ["--check"] + rest
+    if tool == "history_names":
+        return ["--history"] + rest
+    if tool == "registry_diff" and len(rest) > 1 and all(w.endswith(".json") for w in rest[:2]):
+        return ["--diff"] + [w for w in rest if w != "--keep-order"]
+    for i, word in enumerate(rest):
+        if tool == "migrate" and word == "bake":  # the bake reads no dumps
+            return ["--bake"] + rest[i + 1:]
+        if tool == "migrate" and word in ("status", "todo", "why", "add", "index"):
+            return rest[:i] + ["--" + word] + rest[i + 1:]
+    return None
 
 
 def clean_env():
@@ -68,7 +95,7 @@ class Scenario:
 
     def __init__(self, src, tmp):
         self.src = src
-        self.tests = os.path.join(src, "tools", "tests")
+        self.tests = os.path.join(DEVKIT, "migration", "tests")
         self.tmp = tmp
         self.root = os.path.join(tmp, "repo")
         self.env = clean_env()
@@ -98,6 +125,11 @@ class Scenario:
         meta["label"] = label
         meta.setdefault("commit", "0000000")
         self.put(rel, json.dumps(data, indent=1, sort_keys=True) + "\n")
+
+    def install_api(self):
+        """Give the repo the mod API file the bake checks."""
+        with open(os.path.join(self.src, "api.lua"), encoding="utf-8") as f:
+            self.put("mods/migrate/api.lua", f.read())
 
     def git(self, *args):
         res = subprocess.run(["git", "-C", self.root] + list(args), env=self.env,
@@ -196,6 +228,7 @@ def manifest_repo(s):
     s.run("manifest", "--root", ".", "--ledger", "write")
     s.run("manifest", "--root", ".", "--ledger", "check")
     s.run("bake", "--root", ".")
+    s.install_api()
     s.run("migrate", "bake", "--game-version", "49", "--dry-run")
     s.run("migrate", "bake", "--game-version", "49")
     s.run("migrate", "bake", "--game-version", "49", "--allow-partial")
@@ -237,6 +270,7 @@ def tutorial_repo(s):
     s.run("migrate", *dumps, "index", "--check")
     s.commit("declare rename")
 
+    s.install_api()
     s.run("migrate", *dumps, "bake", "--game-version", "3")
     s.run("bake", "--root", ".")
     s.run("migrate", *dumps, "check", "--no-tests")
@@ -296,6 +330,10 @@ def bake_fixtures(s):
         s.put_test_file("fixtures/%s_code.lua" % stem, "mods/%s/migrations_code.lua" % mod)
     os.makedirs(os.path.join(s.root, "migration"))  # --ledger write does not create it
     s.commit("fixture")
+    # Item converters copy sweep.lua out of the game's mod.
+    with open(os.path.join(s.src, "sweep.lua"), encoding="utf-8") as f:
+        s.put("mods/migrate/sweep.lua", f.read())
+    s.install_api()
     s.run("manifest", "--root", ".")
     s.run("converter_lint", "--root", ".")
     s.run("manifest", "--root", ".", "--ledger", "write")
@@ -353,7 +391,7 @@ def main(argv=None):
     ap.add_argument("--record", action="store_true", help="rewrite expected/ instead of comparing")
     args = ap.parse_args(argv)
     src = os.environ.get("MIGRATE_SRC")
-    if not src or not os.path.isfile(os.path.join(src, "tools", "migrate.py")):
+    if not src or not os.path.isfile(os.path.join(src, "sweep.lua")):
         sys.stderr.write("golden: set MIGRATE_SRC to a migrate checkout\n")
         return 2
 

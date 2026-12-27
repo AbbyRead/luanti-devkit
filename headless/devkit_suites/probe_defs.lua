@@ -9,11 +9,15 @@
 -- Test names use the `migrate_probe` namespace and a ":" prefix, so the probes
 -- never touch game names. Exposes the state as global `migrate_probe_defs`.
 
+-- Game names for phase replay, from probe_data.lua in a suite dir.
+local data = ...
+local G = data and data("probe") or {}
 local phase = core.settings:get("migrate_probe_phase") or "verify"
 -- The runner mod that loads this file.
 local RUNNER = core.get_current_modname()
 local P = {
     phase = phase,
+    game = G,
     runner = RUNNER,
     load_obs = {}, -- observations made at load time: { probe, key, ok, evidence }
     fired = {}, -- lbm name -> count
@@ -95,9 +99,10 @@ if phase == "baked" then
 end
 
 if phase == "replay" then
-    -- Real names from the kept legacy worlds (neutronium is an alias in HEAD).
-    lbm("lbm_once_real", { "sbz_resources:storinator" }, false)
-    lbm("lbm_alias_real", { "sbz_meteorites:neutronium" }, true)
+    -- Real names from the kept legacy worlds; alias_node is an alias in HEAD.
+    P.fired.lbm_once_real, P.fired.lbm_alias_real = 0, 0
+    if G.once_node then lbm("lbm_once_real", { G.once_node }, false) end
+    if G.alias_node then lbm("lbm_alias_real", { G.alias_node }, true) end
     return P
 end
 

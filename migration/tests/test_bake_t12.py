@@ -13,9 +13,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
-MIGRATE = os.path.dirname(TOOLS)
 GOLDEN = os.path.join(HERE, "golden", "bake_inert_stub")
 sys.path.insert(0, TOOLS)
+import modsrc  # noqa: E402
 import bake  # noqa: E402
 import paths  # noqa: E402
 
@@ -80,8 +80,9 @@ class T12(unittest.TestCase):
             f.write('{"baked_glue": {"recycle": "x($name)"}}')
         self.assertEqual(paths.load(root=self.root).baked_glue, {"recycle": "x($name)"})
 
+    @modsrc.needs_mod
     def test_mirrors_match_retire_lua(self):
-        with open(os.path.join(MIGRATE, "retire.lua"), encoding="utf-8") as f:
+        with open(os.path.join(modsrc.PATH, "retire.lua"), encoding="utf-8") as f:
             src = f.read()
         def block(name):
             return re.findall(r'"([a-z0-9_]+)"', re.search(name + r" = \{(.*?)\n\}", src, re.S).group(1))
@@ -90,10 +91,11 @@ class T12(unittest.TestCase):
         self.assertEqual(list(bake.RETIRE_DIG_GROUPS), block("local DEFAULT_DIG_GROUPS"))
 
 
+@modsrc.needs_mod
 @unittest.skipUnless(shutil.which("luajit"), "luajit not on PATH (. lua-toolchain env.sh)")
 class Equivalence(T12):
     def run_harness(self, init, *extra):
-        cmd = ["luajit", os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", MIGRATE, "--root", self.root, "--init", init, "--mods", "r", *extra]
+        cmd = ["luajit", os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", modsrc.PATH, "--root", self.root, "--init", init, "--mods", "r", *extra]
         res = subprocess.run(cmd, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 

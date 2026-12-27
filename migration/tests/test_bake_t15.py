@@ -12,7 +12,6 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
-REPO = os.path.dirname(os.path.dirname(os.path.dirname(TOOLS)))
 GOLDEN = os.path.join(HERE, "golden", "bake_converter")
 sys.path.insert(0, TOOLS)
 import bake  # noqa: E402
@@ -160,7 +159,7 @@ class AsteroidTypes(unittest.TestCase):
     """The converter copies the type list (it may not reach sbz_asteroids); keep them equal."""
 
     def test_converter_types_match_asteroid_types(self):
-        base = os.path.join(REPO, "mods", "sbz_asteroids")
+        base = os.path.join(hostgame.ROOT, "mods", "sbz_asteroids")
         types = open(os.path.join(base, "asteroid_types.lua"), encoding="utf-8").read()
         code = open(os.path.join(base, "migrations_code.lua"), encoding="utf-8").read()
         head = types.split("-- Keep track", 1)[0]

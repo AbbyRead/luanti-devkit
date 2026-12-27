@@ -1,10 +1,10 @@
-"""`migrate add`: scaffold manifest entries and append them to the right manifest.
+"""`devkit migration manifest --add`: scaffold manifest entries and append them to the right manifest.
 
-    migrate add rename FROM TO [--since N] [--dry-run]
-    migrate add swap NAME --inert [--as node|item] [--since N] [--mod MOD] [--dry-run]
-    migrate add swap NAME --gone REASON [--decided YYYY-MM-DD] [--since N] [--mod MOD] [--dry-run]
-    migrate add swap NAME --convert ID --as item --since N [--rev N] [--guard-meta-missing KEY] [--mod MOD] [--dry-run]
-    migrate add draft [--tag TAG ...] [--guesses] [--write]
+    devkit migration manifest --add rename FROM TO [--since N] [--dry-run]
+    devkit migration manifest --add swap NAME --inert [--as node|item] [--since N] [--mod MOD] [--dry-run]
+    devkit migration manifest --add swap NAME --gone REASON [--decided YYYY-MM-DD] [--since N] [--mod MOD] [--dry-run]
+    devkit migration manifest --add swap NAME --convert ID --as item --since N [--rev N] [--guard-meta-missing KEY] [--mod MOD] [--dry-run]
+    devkit migration manifest --add draft [--tag TAG ...] [--guesses] [--write]
 
 `rename` declares FROM as an alias of TO in the UNGATED manifest of TO's mod
 (created when missing); the entry's label is `<mod>/<first old name>`. `draft` does that for every UNCOVERED item name seen
@@ -27,7 +27,7 @@ mod's `migrations_code.lua` (write the converter first: lint reports `converter_
 The entry key is ID (label `<mod>/ID`) and is permanent (it names the LBM and the stamp). The CLI
 has no registry: it needs `--as item` unless a release dump holds NAME. Nodes are refused (P6).
 
-Logic only; migrate.py wires the command line. Python 3 stdlib only.
+Logic only; manifest_cmd.py wires the command line. Python 3 stdlib only.
 """
 
 import datetime
@@ -44,7 +44,7 @@ import manifest
 NO_ENTRY = "cannot find the end of the migrations list (expected '    },' then '}' at the end of the file)"
 END_RE = re.compile(r"(\n[ \t]*\},[ \t]*\n\}[ \t]*\n?)\Z")
 EMPTY = "return {\n    schema = 2,\n    migrations = {\n    },\n}\n"
-HEADER = "-- Migration declarations for %s. Data only: see mods/migrate/tools/README.md.\n"
+HEADER = "-- Migration declarations for %s. Data only: see mods/migrate/docs/REFERENCE.md.\n"
 MIG_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -124,7 +124,7 @@ class Plan:
             return None, rel
         mf = have[0]
         if mf.errors:
-            raise AddError("%s does not parse (%s); fix it first (manifest.py)" % (rel, mf.errors[0][2]))
+            raise AddError("%s does not parse (%s); fix it first (devkit migration manifest --check)" % (rel, mf.errors[0][2]))
         if mf.gate:
             raise AddError(
                 "%s is gated by `%s`, so entries there do nothing with the setting off; "
@@ -453,7 +453,7 @@ def cmd_swap(ctx, args, migrate):
     guard_args = [(k, v) for k, v in (("meta_missing", args.guard_meta_missing), ("meta_present", args.guard_meta_present)) if v]
     shapes = sum(1 for x in (args.inert, args.gone, args.convert) if x)
     if shapes != 1:
-        raise AddError("give exactly one of --inert, --gone REASON or --convert ID; write other swap shapes by hand (see PLAN.md section 2)")
+        raise AddError("give exactly one of --inert, --gone REASON or --convert ID; write other swap shapes by hand (see mods/migrate/docs/REFERENCE.md, \"Swap Shapes\")")
     if len(guard_args) > 1:
         raise AddError("give one of --guard-meta-missing or --guard-meta-present")
     if args.decided and not args.gone:
@@ -516,7 +516,7 @@ def run_manifest(root):
     for line in res.stdout.splitlines():
         if line.startswith("Findings:"):
             return line
-    return "manifest.py: no result (exit %d) %s" % (res.returncode, res.stderr.strip())
+    return "no result (exit %d) %s" % (res.returncode, res.stderr.strip())
 
 
 def finish(ctx, plan, write, lines):
@@ -545,7 +545,7 @@ def finish(ctx, plan, write, lines):
         return 0
     plan.write()
     print("wrote: " + ", ".join(sorted(plan.texts)))
-    print("manifest.py: " + run_manifest(ctx.root))
+    print("devkit migration manifest --check: " + run_manifest(ctx.root))
     return 0
 
 
@@ -597,11 +597,11 @@ def cmd_draft(ctx, args, migrate):
         "tags " + ", ".join(tags) if args.tag else "all %d tags" % len(tags), len(rows), len(done))]
     lines += ["  + " + d for d in done]
     for n, why in undecided:
-        lines.append("  ? %s: needs a decision, %s (migrate why %s)" % (n, why, n))
+        lines.append("  ? %s: needs a decision, %s (devkit migration manifest --why %s)" % (n, why, n))
     for n, why in refused:
         lines.append("  ! %s: skipped, %s" % (n, why))
     if skipped_ents:
-        lines.append("  (%d UNCOVERED entity names skipped; see migrate todo)" % skipped_ents)
+        lines.append("  (%d UNCOVERED entity names skipped; see devkit migration manifest --todo)" % skipped_ents)
     if not done:
         print("\n".join(lines))
         print("nothing to write")
@@ -609,10 +609,36 @@ def cmd_draft(ctx, args, migrate):
     return finish(ctx, plan, args.write, lines)
 
 
+def add_commands(addsub):
+    """Define rename, swap and draft on the subparsers object ADDSUB."""
+    ren = addsub.add_parser("rename", help="append a rename entry to the manifest of TO's mod")
+    ren.add_argument("frm", metavar="FROM", help="old mod:name")
+    ren.add_argument("to", metavar="TO", help="registered mod:name at HEAD")
+    ren.add_argument("--since", type=int, help="release that shipped the rename (default: last seen + 1)")
+    ren.add_argument("--dry-run", action="store_true", help="print the diff and lint, write nothing")
+    sw = addsub.add_parser("swap", help="append an inert, gone or convert swap entry to the manifest of NAME's mod")
+    sw.add_argument("name", metavar="NAME", help="old mod:name")
+    sw.add_argument("--inert", action="store_true", help="keep NAME as an inert stand-in")
+    sw.add_argument("--gone", metavar="REASON", help="declare NAME dropped for REASON (registers nothing)")
+    sw.add_argument("--convert", metavar="ID", help="convert item NAME in place with converter ID (needs --since; --as item without a dump)")
+    sw.add_argument("--rev", type=int, help="converter revision for --convert (default 1; a bump re-runs it)")
+    sw.add_argument("--guard-meta-missing", metavar="KEY", help="for --convert: run only while the stack lacks meta KEY")
+    sw.add_argument("--guard-meta-present", metavar="KEY", help="for --convert: run only while the stack has meta KEY")
+    sw.add_argument("--decided", metavar="DATE", help="decision date for --gone (default: today)")
+    sw.add_argument("--as", dest="as_kind", choices=("node", "item"), help="kind of the old definition (default: from the full dump; --convert takes item only)")
+    sw.add_argument("--since", type=int, help="release that shipped the change (default: last seen + 1)")
+    sw.add_argument("--mod", help="mod whose manifest takes the entry (default: NAME's mod)")
+    sw.add_argument("--dry-run", action="store_true", help="print the diff and lint, write nothing")
+    dr = addsub.add_parser("draft", help="rename entries for UNCOVERED names (preview unless --write)")
+    dr.add_argument("--tag", action="append", metavar="TAG", help="only names seen in this dump label (repeatable; default all)")
+    dr.add_argument("--guesses", action="store_true", help="also draft same-base-name guesses, marked GUESS")
+    dr.add_argument("--write", action="store_true", help="write the manifests (default: preview)")
+
+
 def main(ctx, args, migrate):
-    """Entry point for migrate.py (`migrate` is that module, for its suggestion helpers); return the exit code."""
+    """Entry point for --add (`migrate` is that module, for its suggestion helpers); return the exit code."""
     try:
         return {"rename": cmd_rename, "swap": cmd_swap, "draft": cmd_draft}[args.add_cmd](ctx, args, migrate)
     except AddError as err:
-        sys.stderr.write("migrate add: %s\n" % err)
+        sys.stderr.write("devkit migration manifest --add: %s\n" % err)
         return 2

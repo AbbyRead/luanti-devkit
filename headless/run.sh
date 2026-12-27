@@ -14,6 +14,9 @@
 #   --suites-dir DIR   extra suites (and <suite>_defs.lua files); default: the
 #                      project's "headless_suites" when that dir exists
 #   --adapter FILE     game adapter for dumps; default: "headless_adapter"
+# By default devkit's games/<name>/ files load under the game's (see paths.py):
+# suites and data by file name, adapter tables by key, and both server.conf
+# files, game lines last. --suites-dir or --adapter replaces both of its kind.
 #   --game-id ID       id the game dir gets in the run (default devkit_headless)
 #   --bare             use no project defaults: generic suites, no adapter
 # Env: LUANTI_BIN (server binary), DEVKIT_HEADLESS_PORT (default: a free UDP port),
@@ -23,6 +26,7 @@
 # `{ dump_extra = function(dump, lib) ... end }`, run after the adapter's.
 # DEVKIT_SUITES_PATH (":"-separated absolute dirs): more suites (and _defs files),
 # for tools that wrap devkit. Generic and project suites of the same name win.
+# headless/devkit_suites is always searched, after those.
 # A "-- conf: key = value" line in <suite>_defs.lua sets a setting before mods load.
 set -u
 
@@ -81,13 +85,24 @@ while [ $# -gt 0 ]; do
     esac
 done
 [[ $GAMEID =~ ^[a-z0-9_]+$ ]] || die "bad game id: $GAMEID"
-if [ "$BARE" = 0 ]; then
-    # Project defaults; absent in a project without them.
-    [ -n "$SUITES_DIR" ] || { SUITES_DIR=$(P headless_suites 2>/dev/null) && [ -d "$SUITES_DIR" ] || SUITES_DIR=; }
-    [ -n "$ADAPTER" ] || { ADAPTER=$(P headless_adapter 2>/dev/null) && [ -f "$ADAPTER" ] || ADAPTER=; }
-fi
 [ -z "$SUITES_DIR" ] || [ -d "$SUITES_DIR" ] || die "suites dir not found: $SUITES_DIR"
 [ -z "$ADAPTER" ] || [ -f "$ADAPTER" ] || die "adapter not found: $ADAPTER"
+# Existing files of a headless key, devkit's games/ first, then the game's.
+L() { "$PY" "$TOOLS/paths.py" --layers "$1" 2>/dev/null; }
+# Suite dirs, lowest priority first; the adapter and the one below it.
+SUITE_LAYERS=$SUITES_DIR
+ADAPTER_BASE=
+if [ "$BARE" = 0 ]; then
+    # Project defaults; absent in a project without them.
+    [ -n "$SUITES_DIR" ] || SUITE_LAYERS=$(L headless_suites)
+    if [ -z "$ADAPTER" ]; then
+        while IFS= read -r file; do
+            [ -f "$file" ] || continue
+            ADAPTER_BASE=$ADAPTER
+            ADAPTER=$file
+        done <<<"$(L headless_adapter)"
+    fi
+fi
 DUMP_EXTRAS=$(printf '%s' "${DEVKIT_DUMP_EXTRA:-}" | tr ':' '\n')
 while IFS= read -r extra; do
     [ -z "$extra" ] || [ -f "$extra" ] || die "dump extra not found: $extra"
@@ -97,6 +112,8 @@ SUITES_PATH=$(printf '%s' "${DEVKIT_SUITES_PATH:-}" | tr ':' '\n')
 while IFS= read -r dir; do
     [ -z "$dir" ] || [ -d "$dir" ] || die "suites path dir not found: $dir"
 done <<<"$SUITES_PATH"
+# Built-in suites come last, so the caller's and the project's win.
+SUITES_PATH+=$'\n'$HERE/devkit_suites
 
 [ $# -ge 1 ] || die "usage: run.sh [OPTIONS] GAME_DIR [PRISTINE_WORLD|-] [SUITE] [TIMEOUT]"
 GAME=$(cd "$1" 2>/dev/null && pwd) || die "game dir not found: $1"
@@ -112,7 +129,11 @@ EXTRA_CONF=${DEVKIT_HEADLESS_CONF:-${MIGRATE_HEADLESS_CONF:-}}
 SELFTEST=$HERE/selftest
 # Dirs searched for a suite's files, in the runner mod's order.
 SEARCH=("$SELFTEST/suites")
-[ -z "$SUITES_DIR" ] || SEARCH+=("$SUITES_DIR")
+PROJECT_SEARCH=()
+while IFS= read -r dir; do
+    [ ! -d "$dir" ] || PROJECT_SEARCH=("$dir" ${PROJECT_SEARCH[@]+"${PROJECT_SEARCH[@]}"})
+done <<<"$SUITE_LAYERS"
+SEARCH+=(${PROJECT_SEARCH[@]+"${PROJECT_SEARCH[@]}"})
 while IFS= read -r dir; do
     [ -z "$dir" ] || SEARCH+=("$dir")
 done <<<"$SUITES_PATH"
@@ -169,7 +190,7 @@ if [ "$PRISTINE" != "-" ]; then
     cp -a "$PRISTINE/." "$WORLD/"
     rm -rf "$WORLD/worldmods/devkit_selftest" "$WORLD/worldmods/migrate_selftest" "$WORLD"/selftest_*.json "$WORLD/debug.txt"
     # Drop stale injected copies from old fixtures; they are re-copied below.
-    rm -rf "$WORLD/dump.lua" "$WORLD/node_grid.lua" "$WORLD/adapter.lua" "$WORLD/suites_extra" "$WORLD"/suites_path_* "$WORLD"/dump_extra_*.lua
+    rm -rf "$WORLD/dump.lua" "$WORLD/node_grid.lua" "$WORLD/adapter.lua" "$WORLD/adapter_base.lua" "$WORLD/suites_extra" "$WORLD"/suites_path_* "$WORLD"/dump_extra_*.lua
     mkdir -p "$WORLD/worldmods"
     sed -i -E '/^(gameid|load_mod_(devkit|migrate)_selftest) *=/d' "$WORLD/world.mt"
     [ -n "$(tail -c1 "$WORLD/world.mt")" ] && echo >>"$WORLD/world.mt"
@@ -199,7 +220,12 @@ fi
 cp "$TOOLS/dump.lua" "$WORLD/dump.lua" || tool_error "cannot copy dump.lua"
 cp "$TOOLS/node_grid.lua" "$WORLD/node_grid.lua" || tool_error "cannot copy node_grid.lua"
 [ -z "$ADAPTER" ] || cp "$ADAPTER" "$WORLD/adapter.lua"
-[ -z "$SUITES_DIR" ] || cp -a "$SUITES_DIR" "$WORLD/suites_extra"
+[ -z "$ADAPTER_BASE" ] || cp "$ADAPTER_BASE" "$WORLD/adapter_base.lua"
+# Later layers replace files of the same name.
+while IFS= read -r dir; do
+    [ -d "$dir" ] || continue
+    mkdir -p "$WORLD/suites_extra" && cp -a "$dir/." "$WORLD/suites_extra/" || tool_error "cannot copy $dir"
+done <<<"$SUITE_LAYERS"
 EXTRA_COUNT=0
 while IFS= read -r extra; do
     [ -n "$extra" ] || continue
@@ -238,11 +264,19 @@ devkit_dump_lib = $WORLD/dump.lua
 devkit_lib = $WORLD/node_grid.lua
 EOC
 [ -z "$ADAPTER" ] || echo "devkit_dump_adapter = $WORLD/adapter.lua" >>"$CONF"
+[ -z "$ADAPTER_BASE" ] || echo "devkit_dump_adapter_base = $WORLD/adapter_base.lua" >>"$CONF"
 [ "$EXTRA_COUNT" = 0 ] || echo "devkit_dump_extra_count = $EXTRA_COUNT" >>"$CONF"
-[ -z "$SUITES_DIR" ] || echo "devkit_selftest_suites_dir = $WORLD/suites_extra" >>"$CONF"
+[ ! -d "$WORLD/suites_extra" ] || echo "devkit_selftest_suites_dir = $WORLD/suites_extra" >>"$CONF"
 [ "$PATH_COUNT" = 0 ] || echo "devkit_selftest_path_count = $PATH_COUNT" >>"$CONF"
 # Game settings the project needs (Skyblock Zero: secure.http_mods) come from its file.
-[ "$BARE" = 1 ] || { CF=$(P headless_conf 2>/dev/null) && [ -f "$CF" ] && cat "$CF" >>"$CONF"; }
+if [ "$BARE" = 0 ]; then
+    while IFS= read -r file; do
+        [ -f "$file" ] || continue
+        cat "$file" >>"$CONF"
+        # A missing final newline must not join two settings.
+        [ -z "$(tail -c1 "$file")" ] || echo >>"$CONF"
+    done <<<"$(L headless_conf)"
+fi
 # Nobody joins a headless run: bind IPv4 localhost, which also works without IPv6.
 printf '%s\n' "enable_ipv6 = false" "ipv6_server = false" "bind_address = 127.0.0.1" >>"$CONF"
 # The suite's own "-- conf:" lines; the caller's lines below still win.

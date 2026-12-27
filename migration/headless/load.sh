@@ -20,7 +20,8 @@ set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
-P() { "$PY" "$TOOLS/paths.py" --get "$@"; }
+. "$HERE/lib.sh"
+P() { "$PY" "$TOOLS/../paths.py" --get "$@"; }
 ROOT=$(P root) || { echo "load.sh: cannot resolve the project root" >&2; exit 2; }
 GAME=${MIGRATE_LOAD_GAME:-$ROOT}
 die() {
@@ -41,11 +42,6 @@ case $mode in
 esac
 SETTING=$1
 shift
-NEEDS=(headless/run.sh)
-[ "$mode" = dump ] || NEEDS+=(headless/parse_result.py)
-# Built worlds need devkit's fixture command; saved ones do not.
-[ "$mode" != replay ] || [ -n "${MIGRATE_WORLDS:-}" ] || NEEDS+=(devkit_fixture.py releases.py)
-"$PY" "$TOOLS/external_devkit.py" --require "${0##*/}" "${NEEDS[@]}" || exit 2
 case $SETTING in
     off) PORTED=false ;;
     on) PORTED=true ;;
@@ -61,9 +57,9 @@ mkdir -p "$OUT" || die "cannot make $OUT"
 
 # One suite run; prints the run dir. $1 world|-, $2 suite, $3 extra conf.
 one() {
-    MIGRATE_HEADLESS_CONF="migrate_ported_manifests = $PORTED
+    run_suite "migrate_ported_manifests = $PORTED
 max_forceloaded_blocks = 1000
-$3" "$HERE/run.sh" "$GAME" "$1" "$2" 120 >"$OUT/.last.txt"
+$3" "$GAME" "$1" "$2" 120 >"$OUT/.last.txt"
     sed -n 's/^run dir: //p' "$OUT/.last.txt"
 }
 
@@ -80,7 +76,7 @@ replay() {
 migrate_load_seed = $seed")
         cp "$rd/world/selftest_load_migrate.json" "$d/run$i.json" || die "no result in $rd (see $rd/world/debug.txt)"
         printf '%s %s run%d ' "$1" "$SETTING" "$i"
-        "$PY" "$HERE/parse_result.py" "$d/run$i.json" | sed -n '2p'
+        "$PY" "$TOOLS/runner.py" --parse "$d/run$i.json" | sed -n '2p'
         [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
         [ "$prev" = "$world" ] || rm -rf "$(dirname "$prev")"
         # Next run starts from this world; selftest files are stripped by run.sh.
@@ -93,7 +89,7 @@ case $mode in
     extras)
         rd=$(one - load_migrate "migrate_load_phase = extras")
         cp "$rd/world/selftest_load_migrate.json" "$OUT/extras_$SETTING.json" || die "no result in $rd"
-        "$PY" "$HERE/parse_result.py" "$OUT/extras_$SETTING.json" | sed -n '1,3p'
+        "$PY" "$TOOLS/runner.py" --parse "$OUT/extras_$SETTING.json" | sed -n '1,3p'
         [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
         rm -rf "$rd"
         ;;

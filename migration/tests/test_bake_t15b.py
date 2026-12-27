@@ -13,10 +13,10 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
-MIGRATE = os.path.dirname(TOOLS)
 GOLDEN = os.path.join(HERE, "golden", "bake_item")
 FIX = os.path.join(HERE, "fixtures")
 sys.path.insert(0, TOOLS)
+import modsrc  # noqa: E402
 import bake  # noqa: E402
 import converter_lint  # noqa: E402
 import manifest  # noqa: E402
@@ -29,6 +29,7 @@ class Base:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = self._tmp.name
+        modsrc.install(self.root)
         self.mod = os.path.join(self.root, "mods", "i")
         os.makedirs(self.mod)
         shutil.copy(os.path.join(FIX, "bake_item_manifest.lua"), os.path.join(self.mod, "migrations.lua"))
@@ -51,6 +52,7 @@ class Base:
         with open(self.ledger, "w", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
 
+    @modsrc.needs_mod
     def test_golden(self):
         files = self.bake()
         for name, text in files.items():
@@ -64,13 +66,15 @@ class Base:
             with open(path, encoding="utf-8") as f:
                 self.assertEqual(f.read(), text, name)
 
+    @modsrc.needs_mod
     def test_sweep_is_a_verbatim_copy(self):
         files = self.bake()
-        with open(os.path.join(MIGRATE, "sweep.lua"), encoding="utf-8") as f:
+        with open(os.path.join(modsrc.PATH, "sweep.lua"), encoding="utf-8") as f:
             src = f.read()
         self.assertTrue(files["sweep.lua"].startswith(bake.HEADER))
         self.assertTrue(files["sweep.lua"].endswith(src))
 
+    @modsrc.needs_mod
     def test_marker_lists_lbms_names_and_converters(self):
         self.bake()
         marker = bake.read(self.root).marker
@@ -79,28 +83,31 @@ class Base:
         self.assertEqual(sorted(marker["converters"]), ["i/fix2", "i/fix_gem", "i/to_dust"])
         self.assertEqual(bake.staleness(self.root), [])
 
+    @modsrc.needs_mod
     def test_lbm_names_equal_live_names(self):
-        lua = os.path.join(MIGRATE, "sweep.lua")
+        lua = os.path.join(modsrc.PATH, "sweep.lua")
         with open(lua, encoding="utf-8") as f:
             self.assertIn('LBM_PREFIX .. entry.mod .. "_" .. entry.key .. "_v" .. entry.rev', f.read())
         mfs = manifest.find_manifests(self.root)
         self.assertEqual(sorted(manifest.ledger_names(mfs)), sorted(bake.plan(self.root, mfs, GLUE)["lbms"]))
 
+    @modsrc.needs_mod
     def test_without_container_group_only_explicit_containers_get_an_lbm(self):
         self.bake(glue={})
         marker = bake.read(self.root).marker
         self.assertEqual(marker["lbms"], ["migrate:i_fix_gem_v2"])
         self.assertIn('{ "i:chest" }', bake.render_init(bake.plan(self.root, glue={}), True, {}))
 
+    @modsrc.needs_mod
     def test_changed_sweep_source_makes_the_bake_stale(self):
         self.bake()
         alt = os.path.join(self.root, "sweep_alt.lua")
-        with open(os.path.join(MIGRATE, "sweep.lua"), encoding="utf-8") as f:
+        with open(os.path.join(modsrc.PATH, "sweep.lua"), encoding="utf-8") as f:
             text = f.read()
         with open(alt, "w", encoding="utf-8") as f:
             f.write(text.replace("M.STAMP_KEY = ", "M.STAMP_KEY2 = 1\nM.STAMP_KEY = "))
         old = bake.sweep_path
-        bake.sweep_path = lambda: alt
+        bake.sweep_path = lambda root: alt
         self.addCleanup(setattr, bake, "sweep_path", old)
         why = " ".join(bake.staleness(self.root))
         self.assertIn("source_hash differs", why)
@@ -115,7 +122,7 @@ class Base:
         self.assertNotIn("convert", text)
         before = bake.compute(self.root)[0]
         old = bake.sweep_path
-        bake.sweep_path = lambda: "/nonexistent"
+        bake.sweep_path = lambda root: "/nonexistent"
         self.addCleanup(setattr, bake, "sweep_path", old)
         self.assertEqual(bake.compute(self.root)[0], before)
 
@@ -131,6 +138,7 @@ class Base:
             self.bake()
         self.assertIn("converter 'fix_gem' is not a field", str(cm.exception))
 
+    @modsrc.needs_mod
     def test_two_converters_for_one_name_both_bake(self):
         self.edit("migrations.lua", lambda t: t.replace('swap = "i:old_lone"', 'swap = "i:old_gem"'))
         files = self.bake()
@@ -143,6 +151,7 @@ class Base:
             self.bake()
         self.assertIn("also declared by", str(cm.exception))
 
+    @modsrc.needs_mod
     def test_replaces_baked_entry_is_left_out_but_keeps_its_ledger_name(self):
         self.edit("migrations.lua", lambda t: t.replace("since = 3 }", "since = 3, replaces_baked = true }"))
         self.write_ledger("migrate:i_fix2_v1")
@@ -159,10 +168,12 @@ class Base:
         self.assertIn("migrate:i_gone_v1", str(cm.exception))
         self.assertNotIn("i_to_dust_v1", str(cm.exception))
 
+    @modsrc.needs_mod
     def test_higher_rev_keeps_an_older_ledger_name_valid(self):
         self.write_ledger("migrate:i_fix_gem_v1", "migrate:i_to_dust_v1")
         self.bake(ledger_path=self.ledger)
 
+    @modsrc.needs_mod
     def test_entry_without_container_still_counts_for_the_ledger(self):
         self.write_ledger("migrate:i_to_dust_v1")
         self.bake(glue={}, ledger_path=self.ledger)  # dust registers no LBM, but is declared
@@ -203,6 +214,7 @@ class Base:
         self.edit("migrations.lua", lambda t: t.replace("rev = 2", "rev = 3").replace('since = 3 }', "since = 3, rev = 2 }"))
         self.assertEqual(bake.same_rev_warnings(self.root, None, self.ledger), [])
 
+    @modsrc.needs_mod
     def test_same_rev_warning_from_the_marker(self):
         self.bake()
         self.assertEqual(bake.same_rev_warnings(self.root, None, None, bake.read(self.root)), [])
@@ -212,6 +224,7 @@ class Base:
         self.assertIn("migrate:i_to_dust_v1", warns[0])
         self.assertIn("bake marker", warns[0])
 
+    @modsrc.needs_mod
     def test_bake_collects_same_rev_warnings_and_still_bakes(self):
         mfs = manifest.find_manifests(self.root)
         manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.root, mfs))
@@ -232,8 +245,9 @@ class Base:
 
     # ---- mirrors
 
+    @modsrc.needs_mod
     def test_helper_mirrors_register_lua(self):
-        with open(os.path.join(MIGRATE, "register.lua"), encoding="utf-8") as f:
+        with open(os.path.join(modsrc.PATH, "register.lua"), encoding="utf-8") as f:
             src = f.read()
 
         def body(text, head):
@@ -249,8 +263,9 @@ class Base:
         self.assertIn("local LOG_INTERVAL = 30", src)
         self.assertIn("local SWEEP_LOG_INTERVAL = 30", bake.ITEM_HELPER)
 
+    @modsrc.needs_mod
     def test_lbm_registration_mirrors_register_lua(self):
-        with open(os.path.join(MIGRATE, "register.lua"), encoding="utf-8") as f:
+        with open(os.path.join(modsrc.PATH, "register.lua"), encoding="utf-8") as f:
             src = f.read()
         frags = ('label = "migrate: " .. entry.label .. " item conversion"', 'name = ":" .. name,', "spec.name = name", "run_at_every_load = false")
         for frag in frags:
@@ -266,9 +281,10 @@ LUAJIT = shutil.which("luajit")
 
 
 @unittest.skipUnless(LUAJIT, "luajit not on PATH (. lua-toolchain env.sh)")
+@modsrc.needs_mod
 class Equivalence(Base, unittest.TestCase):
     def run_harness(self, init, *extra):
-        cmd = [LUAJIT, os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", MIGRATE, "--root", self.root, "--init", init, "--mods", "i", "--items", "1", *extra]
+        cmd = [LUAJIT, os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", modsrc.PATH, "--root", self.root, "--init", init, "--mods", "i", "--items", "1", *extra]
         res = subprocess.run(cmd, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         return res.stdout

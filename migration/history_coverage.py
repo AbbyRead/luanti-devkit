@@ -15,6 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dumplib  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 import repostamp  # noqa: E402
 

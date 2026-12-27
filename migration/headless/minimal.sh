@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Acceptance test: boot, status, dump and probe a tiny game that holds only
-# migrate and one demo mod. Needs devkit and LUANTI_BIN (see run.sh).
+# migrate and one demo mod. The mod is $MIGRATE_SRC, else mods/migrate of the
+# project found from here. Needs LUANTI_BIN (see runner.py).
 #
 #   minimal.sh [OUT_DIR]
 #
 # Exit: 0 all passed, 1 a check failed, 2 setup failed.
 set -u
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
-MIGRATE=$(cd "$HERE/../.." && pwd -P)
+TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
-"$PY" "$HERE/../external_devkit.py" --require "${0##*/}" headless/run.sh headless/parse_result.py || exit 2
+. "$HERE/lib.sh"
+MIGRATE=$("$PY" "$TOOLS/devroot.py") || exit 2
+[ -f "$MIGRATE/mod.conf" ] || { echo "minimal.sh: no mod at $MIGRATE (set MIGRATE_SRC)" >&2; exit 2; }
 OUT=${1:-$(mktemp -d "${TMPDIR:-/tmp}/migrate_minimal.XXXXXX")} || exit 2
 GAME=$OUT/minimal_game
 
@@ -20,11 +23,11 @@ cp -a "$MIGRATE"/*.lua "$MIGRATE/mod.conf" "$MIGRATE/locale" "$GAME/mods/migrate
 
 RC=0
 for suite in boot_migrate migrate_status dump; do
-    MIGRATE_HEADLESS_CONF=$'migrate_strict = true\nmigrate_dump_label = minimal' \
-        "$HERE/run.sh" --bare --game-id migrate_minimal "$GAME" - "$suite" 120 >"$OUT/run_$suite.txt"
+    run_suite $'migrate_strict = true\nmigrate_dump_label = minimal' \
+        --bare --game-id migrate_minimal "$GAME" - "$suite" 120 >"$OUT/run_$suite.txt"
     [ $? -ne 2 ] || exit 2
     WORLD=$(sed -n 's/^run dir: //p' "$OUT/run_$suite.txt")/world
-    "$PY" "$HERE/parse_result.py" "$WORLD" --suite "$suite" || RC=1
+    "$PY" "$TOOLS/runner.py" --parse "$WORLD" --suite "$suite" || RC=1
     [ "$suite" != dump ] || cp "$WORLD/registry_minimal.json" "$OUT/" || RC=1
 done
 

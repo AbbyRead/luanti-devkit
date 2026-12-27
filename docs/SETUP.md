@@ -70,6 +70,13 @@ else from `migration/headless/`. A new file goes in `util_headless/` when that
 folder exists, else in `migration/headless/`. When a project has both folders,
 `devkit` says once per run which files it uses.
 
+devkit also loads its own `games/<name>/`, where `<name>` comes from the game's
+`game.conf` (else the folder name). That folder is laid out like a game repo and
+gives defaults: config keys merge with the game's value winning; suites and data
+files replace by file name; adapter tables merge with the game's keys winning;
+both `server.conf` files apply, the game's lines last. See
+[Skyblock Zero](../games/skyblock_zero/README.md).
+
 Other tools that launch `devkit` may record its folder under `devkit_dir`;
 `devkit` accepts that key and ignores it.
 

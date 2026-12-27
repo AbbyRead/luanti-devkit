@@ -19,6 +19,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 import repostamp  # noqa: E402
 DEFAULT_OUT = os.path.join(paths.load().reports, "engine_probes.md")

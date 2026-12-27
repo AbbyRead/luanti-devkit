@@ -6,6 +6,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+import devroot  # noqa: F401,E402
 import repostamp  # noqa: E402
 
 

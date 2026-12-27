@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
 import dumplib  # noqa: E402
 import manifest  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 
 ITEM_KEYS = ("nodes", "craftitems", "tools", "other_items")
@@ -638,7 +639,10 @@ def migrate_checks(dump, manifests, entries, gates_on):
     check("counts.entries", counts.get("entries") is not None and counts.get("entries") != len(d_entries),
           "matches the entries list (%d)" % len(d_entries),
           "counts.entries %s but %d listed" % (counts.get("entries"), len(d_entries)), "MIGRATE-COUNT")
-    unknown = sorted(set(managed.values()) - labels)
+    # A baked mod owns its aliases, and the live manifests it replaces register nothing.
+    baked = bool(migrate.get("baked"))
+    skips = baked and not d_entries
+    unknown = sorted(set(managed.values()) - labels - ({"baked"} if baked else set()))
     check("alias_owner -> entries", bool(unknown), "every owner is a listed entry",
           "owner without entry: %s" % short_list(unknown), "ALIAS-OWNER-UNKNOWN-ENTRY")
     no_owner = sorted(set(aliases) - set(owners))
@@ -664,12 +668,18 @@ def migrate_checks(dump, manifests, entries, gates_on):
     exp_labels = {e.label for e in expected}
     all_labels = {e.label for m in manifests for e in m.entries}
     missing = sorted(exp_labels - labels)
-    check("manifest entries in dump", bool(missing), "all %d active manifest entries are in the dump" % len(exp_labels),
-          "in the repo's manifests but not in the dump (stale dump?): %s" % short_list(missing), "MIGRATE-ENTRY-MISSING")
+    if skips:
+        rows.append(["manifest entries in dump", "not compared (baked mod: live manifests skip)"])
+    else:
+        check("manifest entries in dump", bool(missing), "all %d active manifest entries are in the dump" % len(exp_labels),
+              "in the repo's manifests but not in the dump (stale dump?): %s" % short_list(missing), "MIGRATE-ENTRY-MISSING")
     extra = sorted(e.get("label") for e in d_entries
                    if e.get("label") not in all_labels and str(e.get("source", "")).endswith("migrations.lua"))
     check("dump entries in manifests", bool(extra), "every manifest-sourced dump entry is in the repo's manifests",
           "in the dump but not in the repo's manifests: %s" % short_list(extra), "MIGRATE-ENTRY-UNKNOWN")
+    if skips:
+        rows.append(["dropped names vs manifests", "not compared (baked mod: live manifests skip)"])
+        return summary, rows, flags
     want = {n for e in expected for n in e.dropped()}
     have = {r.get("name") for r in d_dropped}
     diff = sorted(want ^ have)
@@ -772,7 +782,7 @@ def entity_rows(dumps, ent_src, strict_physical, decl=None):
             stubby = True
         mod = ent.get("modname", "?")
         prefix = name.split(":")[0]
-        foreign = (last is not None and mod not in ("?", "builtin") and prefix != mod) or bool(src and src["colon"])
+        foreign = (last is not None and mod not in ("?", "builtin", "*builtin*") and prefix != mod) or bool(src and src["colon"])
         if foreign and managed is None:
             how.append("registered in another mod's namespace (%s)" % (("by " + mod) if mod != "?" else "leading ':'"))
         if not how and not src and cbs and cbs <= QUIET_CALLBACKS:

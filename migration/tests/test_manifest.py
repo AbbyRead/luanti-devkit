@@ -13,6 +13,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 import alias_lint  # noqa: E402
 import compat_inventory  # noqa: E402
 import leftover_names  # noqa: E402
+import modsrc  # noqa: E402
+import hostgame  # noqa: E402
 import manifest  # noqa: E402
 import registry_diff  # noqa: E402
 
@@ -31,9 +33,10 @@ def lint_text(text, mod="t"):
     return mf, manifest.lint([mf], REPO)
 
 
-SWAP_CASES = os.path.join(HERE, "..", "..", "spec", "fixtures", "swap_cases.lua")
+SWAP_CASES = os.path.join(modsrc.PATH, "spec", "fixtures", "swap_cases.lua")
 
 
+@modsrc.needs_mod
 class SwapTest(unittest.TestCase):
     """Cases shared with spec/manifest_spec.lua."""
 
@@ -139,9 +142,10 @@ class ReplacesBakedTest(unittest.TestCase):
         self.assertEqual([e[1] for e in mf.errors], ["manifest"])
 
 
-CHAIN_CASES = os.path.join(HERE, "..", "..", "spec", "fixtures", "chain_cases.lua")
+CHAIN_CASES = os.path.join(modsrc.PATH, "spec", "fixtures", "chain_cases.lua")
 
 
+@modsrc.needs_mod
 class ChainTest(unittest.TestCase):
     """Cases shared with spec/manifest_spec.lua: alias chains flatten, loops are errors."""
 
@@ -252,7 +256,7 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(cm.exception.line, 3)
 
     def test_real_manifests_parse(self):
-        root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
+        root = hostgame.ROOT
         if not os.path.isdir(os.path.join(root, "mods")):
             self.skipTest("not inside the game repo")
         for mf in manifest.find_manifests(root):

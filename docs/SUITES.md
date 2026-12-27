@@ -65,13 +65,13 @@ counted as `occupied`, so put it above the landscape (`center=0,200,0`).
 `census`, `mapgen`, `world_grid`, `world_reopen` and `devkit_probe` ship in
 `headless/devkit_suites/`; `boot`, `dump` and the fixture suites in
 `headless/selftest/suites/`. A game adds its own suites in its suites folder;
-`games/` holds the files of particular games.
+`games/` holds defaults for particular games ([Setup](SETUP.md)).
 
 ## Fixture Data
 
 Suites read game facts from optional `<name>_data.lua` files in a suites
 folder. Without one, those checks are skipped. See
-`games/skyblock_zero/headless/suites/` for a full set.
+`games/skyblock_zero/util_headless/suites/` for a full set.
 
 | File | Keys |
 | --- | --- |

@@ -1,5 +1,5 @@
--- busted spec: run from the repo root, `busted mods/migrate/tools/devkit_suites/spec`.
-local PATH = "mods/migrate/tools/devkit_suites/retire_textures.lua"
+-- busted spec: run from the devkit root, `busted headless/spec`.
+local PATH = "headless/devkit_suites/retire_textures.lua"
 
 -- Run the suite over N stand-ins with a missing texture; return the failures.
 local function run(n)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Detect generated reports produced from a different repo revision.
 
-    python3 mods/migrate/tools/report_freshness.py [--strict | --warn-only] [--exact]
-                                               [--repo DIR] [--reports DIR]
+    python3 report_freshness.py [--strict | --warn-only] [--exact]
+                                [--repo DIR] [--reports DIR]
 
 Reads the stamp that repostamp.py wrote into each report (`Repo HEAD:` line in
 reports/*.md, `repo_head` in reports/*.json) and compares it with the HEAD of
@@ -33,6 +33,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 import repostamp  # noqa: E402
 
@@ -191,7 +192,7 @@ def render(res, strict=False):
             out.append("  %s%s" % (cmd, "   [needs the headless engine]" if engine else ""))
         if not hints:
             out.append("  (no known generator for these files; see mods/migrate/tools/README.md)")
-        out.append("  (re-run this check afterwards: mods/migrate/tools/report_freshness.py%s)" % (" --strict" if strict else ""))
+        out.append("  (re-run this check afterwards: devkit migration lint reports%s)" % (" --strict" if strict else ""))
     if res["skipped"]:
         out += ["", "Not stamped by design (hand-written): " + ", ".join(res["skipped"])]
     return "\n".join(out)

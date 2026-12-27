@@ -40,6 +40,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
 import dumplib  # noqa: E402
 import manifest  # noqa: E402
+import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 
 ITEM_KINDS = {"nodes": "node", "craftitems": "craftitem", "tools": "tool", "other_items": "item"}

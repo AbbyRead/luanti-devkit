@@ -12,13 +12,15 @@
 # probe_report.py into <reports>/engine_probes.md (REPORT env overrides
 # the path). Exit: 0 all runs produced a result, 1 a run failed, 2 setup failed
 # (also: a release world that could not be made).
+# The baked games copy the mod from $MIGRATE_SRC, else <mods_dir>/migrate of GAME_DIR.
 # Env as in run.sh (LUANTI_BIN, MIGRATE_HEADLESS_PORT, TMPDIR).
 set -u
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
-P() { "$PY" "$TOOLS/paths.py" --get "$@"; }
+. "$HERE/lib.sh"
+P() { "$PY" "$TOOLS/../paths.py" --get "$@"; }
 die() {
     echo "probe.sh: $*" >&2
     exit 2
@@ -35,7 +37,7 @@ while [ $# -gt 0 ]; do
 done
 [ $# -ge 1 ] || die "usage: probe.sh [--bare] [--refs A,B | --worlds DIR] GAME_DIR [OUT_DIR]"
 GAME=$1
-"$PY" "$TOOLS/external_devkit.py" --require "${0##*/}" headless/run.sh || exit 2
+MOD=$("$PY" "$TOOLS/devroot.py" "$GAME") || die "cannot resolve the mod dir"
 OUT=${2:-$(mktemp -d "${TMPDIR:-/tmp}/migrate_probe.XXXXXX")} || die "no temp dir"
 if [ ${#BARE[@]} -eq 0 ]; then
     REPORT=${REPORT:-$(P reports)/engine_probes.md}
@@ -51,8 +53,8 @@ FAILED=0
 # step NAME PRISTINE PHASE: run one phase, keep its result as OUT/NAME.json.
 step() {
     local name=$1 pristine=$2 phase=$3 rc=0
-    MIGRATE_HEADLESS_CONF="migrate_probe_phase = $phase" \
-        "$HERE/run.sh" ${BARE[@]+"${BARE[@]}"} "$GAME" "$pristine" probe 120 >"$LAST" || rc=$?
+    run_suite "migrate_probe_phase = $phase" \
+        ${BARE[@]+"${BARE[@]}"} "$GAME" "$pristine" probe 120 >"$LAST" || rc=$?
     local run
     run=$(sed -n 's/^run dir: //p' "$LAST")
     [ "$rc" -ne 2 ] || { cat "$LAST" >&2; die "run.sh setup failed ($name)"; }
@@ -95,7 +97,7 @@ baked_game() { # NAME WITH_MIGRATE WITH_MANIFEST
     cp -a "$HERE/baked_game/." "$g/"
     if [ "$2" = 1 ]; then
         mkdir -p "$g/mods/migrate"
-        cp -a "$TOOLS/.."/*.lua "$TOOLS/../mod.conf" "$TOOLS/../locale" "$g/mods/migrate/" || die "cannot copy migrate"
+        cp -a "$MOD"/*.lua "$MOD/mod.conf" "$MOD/locale" "$g/mods/migrate/" || die "cannot copy migrate"
     fi
     if [ "$3" = 1 ]; then
         mv "$g/mods/migrate_probe_baked/migrations_both.lua" "$g/mods/migrate_probe_baked/migrations.lua"
@@ -111,7 +113,7 @@ bake() {
     conf+=$'\n'"migrate_probe_expect_manifest = $([ "$3" = 1 ] && echo true || echo false)"
     conf+=$'\n'"migrate_strict = $([ "${4:-1}" = 1 ] && echo true || echo false)"
     local rc=0 run
-    MIGRATE_HEADLESS_CONF=$conf "$HERE/run.sh" --bare --game-id migrate_baked "$BAKED_TMP/$1" - probe 120 >"$LAST" || rc=$?
+    run_suite "$conf" --bare --game-id migrate_baked "$BAKED_TMP/$1" - probe 120 >"$LAST" || rc=$?
     run=$(sed -n 's/^run dir: //p' "$LAST")
     [ "$rc" -ne 2 ] || { cat "$LAST" >&2; die "run.sh setup failed ($1)"; }
     if [ -f "$run/world/selftest_probe.json" ]; then
