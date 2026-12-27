@@ -1,0 +1,109 @@
+{
+ "abms": [],
+ "aliases": {},
+ "craftitems": {},
+ "entities": {
+  "m:shrunk": {
+   "callbacks": [
+    "on_activate",
+    "on_punch",
+    "on_step",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  },
+  "m:thing": {
+   "callbacks": [
+    "on_activate",
+    "on_step"
+   ],
+   "modname": "m"
+  }
+ },
+ "lbms": [
+  {
+   "modname": "m_lbm",
+   "name": "m:convert_v1",
+   "nodenames": [
+    "m:legacy"
+   ],
+   "run_at_every_load": false
+  },
+  {
+   "modname": "m_lbm",
+   "name": "m:fix_a",
+   "nodenames": [
+    "m:a",
+    "m:b"
+   ],
+   "run_at_every_load": false
+  },
+  {
+   "modname": "m_lbm",
+   "name": "m:obsolete_cleanup",
+   "nodenames": [
+    "m:keep"
+   ],
+   "run_at_every_load": false
+  },
+  {
+   "modname": "m_lbm",
+   "name": "m:give_items",
+   "nodenames": [
+    "group:giver"
+   ],
+   "run_at_every_load": true
+  }
+ ],
+ "meta": {
+  "game_version": 1,
+  "label": "old"
+ },
+ "nodes": {
+  "m:a": {
+   "description": "X",
+   "groups": {},
+   "modname": "m_lbm",
+   "player_accessible": true
+  },
+  "m:b": {
+   "description": "X",
+   "groups": {},
+   "modname": "m_lbm",
+   "player_accessible": true
+  },
+  "m:keep": {
+   "description": "X",
+   "groups": {},
+   "modname": "m_lbm",
+   "player_accessible": true
+  },
+  "m:legacy": {
+   "description": "X",
+   "groups": {},
+   "modname": "m_lbm",
+   "player_accessible": true
+  },
+  "m:old_switch": {
+   "description": "X",
+   "groups": {},
+   "modname": "m_lbm",
+   "player_accessible": true
+  },
+  "m:retired_node": {
+   "description": "X",
+   "groups": {},
+   "modname": "m_lbm",
+   "player_accessible": true
+  },
+  "m:switch_off": {
+   "description": "X",
+   "groups": {},
+   "modname": "m_lbm",
+   "player_accessible": true
+  }
+ },
+ "other_items": {},
+ "pipeworks_entities": {},
+ "tools": {}
+}

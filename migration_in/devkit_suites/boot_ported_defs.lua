@@ -1,0 +1,2 @@
+-- Settings boot_ported needs before mods load.
+-- conf: migrate_ported_manifests = true

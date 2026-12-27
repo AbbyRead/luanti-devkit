@@ -1,0 +1,10 @@
+{
+  "dumps": "util/migration/dumps",
+  "reports": "util/migration/reports",
+  "lbm_ledger": "util/migration/lbm_ledger.txt",
+  "ignore": "util/migration/ignore.txt",
+  "progress": "util/migration/PROGRESS.md",
+  "mods_dir": "mods",
+  "index_dir": "util/migration/index",
+  "headless_worlds": "util/migration/headless/worlds"
+}

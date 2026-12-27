@@ -1,0 +1,62 @@
+-- Stand-in luacheck config for the migration project files.
+-- util/scripts/luacheck.sh expects a .luacheckrc
+-- usage: luacheck --config mods/migrate/tools/luacheckrc FILE...
+
+std = "luajit+luanti"
+max_line_length = 120
+
+-- Luanti globals and its additions to the standard library.
+stds.luanti = {
+    -- Mods override core.* functions and edit its registries.
+    globals = { "core" },
+    read_globals = {
+        "minetest",
+        "vector",
+        "ItemStack",
+        "Settings",
+        "PcgRandom",
+        "PseudoRandom",
+        "PerlinNoise",
+        "VoxelArea",
+        "VoxelManip",
+        "dump",
+        "dump2",
+        math = { fields = { "factorial", "hypot", "round", "sign" } },
+        string = { fields = { "split", "trim" } },
+        table = {
+            fields = { "copy", "copy_with_metatables", "indexof", "insert_all", "key_value_swap", "keyof", "shuffle" },
+        },
+    },
+}
+
+-- Mod APIs defined elsewhere in the game (extended by several mods).
+globals = {
+    "migrate", -- set by mods/migrate/init.lua
+    "sbz_api",
+    "sbz_asteroids",
+    "sbz_luacs",
+}
+
+read_globals = {
+    "_sbz_chem",
+    "fakelib",
+    "formspec_ast",
+    "libox",
+    "mesecon",
+    "pipeworks",
+    "playereffects",
+    "player_monoids",
+    "quests",
+    "revoke_achievement",
+    "sbz_audio",
+    "sbz_sub_blocks",
+    "unifieddyes",
+    "unlock_achievement",
+    "wrench",
+}
+
+-- Busted specs.
+files["**/spec/**"] = { std = "+busted" }
+
+-- Test inputs for the Python scanners: deliberately odd Lua, never executed.
+exclude_files = { "mods/migrate/tools/tests/**" }

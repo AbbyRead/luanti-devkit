@@ -1,0 +1,3 @@
+# intentional
+m_a:ign_me @ mods/m_a/*
+docs/NOTES.md:1

@@ -1,0 +1,127 @@
+{
+ "abms": [],
+ "aliases": {
+  "m:chained": "m:hop",
+  "m:dangling": "m:nowhere",
+  "m:dropped": "",
+  "m:hop": "m:final",
+  "m:renamed": "m:target"
+ },
+ "craftitems": {
+  "m:stack": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true,
+   "stack_max": 64
+  }
+ },
+ "entities": {
+  "m:full": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  },
+  "m:moved": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m2"
+  },
+  "m:stubby": {
+   "callbacks": [
+    "on_activate"
+   ],
+   "modname": "m"
+  }
+ },
+ "lbms": [
+  {
+   "modname": "m",
+   "name": "m:fix_exact",
+   "nodenames": [
+    "m:lbm_exact"
+   ],
+   "run_at_every_load": false
+  },
+  {
+   "modname": "m",
+   "name": "m:fix_group",
+   "nodenames": [
+    "group:gadget"
+   ],
+   "run_at_every_load": false
+  }
+ ],
+ "meta": {
+  "game_version": 2,
+  "label": "new"
+ },
+ "nodes": {
+  "m:final": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:kept": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:lbm_exact_new": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:regroup": {
+   "description": "X",
+   "groups": {
+    "cracky": 2,
+    "new_g": 1
+   },
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:retext": {
+   "description": "Foo2",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:tagged": {
+   "description": "Bar\nMod Label",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:target": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  }
+ },
+ "other_items": {},
+ "pipeworks_entities": {
+  "m:tubed": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  }
+ },
+ "tools": {}
+}

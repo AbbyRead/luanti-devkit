@@ -1,0 +1,26 @@
+{
+  "nodes": {
+    "air": {"modname": "*builtin*"},
+    "m:final": {"modname": "m"},
+    "m:still_here": {"modname": "m"},
+    "m:ok_target": {"modname": "m"}
+  },
+  "craftitems": {"m:item": {"modname": "m"}},
+  "tools": {},
+  "other_items": {"": {"modname": "*builtin*"}},
+  "aliases": {
+    "CraftItem": "",
+    "m:fine": "m:ok_target",
+    "m:hop1": "m:hop2",
+    "m:hop2": "m:final",
+    "m:to_missing_chain": "m:hop_missing",
+    "m:hop_missing": "m:nowhere",
+    "m:dangling": "m:nowhere2",
+    "m:cyc_a": "m:cyc_b",
+    "m:cyc_b": "m:cyc_a",
+    "m:self": "m:self",
+    "m:still_here": "m:final",
+    "m:to_air": "air",
+    "m:to_empty": ""
+  }
+}

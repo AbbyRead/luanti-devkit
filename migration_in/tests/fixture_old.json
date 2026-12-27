@@ -1,0 +1,142 @@
+{
+ "abms": [],
+ "aliases": {},
+ "craftitems": {
+  "m:stack": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true,
+   "stack_max": 99
+  }
+ },
+ "entities": {
+  "m:full": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  },
+  "m:gone": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  },
+  "m:moved": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  },
+  "m:stubby": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  }
+ },
+ "lbms": [],
+ "meta": {
+  "game_version": 1,
+  "label": "old"
+ },
+ "nodes": {
+  "m:chained": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:dangling": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:dropped": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:kept": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:lbm_exact": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:lbm_group": {
+   "description": "X",
+   "groups": {
+    "gadget": 1
+   },
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:lost": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:regroup": {
+   "description": "X",
+   "groups": {
+    "cracky": 3,
+    "old_g": 1
+   },
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:renamed": {
+   "description": "X",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:retext": {
+   "description": "Foo",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  },
+  "m:tagged": {
+   "description": "Bar",
+   "groups": {},
+   "modname": "m",
+   "player_accessible": true
+  }
+ },
+ "other_items": {},
+ "pipeworks_entities": {
+  "m:tubed": {
+   "callbacks": [
+    "on_activate",
+    "on_step",
+    "on_punch",
+    "get_staticdata"
+   ],
+   "modname": "m"
+  }
+ },
+ "tools": {}
+}

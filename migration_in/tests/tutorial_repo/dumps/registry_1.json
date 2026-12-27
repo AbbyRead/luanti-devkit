@@ -1,0 +1,18 @@
+{
+ "aliases": {},
+ "meta": {
+  "label": "1"
+ },
+ "nodes": {
+  "tutorial_lamps:desk_lamp": {
+   "description": "desk_lamp",
+   "groups": {},
+   "modname": "tutorial_lamps"
+  },
+  "tutorial_old:glow_lamp": {
+   "description": "glow_lamp",
+   "groups": {},
+   "modname": "tutorial_old"
+  }
+ }
+}
