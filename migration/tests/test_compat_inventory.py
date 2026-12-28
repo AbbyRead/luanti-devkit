@@ -1,4 +1,4 @@
-"""Run: python3 mods/migrate/tools/tests/test_compat_inventory.py"""
+"""Run: python3 migration/tests/test_compat_inventory.py"""
 
 import contextlib
 import io

@@ -7,7 +7,7 @@ no `migrate` (PLAN.md section 7). Findings:
   converter_not_function       a returned field is not `id = function`
   converter_external           require / dofile / loadfile (file is not self-contained)
   converter_migrate_call       uses `migrate` (absent in a baked mod)
-  converter_global             uses a global outside the allow-list (tools/luacheckrc)
+  converter_global             uses a global outside the allow-list (devkit migration/luacheckrc)
   converter_unguarded          entry with `convert` on an item or node has no `guard`
                                and the converter has no `-- idempotent` comment
   unbakeable_inline_function   code call passes `convert = function ...` or a bare name
@@ -108,7 +108,7 @@ def tokens(text):
 
 
 def allow_list(rc_path=None):
-    """Names a baked converter may use: Lua std plus stds.luanti of tools/luacheckrc."""
+    """Names a baked converter may use: Lua std plus stds.luanti of devkit migration/luacheckrc."""
     allowed = set(STD_GLOBALS)
     try:
         with open(rc_path or os.path.join(HERE, "luacheckrc"), encoding="utf-8") as f:
@@ -222,7 +222,7 @@ def analyze(text, allowed):
         elif val not in allowed:
             if (val, cur) not in seen:
                 seen.add((val, cur))
-                out.append((line, "converter_global", cur, "global `%s` is not in the allow-list (tools/luacheckrc)" % val))
+                out.append((line, "converter_global", cur, "global `%s` is not in the allow-list (devkit migration/luacheckrc)" % val))
     if not returned:
         out.append((1, "converter_no_return", None, "end the file with `return { id = function ... end, ... }`"))
     flags = idempotent_lines(text)

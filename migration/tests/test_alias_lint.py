@@ -1,5 +1,7 @@
-"""Run: python3 mods/migrate/tools/tests/test_alias_lint.py"""
+"""Run: python3 migration/tests/test_alias_lint.py"""
 
+import subprocess
+import tempfile
 import contextlib
 import io
 import os
@@ -64,8 +66,18 @@ class DumpModeTest(unittest.TestCase):
         self.assertIn("mods/m_b/init.lua:2", s)
         self.assertNotIn("in_comment", s)
 
+    def test_force_ignores_docs(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, "mods"))
+            for name in ("README.md", "init.lua"):
+                with open(os.path.join(d, "mods", name), "w") as f:
+                    f.write("register_alias_force\n")
+            subprocess.run(["git", "init", "-q", d], check=True)
+            subprocess.run(["git", "-C", d, "add", "-A"], check=True)
+            self.assertEqual([h[0] for h in alias_lint.grep_force(d)[0]], ["mods/init.lua"])
+
     def test_force_skips_tool_fixtures(self):
-        hits = [("mods/migrate/tools/tests/x/init.lua", 1, "core.register_alias_force(a, b)"),
+        hits = [("mods/migrate/spec/x/init.lua", 1, "core.register_alias_force(a, b)"),
                 ("mods/m/init.lua", 2, "core.register_alias_force(a, b)")]
         self.assertEqual([h[0] for h in alias_lint.real_force_uses(hits)], ["mods/m/init.lua"])
 

@@ -960,7 +960,7 @@ class SuiteInfoTest(Base):
         self.assertEqual(names(["--all"]) - names([]),
                          {"fixture_build", "fixture_verify", "load", "world_reopen",
                           # Migration suites with needs.
-                          "boot_ported", "load_migrate", "migrate_status"})
+                          "boot_ported", "migrate_status"})
 
     def test_run_accepts_a_hidden_suite(self):
         write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: world-file a.json")

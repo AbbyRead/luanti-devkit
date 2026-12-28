@@ -1,6 +1,6 @@
 """todo, why, status, check, add and index on a small temp repo.
 
-Run: python3 mods/migrate/tools/tests/test_migrate_cli.py
+Run: python3 migration/tests/test_migrate_cli.py
 """
 
 import json
@@ -177,6 +177,26 @@ class MigTest(unittest.TestCase):
         self.assertRegex(self.step(res, "python_tests"), r"skipped +--no-tests")
         res = self.migrate("check", "--no-tests", "--strict")
         self.assertRegex(self.step(res, "history_coverage"), r"FINDINGS +UNCOVERED")
+
+    def test_check_gives_game_tests_this_devkit(self):
+        self.touch("util/migration/tests/test_env.py", (
+            "import os, unittest\n\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_devkit(self):\n"
+            "        self.assertTrue(os.path.isfile(os.path.join(os.environ['DEVKIT'], 'paths.py')))\n"))
+        self.migrate("index")
+        res = self.migrate("check", "--no-lua", "--keep-going")
+        self.assertRegex(self.step(res, "python_tests"), r"ok +Ran 1 test")
+
+    def test_leftovers_skips_a_name_missing_from_a_middle_dump(self):
+        self.write("1", ["a:back", "a:gone"])
+        self.write("2", [])
+        self.write("HEAD", ["a:back"])
+        self.touch("mods/b/use.lua", 'local x = "a:back"\nlocal y = "a:gone"\n')
+        res = subprocess.run([sys.executable, frontdoor.ENTRY, "--root", self.tmp.name, "migration", "lint", "leftovers"],
+                             capture_output=True, text=True)
+        self.assertIn("`a:gone`", res.stdout, res.stderr)
+        self.assertNotIn("`a:back`", res.stdout)
 
     def test_check_fails_after_manifest_edit_without_rebake(self):
         self.migrate("index")

@@ -1,6 +1,6 @@
 """report_freshness.py: stale, missing and unverifiable stamps, exit policy.
 
-Run: python3 mods/migrate/tools/tests/test_report_freshness.py
+Run: python3 migration/tests/test_report_freshness.py
 """
 
 import io
@@ -187,7 +187,7 @@ class FreshnessTest(unittest.TestCase):
         for n in ("revival_candidates.md", "dead_names.md", "history_dumps.md"):
             self.md(n, None)
         _, out = self.main()
-        i = [out.index(k) for k in ("dump_history.py", "dead_names.py", "revival_candidates.py")]
+        i = [out.index(k) for k in ("devkit migration dump", "dead_names.py", "revival_candidates.py")]
         self.assertEqual(i, sorted(i))
         self.assertIn("[needs the headless engine]", out)
 

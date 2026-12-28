@@ -1,6 +1,6 @@
 """manifest.py --scaffold, --import, --ledger and the guard grammar.
 
-Run: python3 mods/migrate/tools/tests/test_manifest_tools.py
+Run: python3 migration/tests/test_manifest_tools.py
 """
 
 import contextlib

@@ -28,6 +28,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bake  # noqa: E402
 import manifest  # noqa: E402
+import registry_diff  # noqa: E402
 import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 
@@ -40,7 +41,7 @@ ALIAS_LIT = re.compile(r"\b(?:core|minetest)\.register_alias\s*\(\s*" + STR + r"
 ALIAS_ANY = re.compile(r"\b(?:core|minetest)\.register_alias\s*\(")
 REG_LIT = re.compile(r"\b(?:core|minetest)\.register_(?:node|craftitem|tool|item)\s*\(\s*" + STR)
 FORCE_RE = r"register_alias_force"
-SKIP_PREFIX = "mods/migrate/tools/tests/"  # fixtures, not game code
+SKIP_PREFIX = "mods/migrate/spec/"  # fixtures, not game code
 
 
 def norm(name):
@@ -75,7 +76,7 @@ def grep_force(root):
     out = []
     try:
         res = subprocess.run(
-            ["git", "-C", root, "grep", "-n", "-E", FORCE_RE, "--", "mods"],
+            ["git", "-C", root, "grep", "-n", "-E", FORCE_RE, "--", "mods/*.lua"],
             capture_output=True, text=True, check=False,
         )
         if res.returncode in (0, 1) and not res.stderr:
@@ -105,16 +106,6 @@ def real_force_uses(hits):
     return keep
 
 
-def resolve(name, aliases):
-    """Follow alias hops. Return (hops after name, final, looped)."""
-    seen = [name]
-    cur = aliases[name]
-    while cur in aliases and cur not in seen:
-        seen.append(cur)
-        cur = aliases[cur]
-    return seen[1:], cur, cur in seen
-
-
 def find_cycles(aliases):
     cycles = {}
     for start in aliases:
@@ -138,7 +129,7 @@ def check_graph(aliases):
         findings["cycle"].append("`%s`" % " -> ".join(loop + [loop[0]]))
     for name in sorted(aliases):
         if aliases[name] in aliases:
-            hops, final, looped = resolve(name, aliases)
+            final, hops, looped = registry_diff.resolve(name, aliases)
             if looped:
                 continue
             path = " -> ".join([name] + hops + [final])
@@ -159,7 +150,7 @@ def check_dropped(aliases, entries):
         if name in dropped:
             rows.append("`%s` -> `%s`: old name is dropped by %s" % (name, aliases[name], dropped[name].label))
             continue
-        hops, final, _ = resolve(name, aliases)
+        final, hops, _ = registry_diff.resolve(name, aliases)
         for hit in [aliases[name]] + hops + [final]:
             if hit in dropped:
                 rows.append("`%s` -> `%s`: target `%s` is dropped by %s" % (name, aliases[name], hit, dropped[hit].label))
@@ -181,7 +172,7 @@ def check_dump(dump, entries=()):
             findings["shadowed"].append("`%s` -> `%s`" % (name, aliases[name]))
         if aliases[name] == "" or aliases[name] == "air":
             continue
-        hops, final, looped = resolve(name, aliases)
+        final, hops, looped = registry_diff.resolve(name, aliases)
         if looped or final == "" or final in registered:
             continue
         via = " (via %s)" % ", ".join("`%s`" % h for h in hops) if hops else ""

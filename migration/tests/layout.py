@@ -15,7 +15,6 @@ GAME_LAYOUT = {
     "headless_adapter": "mods/game_migrate/migrate_adapter.lua",
     "headless_conf": "util/migration/headless/server.conf",
     "project_tests": "util/migration/tests",
-    "tools": "mods/migrate/tools",
 }
 
 

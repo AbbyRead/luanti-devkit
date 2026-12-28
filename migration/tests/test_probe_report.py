@@ -1,4 +1,4 @@
-"""Run: python3 mods/migrate/tools/tests/test_probe_report.py"""
+"""Run: python3 migration/tests/test_probe_report.py"""
 
 import contextlib
 import io

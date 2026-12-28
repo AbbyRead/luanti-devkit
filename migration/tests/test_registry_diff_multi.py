@@ -1,4 +1,4 @@
-"""registry_diff.py with three or more dumps, aliases, newer fields. Run: python3 mods/migrate/tools/tests/test_registry_diff_multi.py"""
+"""registry_diff.py with three or more dumps, aliases, newer fields. Run: python3 migration/tests/test_registry_diff_multi.py"""
 
 import contextlib
 import io

@@ -22,7 +22,7 @@ Order: numeric version labels sort numerically (`1` < `2` < `2.1` < `10` <
 
 As a command, it prints the ordered file names, one per line:
 
-    python3 mods/migrate/tools/dumplib.py [--keep-order] FILE_OR_DIR...
+    python3 <devkit>/migration/dumplib.py [--keep-order] FILE_OR_DIR...
 
 Python 3 stdlib only.
 """
@@ -77,6 +77,19 @@ def version_key(label):
     if VERSION_RE.match(str(label)):
         return (0, tuple(int(p) for p in label.split(".")))
     return None
+
+
+def dump_path(folder, label):
+    return os.path.join(folder, "registry_%s.json" % label)
+
+
+def read_text(path):
+    """The file's text, or None when it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 def stem_label(path):

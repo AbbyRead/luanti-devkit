@@ -16,7 +16,7 @@ every file the command created, changed or removed. Recorded from migrate
   prefix were re-recorded.
 - The tools and test repos are in `migration/`; `$MIGRATE_SRC` supplies
   `sweep.lua` and `api.lua`. After a change, leave `expected/` alone and read the diff.
-- Text that names old paths (`mods/migrate/tools/...`) is compared as is, so
-  renaming commands will show up. Re-record only after reviewing the diff.
+- Printed hints are compared as is, so renaming commands shows up. Re-record
+  only after reviewing the diff.
 - Not covered: tools that need a server run (load, probe, legacy tips reports),
   craft_diff, history coverage, Skyblock Zero data.

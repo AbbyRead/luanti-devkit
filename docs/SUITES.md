@@ -75,6 +75,7 @@ folder. Without one, those checks are skipped. See
 
 | File | Keys |
 | --- | --- |
+| `load_failures_data.lua` | List of `name`, `data`, `expect` (`removed`, `kept`, `converted`, `any`): old entities `load` spawns in extras. Read only when the game has the migrate mod. |
 | `load_data.lua` | `watch`, `movers` (entity name substrings); `seed_nodes` (`name` or `group`); `seed_entities` (`name`, `data`); `recipes()` returning `id`, `kind`, `inputs`, `outputs`. |
 | `census_data.lua` | `groups`: node groups to report. |
 | `devkit_probe_data.lua` | `degrade`: a `global` and its `variants` the dump has to survive. |

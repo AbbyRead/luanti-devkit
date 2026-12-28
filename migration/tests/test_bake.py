@@ -1,6 +1,6 @@
 """bake.py: marker reader, source_hash, staleness, managed names (PLAN 6, T10).
 
-Run: python3 mods/migrate/tools/tests/test_bake.py
+Run: python3 migration/tests/test_bake.py
 """
 
 import contextlib

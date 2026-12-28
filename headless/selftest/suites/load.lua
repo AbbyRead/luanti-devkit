@@ -53,27 +53,142 @@ local function keep_loaded_margin(pos, margin)
     end
 end
 
--- Classify an item name as the running game sees it.
+-- Classify an item name as the running game sees it. The engine resolves one
+-- alias hop on saved data, so a chain is unknown.
 local function item_state(name)
     if name == "" then return "empty" end
     if rawget(core.registered_items, name) then return "registered" end
-    if core.registered_aliases[name] then return "alias" end
+    local to = core.registered_aliases[name]
+    if to and (to == "" or rawget(core.registered_items, to)) then return "alias" end
     return "unknown"
 end
 
+-- BEGIN migrate section
+-- Extra checks for a game that runs the migrate mod, nil for any other game:
+-- leftover stubs, dropped names, and in extras the failure cases.
+-- failures: from load_failures_data.lua, { name, data, expect }.
+-- expect: removed | kept (alive, inert, staticdata unchanged) | converted | any
+local function migration_checks(ctx, data)
+    local migrate = core.get_modpath("migrate") and rawget(_G, "migrate")
+    if not migrate then return nil end
+    local failures = ctx.data("load_failures")
+    local M = { ported_setting = core.settings:get_bool("migrate_ported_manifests", false) }
+
+    -- Names with a declared `dropped` outcome: expected to stay unknown.
+    function M.dropped_names()
+        local set = {}
+        for _, name in ipairs(migrate.dropped_names()) do
+            set[name] = true
+        end
+        return set
+    end
+
+    function M.describe_entity(ent, detail)
+        detail.stub = ent._migrate
+        detail.data = ent._migrate and ent.get_staticdata and ent:get_staticdata():sub(1, 40) or nil
+    end
+
+    function M.is_stub(ent)
+        return ent._migrate
+    end
+
+    function M.add_log_key(out)
+        out.migrate, out.n_migrate = {}, 0
+    end
+
+    function M.scan_line(low, keep)
+        if low:find("migrate", 1, true) then keep("migrate") end
+    end
+
+    -- A seeded entity stays as an inert stub by design; any other is a leak.
+    function M.no_stubs_left(details)
+        for _, detail in ipairs(details) do
+            local seeded = false
+            for _, want in ipairs(data.seed_entities or {}) do
+                seeded = seeded or detail.data == want.data
+            end
+            if detail.stub and not seeded then return false end
+        end
+        return true
+    end
+
+    -- Failure path: old-name entities with empty, garbage and valid staticdata.
+    function M.run_failure_cases(lib, keep_loaded, settle, on_done)
+        local runs = {}
+        for i, case in ipairs(failures) do
+            local pos = { x = -28 + (i % 8) * 4, y = 20 + math.floor(i / 8) * 4, z = -20 }
+            keep_loaded(pos)
+            local run = { name = case.name, data = case.data, expect = case.expect, pos = pos }
+            runs[#runs + 1] = run
+            if not core.registered_entities[case.name] then
+                run.outcome = "not_registered"
+            else
+                local ok, obj = pcall(core.add_entity, pos, case.name, case.data)
+                run.spawn_ok = ok
+                if not ok then
+                    run.outcome = "spawn_error"
+                    run.detail = lib.first_line(obj)
+                else
+                    run.obj = obj
+                end
+            end
+        end
+        core.after(settle, function()
+            for _, run in ipairs(runs) do
+                run.obj = nil
+                if not run.outcome then
+                    -- add_entity returns nil when the stub removed itself, so scan the spot.
+                    local found
+                    for _, o in ipairs(core.get_objects_inside_radius(run.pos, 1.5)) do
+                        local e = o:get_luaentity()
+                        if e and (not found or e.name == run.name) then found = { obj = o, ent = e } end
+                    end
+                    if not found then
+                        run.outcome = "removed"
+                    elseif found.ent.name ~= run.name then
+                        run.outcome = "converted"
+                        run.detail = found.ent.name
+                    else
+                        run.outcome = "kept"
+                        run.detail = found.ent.name
+                        local ent = found.ent
+                        run.data_kept = ent.get_staticdata ~= nil and ent:get_staticdata() == run.data
+                        local props = found.obj:get_properties()
+                        run.inert = props.is_visible == false and props.physical == false
+                    end
+                end
+                run.pass = run.expect == "any" or run.outcome == run.expect
+                if run.pass and run.outcome == "kept" and run.expect ~= "any" then
+                    run.pass = run.data_kept == true and run.inert == true
+                end
+            end
+            on_done(runs)
+        end)
+    end
+
+    return M
+end
+-- END migrate section
+
+-- Set per run: migration_checks(), nil without that mod.
+local mig
+
 local function snapshot_entities()
-    local counts, details = {}, {}
+    local counts, details, stubs = {}, {}, 0
     for _, obj in ipairs(core.get_objects_inside_radius(CENTER, RADIUS)) do
         local ent = obj:get_luaentity()
         if ent then
             counts[ent.name] = (counts[ent.name] or 0) + 1
+            if mig and mig.is_stub(ent) then stubs = stubs + 1 end
             if watched(ent.name) then
                 local pos = obj:get_pos()
-                details[#details + 1] = {
+                local detail = {
                     name = ent.name,
                     pos = pos and round2(pos),
                     velocity = round2(obj:get_velocity() or vector.zero()),
                 }
+                if mig then mig.describe_entity(ent, detail) end
+                details[#details + 1] = detail
             end
         end
     end
@@ -81,18 +196,24 @@ local function snapshot_entities()
         if a.name ~= b.name then return a.name < b.name end
         return lib.pos_key(a.pos or vector.zero()) < lib.pos_key(b.pos or vector.zero())
     end)
-    return { counts = counts, details = details }
+    return { counts = counts, details = details, stub_objects = mig and stubs or nil }
 end
 
 local function snapshot_nodes(manifest)
+    local dropped = mig and mig.dropped_names() or {}
     local hist, changed, bad = {}, {}, {}
+    local dropped_stacks, dropped_nodes = {}, {}
     local stack_names, stack_state, unknown_stacks = {}, {}, {}
     local stacks_total = 0
     for _, n in ipairs(manifest.nodes) do
         local now = core.get_node(n.pos).name
         hist[now] = (hist[now] or 0) + 1
         if now ~= n.name then changed[#changed + 1] = n.name .. " -> " .. now end
-        if now == "ignore" or item_state(now) == "unknown" then bad[#bad + 1] = n.name .. " -> " .. now end
+        if now == n.name and dropped[now] and item_state(now) == "unknown" then
+            dropped_nodes[now] = true
+        elseif now == "ignore" or item_state(now) == "unknown" then
+            bad[#bad + 1] = n.name .. " -> " .. now
+        end
         local inv = core.get_meta(n.pos):get_inventory()
         for listname in pairs(inv:get_lists()) do
             for name, count in pairs(lib.count_list(inv, listname)) do
@@ -100,7 +221,9 @@ local function snapshot_nodes(manifest)
                 stacks_total = stacks_total + 1
                 local state = item_state(name)
                 stack_state[state] = (stack_state[state] or 0) + 1
-                if state == "unknown" then unknown_stacks[name] = true end
+                if state == "unknown" then
+                    if dropped[name] then dropped_stacks[name] = true else unknown_stacks[name] = true end
+                end
             end
         end
     end
@@ -112,12 +235,15 @@ local function snapshot_nodes(manifest)
         stack_state = stack_state,
         stack_entries = stacks_total,
         unknown_stacks = lib.sorted_keys(unknown_stacks),
+        dropped_stacks = mig and lib.sorted_keys(dropped_stacks) or nil,
+        dropped_nodes = mig and lib.sorted_keys(dropped_nodes) or nil,
     }
 end
 
 -- Log lines about unknown items and errors (this run only).
 local function scan_log(ctx)
     local out = { errors = {}, unknown = {}, n_errors = 0, n_unknown = 0 }
+    if mig then mig.add_log_key(out) end
     for _, line in ipairs(ctx.read_log()) do
         local low = line:lower()
         local function keep(key)
@@ -131,6 +257,7 @@ local function scan_log(ctx)
                 break
             end
         end
+        if mig then mig.scan_line(low, keep) end
     end
     return out
 end
@@ -194,8 +321,7 @@ local function check_recipes()
     local missing, total = {}, 0
     local function known(name)
         if name == "" or name:sub(1, 6) == "group:" then return true end
-        local base = ItemStack(name):get_name()
-        return core.registered_items[base] ~= nil or core.registered_aliases[base] ~= nil
+        return item_state(ItemStack(name):get_name()) ~= "unknown"
     end
     local function check(kind, recipe_id, output, inputs)
         total = total + 1
@@ -270,15 +396,33 @@ return function(ctx)
     local settings = core.settings
     local phase = settings:get("devkit_load_phase") or "replay"
     local settle = tonumber(settings:get("devkit_load_settle")) or 4
+    mig = migration_checks(ctx, data)
     local results = { phase = phase, checks = {} }
+    if mig then results.ported_setting = mig.ported_setting end
     trace_activations(results)
 
     if phase == "extras" then
         results.recipes = check_recipes()
         results.checks.recipes_registered = #results.recipes.missing == 0
-        results.log = scan_log(ctx)
-        results.checks.no_log_errors = results.log.n_errors == 0
-        return results.checks.recipes_registered, results
+        local function finish_extras()
+            results.log = scan_log(ctx)
+            results.checks.no_log_errors = results.log.n_errors == 0
+        end
+        if not mig then
+            finish_extras()
+            return results.checks.recipes_registered, results
+        end
+        mig.run_failure_cases(lib, keep_loaded, settle, function(runs)
+            results.failure_path = runs
+            local ok = true
+            for _, run in ipairs(runs) do
+                ok = ok and run.pass == true
+            end
+            results.checks.failure_path_as_expected = ok
+            finish_extras()
+            ctx.finish(results.checks.recipes_registered and ok, results)
+        end)
+        return "async"
     end
 
     local f = io.open(ctx.worldpath .. "/fixture_manifest.json", "r")
@@ -320,6 +464,7 @@ return function(ctx)
                 results.checks.stacks_known = #r.nodes.unknown_stacks == 0
                 results.checks.no_log_errors = results.log.n_errors == 0
                 results.checks.no_unknown_log_lines = results.log.n_unknown == 0
+                if mig then results.checks.no_stub_objects_left = mig.no_stubs_left(r.entities.details) end
                 local ok = true
                 for _, v in pairs(results.checks) do
                     ok = ok and v

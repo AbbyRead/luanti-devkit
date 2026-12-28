@@ -1,4 +1,4 @@
-"""Run: python3 mods/migrate/tools/tests/test_leftover_names.py"""
+"""Run: python3 migration/tests/test_leftover_names.py"""
 
 import contextlib
 import io

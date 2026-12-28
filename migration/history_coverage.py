@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Write reports/history_coverage.md: one row per release dump.
 
-    python3 mods/migrate/tools/history_coverage.py
+    python3 <devkit>/migration/history_coverage.py
 
 Scope: every git tag that reads as a version, in version order (plus any other
 dump found); other tags are listed as not read. A tag without a
 full dump of the current schema (meta.schema >= 2) is listed with the reason.
-Boot failures come from reports/history_dumps.md (dump_history.py run).
+Older boot failures may be recorded in reports/history_dumps.md.
 """
 
 import json
@@ -32,13 +32,13 @@ def find_dumps():
 
 def row(label, path):
     if not path:
-        return [label, "missing", "", "no dump file (see history_dumps.md for the boot error)"]
+        return [label, "missing", "", "no dump file (run `devkit migration dump` on the tag for the error)"]
     with open(path, encoding="utf-8") as f:
         dump = json.load(f)
     meta = dump["meta"]
     names = sum(len(dump.get(k, {})) for k in ("nodes", "craftitems", "tools", "entities"))
     if meta.get("schema", 1) < SCHEMA:
-        return [label, "old schema", str(names), "dump lacks visual fields and recipe index; re-run dump_history.py"]
+        return [label, "old schema", str(names), "dump lacks visual fields and recipe index; re-run `devkit migration dump`"]
     return [label, "ok", str(names), ""]
 
 

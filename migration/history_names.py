@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """List every name that ever existed in the tag history and its status in HEAD.
 
-    python3 mods/migrate/tools/history_names.py > util/migration/reports/history_names.md
-    python3 mods/migrate/tools/history_names.py --all      # also list registered names
-    python3 mods/migrate/tools/history_names.py --help
+    devkit migration manifest --history
+    devkit migration manifest --history --all # also list registered names
+    devkit migration manifest --help
 
 Snapshots are the full dumps (`dumps/registry_<label>.json`) and the compact
-files (`dumps/history/<tag>.json`) made by dump_history.py, ordered by tag
+files (`dumps/history/<tag>.json`) from older runs, ordered by tag
 (HEAD last). A name is "existing" at a snapshot when it is registered (item,
 node, tool, craftitem or entity) or, for items, an alias key. Items and
 entities are separate namespaces. Names without a `mod:name` shape and
@@ -15,8 +15,9 @@ builtin names are skipped (engine legacy aliases, `air`, `ignore`).
 Class in HEAD, first match wins:
   registered   still registered in the HEAD dump
   dropped      a `dropped` manifest entry names it (mods/*/migrations.lua)
-  alias to X   alias key in HEAD; X is the final target. UNCOVERED when the
-               target is not registered or the alias loops; an empty target is ok
+  alias to X   alias key in HEAD whose direct target X is registered (or
+               empty). UNCOVERED for a chain, a loop or a missing target: the
+               engine resolves one hop
   LBM          an HEAD LBM nodenames entry names it (or a group it satisfies,
                only judged for names seen in a full dump)
   declared     an active manifest entry names it (alias kinds, entities,
@@ -69,6 +70,7 @@ class Snapshot:
         self.entities = entities  # name -> modname
         self.aliases = aliases  # old -> new
         self.lbms = list(lbms)
+        self.lua_entities = set()  # full dumps: without pipeworks_entities
         self.groups = groups or {}  # name -> groups (full dumps only)
 
 
@@ -100,7 +102,9 @@ def load_snapshot(path):
     for key in ENTITY_KEYS:
         for name, d in data.get(key, {}).items():
             entities[name] = d.get("modname", "")
-    return Snapshot(label, meta.get("commit", ""), items, entities, data.get("aliases", {}), True, data.get("lbms", []), groups)
+    snap = Snapshot(label, meta.get("commit", ""), items, entities, data.get("aliases", {}), True, data.get("lbms", []), groups)
+    snap.lua_entities = set(data.get("entities", {}))
+    return snap
 
 
 def load_snapshots(dumps_dir):
@@ -206,15 +210,10 @@ def status_of(r, head, declared_items, declared_ents, dropped):
         ident, reason, where = dropped[name]
         return "dropped", "%s at %s: %s" % (ident, where, reason)
     if r.ns == "item" and name in head.aliases:
-        final, hops, looped = registry_diff.resolve(name, head.aliases)
-        via = " (chain via %s)" % ", ".join(hops) if hops else ""
-        if looped:
-            return "UNCOVERED", "alias loop" + via
-        if final == "":
-            return "alias", "to (empty target)"
-        if final not in head.items:
-            return "UNCOVERED", "alias target missing: %s%s" % (final, via)
-        return "alias", "to %s%s" % (final, via)
+        covered, detail = registry_diff.alias_cover(name, head.aliases, head.items)
+        if not covered:
+            return "UNCOVERED", detail
+        return "alias", "to %s" % (detail or "(empty target)")
     if r.ns == "item":
         lbm = registry_diff.lbm_match(name, r.groups, head.lbms)
         if lbm:
@@ -226,14 +225,17 @@ def status_of(r, head, declared_items, declared_ents, dropped):
     return "UNCOVERED", "no alias, no LBM, no declaration" if r.ns == "item" else "entity gone, no stub"
 
 
+def declarations(root, gates_on=False, no_manifests=False):
+    """(declared items, declared entities, dropped) from ROOT's manifests."""
+    entries = []
+    if not no_manifests:
+        entries = manifest.active(manifest.find_manifests(root), gates_on)
+    return manifest.declared_items(entries), manifest.declared_entities(entries), dropped_names(entries)
+
+
 def build_rows(snaps, recs, args):
     head = snaps[-1]
-    entries = []
-    if not args.no_manifests:
-        entries = manifest.active(manifest.find_manifests(args.root), args.gates_on)
-    declared_items = manifest.declared_items(entries)
-    declared_ents = manifest.declared_entities(entries)
-    dropped = dropped_names(entries)
+    declared_items, declared_ents, dropped = declarations(args.root, args.gates_on, args.no_manifests)
 
     rows = []
     for r in recs.values():

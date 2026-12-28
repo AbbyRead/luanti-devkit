@@ -96,6 +96,24 @@ def resolve(name, aliases):
     return cur, path[1:], cur in path
 
 
+def alias_cover(name, aliases, registered):
+    """(covered, detail) for the alias key NAME.
+
+    The engine resolves one hop on saved data, so only a registered direct
+    target (or an empty one) covers the name.
+    """
+    target = aliases[name]
+    if target == "" or target in registered:
+        return True, target
+    final, hops, looped = resolve(name, aliases)
+    via = " (chain via %s)" % ", ".join(hops) if hops else ""
+    if looped:
+        return False, "alias loop" + via
+    if hops and final in registered:
+        return False, "alias chain to %s%s: the engine resolves one hop" % (final, via)
+    return False, "alias target missing: %s%s" % (final, via)
+
+
 def lbm_match(name, groups, lbms):
     """Return the name of the first LBM whose nodenames match, else None."""
     for lbm in lbms:
@@ -144,15 +162,12 @@ def classify_item(name, kind, old_def, new_items, new, declared=None, dropped=No
         return hit
     aliases = new.get("aliases", {})
     if name in aliases:
-        final, hops, looped = resolve(name, aliases)
-        via = " (chain via %s)" % ", ".join(hops) if hops else ""
-        if looped:
-            return "UNCOVERED", "alias loop" + via
-        if final == "":
+        covered, detail = alias_cover(name, aliases, new_items)
+        if not covered:
+            return "UNCOVERED", detail
+        if detail == "":
             return "aliased", "-> (empty target)" + owner_note(new, name)
-        if final not in new_items:
-            return "UNCOVERED", "alias target missing: %s%s" % (final, via)
-        return "aliased", "-> %s%s, target exists%s" % (final, via, owner_note(new, name))
+        return "aliased", "-> %s, target exists%s" % (detail, owner_note(new, name))
     lbm = lbm_match(name, old_def.get("groups", {}), new.get("lbms", []))
     if lbm:
         return "LBM", lbm

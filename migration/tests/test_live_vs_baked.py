@@ -1,6 +1,6 @@
 """live_vs_baked.py: variant cutting and result normalizing (no engine).
 
-Run: python3 mods/migrate/tools/tests/test_live_vs_baked.py
+Run: python3 migration/tests/test_live_vs_baked.py
 """
 
 import os

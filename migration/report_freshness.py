@@ -45,18 +45,18 @@ EXTRA = ("worlds_index.md",)
 
 # Regeneration commands in dependency order: (glob, command, needs engine).
 REGEN = (
-    ("history_dumps.md", "python3 util/migration/dump_history.py", True),
-    ("history_coverage.md", "python3 mods/migrate/tools/history_coverage.py", False),
-    ("history_names.md", "python3 mods/migrate/tools/history_names.py > util/migration/reports/history_names.md", False),
-    ("dead_names.*", "python3 mods/migrate/tools/dead_names.py", False),
+    ("history_dumps.md", "devkit migration dump REF... (dumps only; no command writes this report)", True),
+    ("history_coverage.md", "python3 <devkit>/migration/history_coverage.py", False),
+    ("history_names.md", "devkit migration manifest --history > util/migration/reports/history_names.md", False),
+    ("dead_names.*", "python3 <devkit>/migration/dead_names.py", False),
     ("abandoned.md", "python3 util/migration/abandoned_report.py report", False),
     ("revival_candidates.*", "python3 util/migration/revival_candidates.py", False),
-    ("inventory_nodes.*", "mods/migrate/tools/headless/run.sh . - census 200, then python3 util/migration/inventory_census.py RESULT.json", True),
-    ("engine_probes.md", "mods/migrate/tools/headless/probe.sh, then python3 mods/migrate/tools/probe_report.py RESULT_DIR", True),
+    ("inventory_nodes.*", "devkit run HEAD census, then python3 util/migration/inventory_census.py RESULT.json", True),
+    ("engine_probes.md", "devkit migration verify probe . RESULT_DIR", True),
     ("habitat_probe.md", "two headless habitat runs, then python3 util/migration/habitat_report.py OLD.json NEW.json", True),
-    ("legacy_tooltips.md", "mods/migrate/tools/headless/legacy_tips.sh", True),
-    ("worlds_index.md", "mods/migrate/tools/migrate devkit scan run|reopen (see tools README), then devkit scan index --file util/migration/worlds_index.md", True),
-    ("headless_*.md", "mods/migrate/tools/headless/load.sh, then python3 mods/migrate/tools/load_report.py DIR > util/migration/reports/headless_<date>.md", True),
+    ("legacy_tooltips.md", "<devkit>/migration/headless/legacy_tips.sh", True),
+    ("worlds_index.md", "devkit scan run or reopen, then devkit scan index --file util/migration/worlds_index.md", True),
+    ("headless_*.md", "<devkit>/migration/headless/load.sh, then python3 <devkit>/migration/load_report.py DIR > util/migration/reports/headless_<date>.md", True),
 )
 
 LABEL = {"current": "current", "stale": "STALE", "missing": "NO STAMP", "unverifiable": "UNVERIFIABLE"}
@@ -191,7 +191,7 @@ def render(res, strict=False):
         for cmd, engine in hints:
             out.append("  %s%s" % (cmd, "   [needs the headless engine]" if engine else ""))
         if not hints:
-            out.append("  (no known generator for these files; see mods/migrate/tools/README.md)")
+            out.append("  (no known generator for these files; see devkit's docs/MIGRATION.md)")
         out.append("  (re-run this check afterwards: devkit migration lint reports%s)" % (" --strict" if strict else ""))
     if res["skipped"]:
         out += ["", "Not stamped by design (hand-written): " + ", ".join(res["skipped"])]

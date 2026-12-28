@@ -1,4 +1,4 @@
--- Suite load_migrate: a declared dropped node left in the world is not a failure.
+-- Suite load with migrate: a declared dropped node left in the world is not a failure.
 -- Runs the suite on a stubbed core, without an engine. MIGRATE_SRC is the mod.
 
 local dir = assert(os.getenv("MIGRATE_SRC"), "set MIGRATE_SRC to the migrate mod")
@@ -26,7 +26,7 @@ return {
 }
 ]]
 
-describe("load_migrate dropped nodes", function()
+describe("load dropped nodes", function()
     local real_open, real_dofile = io.open, dofile
 
     after_each(function()
@@ -102,7 +102,7 @@ describe("load_migrate dropped nodes", function()
         }
 
         local ok, results
-        local suite = real_dofile(devkit .. "/headless/devkit_suites/load_migrate.lua")
+        local suite = real_dofile(devkit .. "/headless/selftest/suites/load.lua")
         suite({
             worldpath = "WORLD",
             read_log = function() return {} end,

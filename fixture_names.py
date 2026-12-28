@@ -14,50 +14,34 @@ each TAG this reads its dump and the HEAD dump, and writes `<out-dir>/<TAG>.json
      "items":    [{"name", "kind", "status", "target"}],  every registered item
      "entities": [{"name", "status"}]}
 
-Legacy means registered in TAG and not registered in HEAD (status `alias` with
-its final `target`, or `gone`; entities are always `gone`). `items` includes the nodes (a node is an
-item too); `kind` is node, craftitem, tool or other. Builtin names and names
-without a `mod:name` shape are skipped.
+Legacy means registered in TAG and not registered in HEAD. `status` is the
+class `devkit migration manifest --history` gives the name: `dropped`, `alias`
+(`target` is the registered or empty direct target), `LBM`, `declared` or
+`UNCOVERED` (an alias chain included: the engine resolves one hop). `items`
+includes the nodes (a node is an item too); `kind` is node, craftitem, tool or
+other. Builtin names and names without a `mod:name` shape are skipped.
 
 Exit codes: 0 ok, 2 bad input.
 """
 
 import argparse
-import glob
 import json
 import os
-import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+sys.path.append(os.path.join(HERE, "migration"))
+import dumplib  # noqa: E402
+import history_names  # noqa: E402
+import manifest  # noqa: E402
 import paths  # noqa: E402
 import releases  # noqa: E402
-ITEM_KEYS = [("nodes", "node"), ("craftitems", "craftitem"), ("tools", "tool"), ("other_items", "other")]
-NAME_RE = re.compile(r"^[^:\s]+:[^:\s]+$")
 
 
 def fail(msg):
     sys.stderr.write("fixture_names: %s\n" % msg)
     sys.exit(2)
-
-
-def load(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError) as err:
-        fail("cannot read %s: %s" % (path, err))
-    if not isinstance(data, dict) or not isinstance(data.get("nodes"), dict):
-        fail("%s is not a registry dump (no `nodes` table)" % path)
-    return data
-
-
-def check_layout(dumps):
-    """Stop when DUMPS still holds the old full/ split."""
-    old = glob.glob(os.path.join(dumps, "full", "registry_*.json"))
-    if old:
-        fail("old dump layout: %d dumps in %s; move them into %s" % (len(old), os.path.join(dumps, "full"), dumps))
 
 
 def default_tags(root, dumps):
@@ -68,58 +52,28 @@ def default_tags(root, dumps):
         fail(str(err))
     if unparsed:
         sys.stderr.write("fixture_names: %s\n" % releases.warn_text(unparsed))
-    missing = [t for t in tags if not os.path.isfile(dump_path(dumps, t))]
+    missing = [t for t in tags if not os.path.isfile(dumplib.dump_path(dumps, t))]
     if missing:
         sys.stderr.write("fixture_names: no dump, skipped: %s\n" % ", ".join(missing))
     return [t for t in tags if t not in missing]
 
 
-def dump_path(dumps, tag):
-    return os.path.join(dumps, "registry_%s.json" % tag)
-
-
-def legit(name):
-    return bool(NAME_RE.match(name)) and not name.startswith("__builtin")
-
-
-def registered_items(dump):
-    """name -> kind, for every real mod:name item of a dump."""
-    out = {}
-    for key, kind in ITEM_KEYS:
-        for name in dump.get(key) or {}:
-            if legit(name):
-                out[name] = kind
-    return out
-
-
-def final_target(aliases, name):
-    """Follow aliases to the last name; None on a loop."""
-    seen = set()
-    while name in aliases and name not in seen:
-        seen.add(name)
-        name = aliases[name]
-    return None if name in seen else name
-
-
-def legacy(tag_dump, head_dump):
+def legacy(tag_snap, head, declared_items, declared_ents, dropped):
     """Return (items, nodes, entities) lists for one tag."""
-    head_items = registered_items(head_dump)
-    aliases = head_dump.get("aliases") or {}
-    items = []
-    for name, kind in sorted(registered_items(tag_dump).items()):
-        if name in head_items:
+    recs, _ = history_names.collect([tag_snap, head])
+    items, ents = [], []
+    for (ns, name), rec in sorted(recs.items()):
+        if 0 not in rec.reg or 1 in rec.reg:
             continue
-        target = final_target(aliases, name) if name in aliases else None
-        status = "alias" if name in aliases and target is not None else "gone"
-        items.append({"name": name, "kind": kind, "status": status, "target": target})
-    nodes = [{"name": i["name"], "status": i["status"], "target": i["target"]} for i in items if i["kind"] == "node"]
-    head_ents = set(head_dump.get("entities") or {})
-    ents = []
-    for name in sorted(tag_dump.get("entities") or {}):
-        if not legit(name):
+        status = history_names.status_of(rec, head, declared_items, declared_ents, dropped)[0]
+        if ns == "entity":
+            # history also reads pipeworks_entities, which the world cannot hold
+            if name in tag_snap.lua_entities:
+                ents.append({"name": name, "status": status})
             continue
-        if name not in head_ents:
-            ents.append({"name": name, "status": "gone"})
+        target = head.aliases[name] if status == "alias" else None
+        items.append({"name": name, "kind": rec.kinds[-1][1], "status": status, "target": target})
+    nodes = [{k: i[k] for k in ("name", "status", "target")} for i in items if i["kind"] == "node"]
     return items, nodes, ents
 
 
@@ -130,23 +84,28 @@ def main(argv=None):
     ap.add_argument("--root", default=None, help="game repo root")
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--dumps", default=None)
+    manifest.add_manifest_args(ap)
     args = ap.parse_args(argv)
     args.root = paths.resolve_root(args.root)
     proj = paths.load(root=args.root)
     args.dumps = args.dumps or proj.dumps
-    args.head = args.head or os.path.join(args.dumps, "registry_HEAD.json")
+    args.head = args.head or dumplib.dump_path(args.dumps, "HEAD")
     if not args.out_dir:
         ap.error("--out-dir is required")
-    check_layout(args.dumps)
+    try:
+        dumplib.check_layout(args.dumps)
+    except dumplib.DumpError as err:
+        fail(str(err))
 
     tags = args.tags or default_tags(args.root, args.dumps)
     if not tags:
         fail("no version tag with a dump in %s" % args.dumps)
-    head = load(args.head)
+    head = history_names.load_snapshot(args.head)
+    declared = history_names.declarations(args.root, args.gates_on, args.no_manifests)
     os.makedirs(args.out_dir, exist_ok=True)
     for tag in tags:
-        dump = load(dump_path(args.dumps, tag))
-        items, nodes, ents = legacy(dump, head)
+        snap = history_names.load_snapshot(dumplib.dump_path(args.dumps, tag))
+        items, nodes, ents = legacy(snap, head, *declared)
         out = {"tag": tag, "nodes": nodes, "items": items, "entities": ents}
         path = os.path.join(args.out_dir, "%s.json" % tag)
         with open(path, "w", encoding="utf-8") as f:

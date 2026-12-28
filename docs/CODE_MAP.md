@@ -15,7 +15,7 @@ Paths are relative to the devkit repo:
 | `devkit_run.py` | `devkit run` and `devkit suites`: worktree, outcomes, needs, cleanup. |
 | `devkit_fixture.py` | `devkit fixture`: names, `fixture.sh`, cleanup. |
 | `devkit_sweep.py` | `devkit sweep`: `boot` and `mapgen` per release tag, one table. |
-| `migration/` | `devkit migration`: the command group and `dump`. |
+| `migration/` | `devkit migration`: the command group, its tools and scripts ([Migration Tools](MIGRATION.md)). |
 | `devkit_icon.py` | Version overlay for release icons (ImageMagick). |
 | `devkit_release.py` | `devkit release`: games, worlds (or `--game-only`), ownership checks. |
 | `devkit_installs.py` | `devkit remove` and `devkit update`. |
@@ -25,7 +25,7 @@ Paths are relative to the devkit repo:
 | `headless/free_port.py` | Picks a free UDP port. |
 | `headless/selftest/` | Runner mod and generic suites. |
 | `headless/world_scan.py` | `devkit scan`. |
-| `headless/devkit_suites/` | `census`, `mapgen`, `world_grid`, `world_reopen`, `devkit_probe`. |
+| `headless/devkit_suites/` | `census`, `mapgen`, `world_grid`, `world_reopen`, `devkit_probe`, and the migration suites. |
 | `devkit_compat.py`, `compat/` | Opt-in shims for old releases. |
 | `headless/fixture.sh` | Build and verify steps of `devkit fixture`. |
 | `fixture_names.py` | Name lists for fixtures. |
@@ -41,4 +41,5 @@ Project suites are in the game's `headless_suites` folder ([Setup](SETUP.md)).
 ## Tests
 
 Python tests run one file at a time, such as `python3 tests/test_paths.py`.
-Lua specs (`spec/`, `headless/spec/`) use `busted`.
+Lua specs (`spec/`, `headless/spec/`) use `busted`. The migration tool tests are
+listed in [Migration Tools](MIGRATION.md#tool-tests).

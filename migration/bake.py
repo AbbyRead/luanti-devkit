@@ -49,6 +49,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dumplib  # noqa: E402
 import converter_lint  # noqa: E402
 import manifest  # noqa: E402
 import devroot  # noqa: F401,E402
@@ -210,14 +211,6 @@ def converter_hashes(text):
     return out
 
 
-def _read(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
-    except OSError:
-        return None
-
-
 SWEEP_FILE = "sweep.lua"
 
 
@@ -243,14 +236,14 @@ def compute(root, manifests=None):
             entries.append({"label": e.label, "kind": e.kind, "raw": raw})
         if entries:
             mods[mf.mod] = {"gate": mf.gate, "entries": entries}
-        text = _read(os.path.join(root, os.path.dirname(mf.source), converter_lint.CODE_FILE))
+        text = dumplib.read_text(os.path.join(root, os.path.dirname(mf.source), converter_lint.CODE_FILE))
         if text is not None:
             code[mf.mod] = _sha(_toks(text))
             for cid, h in converter_hashes(text).items():
                 conv["%s/%s" % (mf.mod, cid)] = h
     data = {"v": HASH_VERSION, "manifests": mods, "code": code}
     if any(e["kind"] == "convert_item" for m in mods.values() for e in m["entries"]):
-        text = _read(sweep_path(root))
+        text = dumplib.read_text(sweep_path(root))
         data["sweep"] = _sha(_toks(text)) if text is not None else None
     return _sha(data), conv
 
@@ -269,7 +262,7 @@ def staleness(root, baked=None, manifests=None):
     marker = baked.marker
     if marker["source_hash"].lower() != now:
         why.append("source_hash differs from the current manifests and converters")
-        copy, src = _read(os.path.join(baked.dir, SWEEP_FILE)), _read(sweep_path(root))
+        copy, src = dumplib.read_text(os.path.join(baked.dir, SWEEP_FILE)), dumplib.read_text(sweep_path(root))
         if copy is not None and src is not None and _toks(copy) != _toks(src):
             why.append("sweep.lua of the bake differs from migrate's sweep.lua")
         old = marker["converters"]
@@ -437,7 +430,7 @@ def code_info(root, mf, cache):
     d = os.path.dirname(mf.source)
     if d not in cache:
         rel = (d + "/" + converter_lint.CODE_FILE).lstrip("/")
-        text = _read(os.path.join(root, rel))
+        text = dumplib.read_text(os.path.join(root, rel))
         if text is None:
             cache[d] = None
         else:
@@ -1175,24 +1168,24 @@ def bake(root, dest, game_version, guard=True, allow_partial=False, dry_run=Fals
         "mod.conf": render_conf(name, guard, _only_aliases(pl), bool(pl["code"]), bool(pl["items"])),
     }
     if pl["items"]:
-        src = _read(sweep_path(root))
+        src = dumplib.read_text(sweep_path(root))
         if src is None:
             raise BakeError("cannot read %s to copy it into the bake" % sweep_path(root))
         files[SWEEP_FILE] = "%s\n-- Copied from mods/migrate/%s; edit that file.\n\n%s" % (HEADER_LINE, SWEEP_FILE, src)
     for mod, info in sorted(pl["code"].items()):
         files["converters/%s.lua" % mod] = "%s\n-- Copied from %s; edit that file.\n\n%s" % (HEADER_LINE, info[0], info[1])
     if not dry_run:
-        old = _read(os.path.join(dest, "init.lua"))
+        old = dumplib.read_text(os.path.join(dest, "init.lua"))
         if old is not None and not old.startswith(HEADER):
             raise BakeError("%s/init.lua is not generated (no BAKED header); not overwriting" % dest)
         os.makedirs(dest, exist_ok=True)
         stale_sweep = os.path.join(dest, SWEEP_FILE)
-        if SWEEP_FILE not in files and (_read(stale_sweep) or "").startswith(HEADER):
+        if SWEEP_FILE not in files and (dumplib.read_text(stale_sweep) or "").startswith(HEADER):
             os.remove(stale_sweep)
         cdir = os.path.join(dest, "converters")
         if os.path.isdir(cdir):  # drop generated converter files that are no longer baked
             for f in os.listdir(cdir):
-                old_text = _read(os.path.join(cdir, f)) or ""
+                old_text = dumplib.read_text(os.path.join(cdir, f)) or ""
                 if old_text.startswith(HEADER) and "converters/" + f not in files:
                     os.remove(os.path.join(cdir, f))
         for fname, text in files.items():
@@ -1204,7 +1197,7 @@ def bake(root, dest, game_version, guard=True, allow_partial=False, dry_run=Fals
 
 def read_game_version(path):
     """The `version = N` of a Lua version file, or None."""
-    text = _read(path)
+    text = dumplib.read_text(path)
     m = re.search(r"\bversion\s*=\s*(\d+)", text or "")
     return int(m.group(1)) if m else None
 

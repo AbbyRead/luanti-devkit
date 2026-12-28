@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Render reports/legacy_tooltips.md from two headless `legacy_tips` results.
 
-    mods/migrate/tools/headless/legacy_tips.sh      # runs both and calls this
-    python3 mods/migrate/tools/legacy_tips_report.py OFF.json ON.json [--out FILE]
+    <devkit>/migration/headless/legacy_tips.sh      # runs both and calls this
+    python3 <devkit>/migration/legacy_tips_report.py OFF.json ON.json [--out FILE]
 
 OFF and ON are `legacy_tips_<label>.json` files written by the suite, from runs
 with migrate_ported_manifests false and true. Python 3 stdlib only.

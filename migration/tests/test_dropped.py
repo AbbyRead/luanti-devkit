@@ -1,4 +1,4 @@
-"""The `dropped` kind in manifest.py and the scripts. Run: python3 mods/migrate/tools/tests/test_dropped.py"""
+"""The `dropped` kind in manifest.py and the scripts. Run: python3 migration/tests/test_dropped.py"""
 
 import contextlib
 import io

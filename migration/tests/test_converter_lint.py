@@ -1,4 +1,4 @@
-"""Converter lint (T14). Run: python3 mods/migrate/tools/tests/test_converter_lint.py"""
+"""Converter lint (T14). Run: python3 migration/tests/test_converter_lint.py"""
 
 import contextlib
 import io
@@ -136,7 +136,7 @@ class InlineFunctionTest(unittest.TestCase):
 
     def test_spec_and_tool_dirs_are_skipped(self):
         code = "migrate.register_swap('m:a', { convert = function() end })\n"
-        files = {"mods/migrate/spec/x_spec.lua": code, "mods/migrate/tools/tests/t.lua": code}
+        files = {"mods/migrate/spec/x_spec.lua": code, "mods/migrate/spec/t.lua": code}
         self.assertEqual(codes(files)[0], [])
 
 

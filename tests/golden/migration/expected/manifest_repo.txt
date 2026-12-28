@@ -99,14 +99,15 @@ dumps      2 snapshots (1 .. HEAD)
 age        HEAD dump commit 0000000 is not in this repo; regenerate dumps (devkit migration dump HEAD)
 manifests  2 files, 5 entries: adopt 1, rename_node 2, replace_entity 2
 gated      g_ported: 1 entries in g; default ? (inactive unless on)
-names      21 ever: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12
+names      21 ever: UNCOVERED 2, dropped 0, declared 2, alias 3, LBM 2, registered 12
 
 $ migrate todo
 exit 0
 --- stdout
-UNCOVERED: 1 names in 1 mods (dumps up to HEAD)
+UNCOVERED: 2 names in 1 mods (dumps up to HEAD)
 
-m (1)
+m (2)
+  m:chained                                      node       1-HEAD   rename -> m:final (was an alias to it in tag HEAD)
   m:dangling                                     node       1-HEAD   retire, rename or dropped (see mods/migrate/docs/POLICY.md)
 
 Details for one name: devkit migration manifest --why NAME
@@ -201,16 +202,17 @@ Written by `devkit migration manifest --history` from `migration/dumps/`.
 Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
 
 - Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
-- Class in HEAD: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12.
+- Class in HEAD: UNCOVERED 2, dropped 0, declared 2, alias 3, LBM 2, registered 12.
 - Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
 - Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
 - `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
 - Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
 
-## UNCOVERED (1)
+## UNCOVERED (2)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | alias chain to m:final (chain via m:hop): the engine resolves one hop |
 | `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
 
 ## Dropped (declared) (0)
@@ -231,11 +233,10 @@ None declared yet (no `dropped` manifest entries).
 | `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
 | `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
 
-## Alias in HEAD (4)
+## Alias in HEAD (3)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
-| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
 | `m:dropped` | node | m | 1 | 1 | to (empty target) |
 | `m:renamed` | node | m | 1 | 1 | to m:target |
 | `m:hop` | alias only | m | HEAD | HEAD | to m:final |
@@ -265,15 +266,16 @@ Written by `devkit migration manifest --history` from `migration/dumps/`.
 Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
 
 - Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
-- Class in HEAD: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12.
+- Class in HEAD: UNCOVERED 2, dropped 0, declared 2, alias 3, LBM 2, registered 12.
 - Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
 - Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
 - `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
 
-## UNCOVERED (1)
+## UNCOVERED (2)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | alias chain to m:final (chain via m:hop): the engine resolves one hop |
 | `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
 
 ## Dropped (declared) (0)
@@ -294,11 +296,10 @@ None declared yet (no `dropped` manifest entries).
 | `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
 | `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
 
-## Alias in HEAD (4)
+## Alias in HEAD (3)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
-| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
 | `m:dropped` | node | m | 1 | 1 | to (empty target) |
 | `m:renamed` | node | m | 1 | 1 | to m:target |
 | `m:hop` | alias only | m | HEAD | HEAD | to m:final |
@@ -345,16 +346,17 @@ Written by `devkit migration manifest --history` from `migration/dumps/`.
 Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
 
 - Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
-- Class in HEAD: UNCOVERED 1, dropped 0, declared 2, alias 4, LBM 2, registered 12.
+- Class in HEAD: UNCOVERED 2, dropped 0, declared 2, alias 3, LBM 2, registered 12.
 - Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
 - Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
 - `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
 - Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
 
-## UNCOVERED (1)
+## UNCOVERED (2)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | alias chain to m:final (chain via m:hop): the engine resolves one hop |
 | `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
 
 ## Dropped (declared) (0)
@@ -375,11 +377,10 @@ None declared yet (no `dropped` manifest entries).
 | `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
 | `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
 
-## Alias in HEAD (4)
+## Alias in HEAD (3)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
-| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
 | `m:dropped` | node | m | 1 | 1 | to (empty target) |
 | `m:renamed` | node | m | 1 | 1 | to m:target |
 | `m:hop` | alias only | m | HEAD | HEAD | to m:final |
@@ -409,16 +410,17 @@ Written by `devkit migration manifest --history` from `migration/dumps/`.
 Names across 2 snapshots (1, HEAD). HEAD is `0000000`.
 
 - Names that ever existed: 21 (20 ever registered, 1 only ever alias keys).
-- Class in HEAD: UNCOVERED 3, dropped 0, declared 0, alias 4, LBM 2, registered 12.
+- Class in HEAD: UNCOVERED 4, dropped 0, declared 0, alias 3, LBM 2, registered 12.
 - Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
 - Snapshots with groups (for `group:` LBM matching): 1, HEAD. Others match LBMs by exact name only.
 - `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
 - Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
 
-## UNCOVERED (3)
+## UNCOVERED (4)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
+| `m:chained` | node | m | 1 | 1 | alias chain to m:final (chain via m:hop): the engine resolves one hop |
 | `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
 | `m:gone` | entity | m | 1 | 1 | entity gone, no stub |
 | `m:lost` | node | m | 1 | 1 | no alias, no LBM, no declaration |
@@ -438,11 +440,10 @@ None (manifests are gated off by default; `--gates-on` reads them).
 | `m:lbm_exact` | node | m | 1 | 1 | m:fix_exact |
 | `m:lbm_group` | node | m | 1 | 1 | m:fix_group |
 
-## Alias in HEAD (4)
+## Alias in HEAD (3)
 
 | Name | Kind | Mod | First | Last | Detail |
 | --- | --- | --- | --- | --- | --- |
-| `m:chained` | node | m | 1 | 1 | to m:final (chain via m:hop) |
 | `m:dropped` | node | m | 1 | 1 | to (empty target) |
 | `m:renamed` | node | m | 1 | 1 | to m:target |
 | `m:hop` | alias only | m | HEAD | HEAD | to m:final |
@@ -467,7 +468,7 @@ exit 0
 
 Repo HEAD: `<HEAD1>`
 
-Written by `python3 mods/migrate/tools/dead_names.py`. Do not edit.
+Written by `python3 <devkit>/migration/dead_names.py`. Do not edit.
 
 Snapshots: 2 (1 to HEAD), HEAD `0000000`. Engine ?.
 
@@ -510,13 +511,13 @@ exit 0
 Wrote migration/index/MIGRATION_INDEX.md and migration/index/MIGRATION_INDEX.json (11 rows).
 --- created migration/index/MIGRATION_INDEX.json
 {
- "digest": "c69fe72edc86ab98",
+ "digest": "45b9d04a738b67a2",
  "dump_commit": "0000000",
  "repo_head": "<HEAD1>",
  "rows": [
   {
    "active": true,
-   "class": "alias",
+   "class": "UNCOVERED",
    "entry": "",
    "gate": null,
    "kind": "node",
@@ -700,7 +701,7 @@ Generated by `devkit migration manifest --index`; do not edit. One row per old n
 is not registered at HEAD. `devkit migration manifest --why NAME` (or `/migrate_lookup NAME` in game)
 gives the full story.
 
-<!-- migration-index: dump=0000000 digest=c69fe72edc86ab98 repo=<HEAD1> -->
+<!-- migration-index: dump=0000000 digest=45b9d04a738b67a2 repo=<HEAD1> -->
 
 Data: HEAD dump commit `0000000`, dumps 1..HEAD, 11 rows.
 Entry = `<mod whose migrations.lua declares it>#<entry id>`; the id is explicit or
@@ -733,17 +734,17 @@ exit 1
 --- stdout
 # Registry diff: 1 -> HEAD
 
-Removed or stubbed names: 9 (UNCOVERED 1, declared 2, dropped 0, aliased 3, stubbed entity 1, LBM 2)
+Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
 Changed names: 4
 
 ## Removed or stubbed names
 
 | Class | Name | Kind | Detail |
 | --- | --- | --- | --- |
+| UNCOVERED | `m:chained` | node | alias chain to m:final (chain via m:hop): the engine resolves one hop |
 | UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
 | declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
 | declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
-| aliased | `m:chained` | node | -> m:final (chain via m:hop), target exists |
 | aliased | `m:dropped` | node | -> (empty target) |
 | aliased | `m:renamed` | node | -> m:target, target exists |
 | stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
@@ -772,17 +773,17 @@ exit 1
 --- stdout
 # Registry diff: 1 -> HEAD
 
-Removed or stubbed names: 9 (UNCOVERED 1, declared 2, dropped 0, aliased 3, stubbed entity 1, LBM 2)
+Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
 Changed names: 5
 
 ## Removed or stubbed names
 
 | Class | Name | Kind | Detail |
 | --- | --- | --- | --- |
+| UNCOVERED | `m:chained` | node | alias chain to m:final (chain via m:hop): the engine resolves one hop |
 | UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
 | declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
 | declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
-| aliased | `m:chained` | node | -> m:final (chain via m:hop), target exists |
 | aliased | `m:dropped` | node | -> (empty target) |
 | aliased | `m:renamed` | node | -> m:target, target exists |
 | stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
@@ -1013,10 +1014,10 @@ exit 2
 [2/13] lbm_ledger         ERROR    manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
     manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
   rerun: devkit migration manifest --ledger check
-[3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 1, declared 2, dropped 0, aliased 3, stubbed entity 1, LBM 2)
+[3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
+    | UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
     | declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
     | declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
-    | aliased | `m:chained` | node | -> m:final (chain via m:hop), target exists |
     | aliased | `m:dropped` | node | -> (empty target) |
     | aliased | `m:renamed` | node | -> m:target, target exists |
     | stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
@@ -1040,7 +1041,7 @@ exit 2
     
     Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
   rerun: devkit migration manifest --diff <ROOT>/migration/dumps/registry_1.json <ROOT>/migration/dumps/registry_HEAD.json
-[4/13] history_coverage   info     UNCOVERED 1 (--strict fails)
+[4/13] history_coverage   info     UNCOVERED 2 (--strict fails)
 [5/13] index              ok       migration/index/MIGRATION_INDEX.md
 [6/13] bake               ok       no baked mod
 [7/13] python_tests       skipped  --no-tests
@@ -1132,10 +1133,10 @@ exit 2
 [2/13] lbm_ledger         ERROR    manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
     manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
   rerun: devkit migration manifest --ledger check
-[3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 1, declared 2, dropped 0, aliased 3, stubbed entity 1, LBM 2)
+[3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
+    | UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
     | declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
     | declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
-    | aliased | `m:chained` | node | -> m:final (chain via m:hop), target exists |
     | aliased | `m:dropped` | node | -> (empty target) |
     | aliased | `m:renamed` | node | -> m:target, target exists |
     | stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
@@ -1159,11 +1160,12 @@ exit 2
     
     Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
   rerun: devkit migration manifest --diff <ROOT>/migration/dumps/registry_1.json <ROOT>/migration/dumps/registry_HEAD.json
-[4/13] history_coverage   FINDINGS UNCOVERED 1
-    ## UNCOVERED (1)
+[4/13] history_coverage   FINDINGS UNCOVERED 2
+    ## UNCOVERED (2)
     
     | Name | Kind | Mod | First | Last | Detail |
     | --- | --- | --- | --- | --- | --- |
+    | `m:chained` | node | m | 1 | 1 | alias chain to m:final (chain via m:hop): the engine resolves one hop |
     | `m:dangling` | node | m | 1 | 1 | alias target missing: m:nowhere |
     
   rerun: devkit migration manifest --history

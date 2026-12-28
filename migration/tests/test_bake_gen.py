@@ -1,6 +1,6 @@
 """bake.py generator: golden output, refusals, staleness after edits (T11).
 
-Run: python3 mods/migrate/tools/tests/test_bake_gen.py
+Run: python3 migration/tests/test_bake_gen.py
 Regenerate goldens after an intended change: UPDATE_GOLDEN=1 python3 <this file>
 """
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Replay legacy worlds at HEAD (suite load_migrate), with the ported-manifests
+# Replay legacy worlds at HEAD (suite load), with the ported-manifests
 # setting off or on, and reload each to check idempotence.
 #
 #   load.sh replay [TAGS] off|on [RELOADS] [OUT_DIR]   chain: load, then RELOADS reloads (default 3)
@@ -72,9 +72,9 @@ replay() {
     for ((i = 0; i <= RELOADS; i++)); do
         seed=false
         [ "$i" -eq 0 ] && seed=true
-        rd=$(one "$prev" load_migrate "migrate_load_phase = replay
-migrate_load_seed = $seed")
-        cp "$rd/world/selftest_load_migrate.json" "$d/run$i.json" || die "no result in $rd (see $rd/world/debug.txt)"
+        rd=$(one "$prev" load "devkit_load_phase = replay
+devkit_load_seed = $seed")
+        cp "$rd/world/selftest_load.json" "$d/run$i.json" || die "no result in $rd (see $rd/world/debug.txt)"
         printf '%s %s run%d ' "$1" "$SETTING" "$i"
         "$PY" "$TOOLS/runner.py" --parse "$d/run$i.json" | sed -n '2p'
         [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
@@ -87,8 +87,8 @@ migrate_load_seed = $seed")
 
 case $mode in
     extras)
-        rd=$(one - load_migrate "migrate_load_phase = extras")
-        cp "$rd/world/selftest_load_migrate.json" "$OUT/extras_$SETTING.json" || die "no result in $rd"
+        rd=$(one - load "devkit_load_phase = extras")
+        cp "$rd/world/selftest_load.json" "$OUT/extras_$SETTING.json" || die "no result in $rd"
         "$PY" "$TOOLS/runner.py" --parse "$OUT/extras_$SETTING.json" | sed -n '1,3p'
         [ "${PIPESTATUS[0]}" -eq 0 ] || rc=1
         rm -rf "$rd"

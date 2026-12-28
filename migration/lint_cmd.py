@@ -56,8 +56,21 @@ def _uncovered(game, opts):
                                     *_gates(opts)), lambda out: "")
     if result.code == steps.ERROR:
         return [], result
-    found = re.findall(r"^\| UNCOVERED \| `([a-z0-9_]+:[a-z0-9_]+)`", result.out, re.M)
-    return sorted(set(found)), None
+    found = re.findall(r"^\| UNCOVERED \| `([a-z0-9_]+:[a-z0-9_]+)` \| (\w+)", result.out, re.M)
+    return _unregistered(found, game.files[-1]), None
+
+
+def _unregistered(rows, newest):
+    """Names of (name, kind) ROWS that the dump NEWEST does not register as that kind.
+
+    A name missing from a middle release only is not an old name.
+    """
+    import dumplib
+    import registry_diff
+
+    dump = dumplib.read_json(newest)
+    items, entities = registry_diff.flat_items(dump), registry_diff.flat_entities(dump)
+    return sorted({name for name, kind in rows if name not in (entities if kind == "entity" else items)})
 
 
 def _data_dirs(game):

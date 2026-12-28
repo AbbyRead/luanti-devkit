@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """List names that existed in some release and have no outcome at HEAD ("dead").
 
-    python3 mods/migrate/tools/dead_names.py                 # writes reports/dead_names.{md,json}
-    python3 mods/migrate/tools/dead_names.py --stdout        # markdown to stdout, no files
-    python3 mods/migrate/tools/dead_names.py --head FILE     # use a fresh HEAD dump
+    python3 <devkit>/migration/dead_names.py                 # writes reports/dead_names.{md,json}
+    python3 <devkit>/migration/dead_names.py --stdout        # markdown to stdout, no files
+    python3 <devkit>/migration/dead_names.py --head FILE     # use a fresh HEAD dump
 
 Snapshots are the dumps read by history_names.py (HEAD last). `--head` replaces
 the HEAD snapshot with a fresh runtime dump (label HEAD). Names without a
@@ -193,7 +193,7 @@ def render(snaps, rows, excluded, dead, flagged, args):
     labels = [s.label for s in snaps]
     counts = Counter(r["state"] for r in rows)
     out = ["# Dead names", ""]
-    out.append("Written by `python3 mods/migrate/tools/dead_names.py`. Do not edit.")
+    out.append("Written by `python3 <devkit>/migration/dead_names.py`. Do not edit.")
     out.append("")
     out.append("Snapshots: %d (%s to %s), HEAD `%s`. Engine %s." % (len(snaps), labels[0], labels[-1], snaps[-1].commit[:8] or "?", args.engine))
     out.append("")

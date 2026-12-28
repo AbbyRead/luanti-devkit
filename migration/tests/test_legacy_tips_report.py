@@ -1,4 +1,4 @@
-"""Legacy tooltip report logic. Run: python3 mods/migrate/tools/tests/test_legacy_tips_report.py"""
+"""Legacy tooltip report logic. Run: python3 migration/tests/test_legacy_tips_report.py"""
 
 import os
 import sys

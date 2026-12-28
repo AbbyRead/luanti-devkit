@@ -11,7 +11,7 @@ dump must be the version checked out in --root. Lists:
   join sweeps      on_joinplayer handlers that rewrite inventories
   migrate section  the dump's `migrate` block (alias_owner, entries, dropped),
                    cross-checked against itself and the manifests
-and flags the risky ones (see mods/migrate/tools/README.md). LBM renames, removals and re-adds are tracked
+and flags the risky ones (see docs/migration/LINT.md). LBM renames, removals and re-adds are tracked
 in every consecutive pair of dumps plus oldest -> newest. Entity properties come
 from the dump when it carries them (newer dumps), else from source.
 Markdown goes to stdout.

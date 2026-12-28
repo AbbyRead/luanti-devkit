@@ -1,4 +1,4 @@
-"""Report terminology. Run: python3 mods/migrate/tools/tests/test_terminology.py"""
+"""Report terminology. Run: python3 migration/tests/test_terminology.py"""
 import os
 import re
 import unittest

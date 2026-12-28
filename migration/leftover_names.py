@@ -12,7 +12,7 @@ for each name and prints a Markdown table: old name, file:line, kind.
 
 Kinds: recipe, group, mapgen, schematic (.mts / .lua), mod storage key,
 formspec, locale, docs, registry lookup, name compare, table key, comment, ...
-Intentional mentions go in util/migration/ignore.txt (see mods/migrate/tools/README.md).
+Intentional mentions go in util/migration/ignore.txt (see docs/migration/LINT.md).
 
 Exit codes: 0 no references, 1 references found, 2 bad input.
 """

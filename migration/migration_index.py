@@ -1,6 +1,6 @@
 """Browsable migration index: one row per old name, from manifests + dumps.
 
-Used by `devkit migration manifest --index` and `migrate check`. Writes MIGRATION_INDEX.md and
+Used by `devkit migration manifest --index` and `devkit migration check`. Writes MIGRATION_INDEX.md and
 MIGRATION_INDEX.json into the project `index_dir`. Staleness is judged on the data rows and the HEAD
 dump commit, never on the repo HEAD (committing the files would always make
 that stale); the repo HEAD is stamped for reference only.
@@ -11,6 +11,7 @@ import json
 import os
 import re
 
+import dumplib  # noqa: E402
 import devroot  # noqa: F401,E402
 import paths
 import registry_diff
@@ -154,14 +155,6 @@ def render(ctx, rows, repo_head):
     return md, json.dumps(doc, indent=1, sort_keys=True) + "\n"
 
 
-def _read(path):
-    try:
-        with open(path, encoding="utf-8") as f:
-            return f.read()
-    except OSError:
-        return None
-
-
 def _strip_repo(text):
     """Drop the informational repo-head part so it never causes staleness."""
     text = re.sub(r"repo=\S*", "repo=-", text)
@@ -191,7 +184,7 @@ def staleness(ctx):
     proj = paths.load(root=ctx.root)
     for path, want in zip(index_paths(ctx.root), (md, js)):
         rel = proj.rel(path)
-        have = _read(path)
+        have = dumplib.read_text(path)
         if have is None:
             return "%s is missing" % rel
         if _strip_repo(have) != _strip_repo(want):

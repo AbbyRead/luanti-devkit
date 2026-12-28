@@ -20,6 +20,7 @@ import sys
 import devroot
 import paths
 
+ENTRY = os.path.join(devroot.DEVKIT, "devkit.py")
 RUN_SH = os.path.join(devroot.DEVKIT, "headless", "run.sh")
 PARSER = os.path.join(devroot.DEVKIT, "headless", "parse_result.py")
 

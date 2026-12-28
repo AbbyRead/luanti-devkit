@@ -42,7 +42,7 @@ import sys
 import devkit_run as dr
 import paths
 
-from . import dump
+from . import dump, dumplib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 USAGE = "devkit migration manifest [--root DIR] [MODE] [options]"
@@ -165,7 +165,7 @@ def dump_paths(root, words, dump_fn, git_fn):
     if refs:
         folder = paths.load(root=root).dumps
         for ref, label, _, commit in dump.resolve(root, refs, git_fn):
-            found[ref] = os.path.join(folder, "registry_%s.json" % label)
+            found[ref] = dumplib.dump_path(folder, label)
             if commit_of(found[ref]) != commit:
                 stale.append(ref)
     code = 0

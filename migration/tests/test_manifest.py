@@ -1,4 +1,4 @@
-"""Run: python3 mods/migrate/tools/tests/test_manifest.py"""
+"""Run: python3 migration/tests/test_manifest.py"""
 
 import contextlib
 import io

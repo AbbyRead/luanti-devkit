@@ -1,4 +1,4 @@
-"""Run: python3 mods/migrate/tools/tests/test_registry_diff.py"""
+"""Run: python3 migration/tests/test_registry_diff.py"""
 
 import contextlib
 import io
@@ -24,7 +24,7 @@ class RegistryDiffTest(unittest.TestCase):
         self.assertEqual(code, 1)
         for row in (
             "| aliased | `m:renamed` | node | -> m:target, target exists |",
-            "| aliased | `m:chained` | node | -> m:final (chain via m:hop), target exists |",
+            "| UNCOVERED | `m:chained` | node | alias chain to m:final (chain via m:hop): the engine resolves one hop |",
             "| aliased | `m:dropped` | node | -> (empty target) |",
             "| UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |",
             "| UNCOVERED | `m:lost` | node | no alias, no LBM |",

@@ -57,6 +57,18 @@ class TagsTest(unittest.TestCase):
                 mock.patch.object(sys, "stderr", io.StringIO()):
             self.assertEqual(worlds.resolve(tmp), ([], [], []))
 
+    def test_given_refs_run_devkit_fixture(self):
+        def fake(cmd, **kwargs):
+            self.assertTrue(os.path.isfile(cmd[1]), cmd[1])
+            self.assertEqual(cmd[4], "fixture")
+            with open(cmd[cmd.index("--json") + 1], "w") as f:
+                f.write('{"results": [{"ref": "1", "outcome": "ok", "world": "/w/1"}]}')
+            return mock.Mock(returncode=0)
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(worlds.subprocess, "run", fake), \
+                mock.patch.object(worlds.runner, "runner_env", return_value={}):
+            self.assertEqual(worlds.fixture_worlds(tmp, ["1"])[0], [("1", "/w/1")])
+
 
 if __name__ == "__main__":
     unittest.main()

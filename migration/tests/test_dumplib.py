@@ -1,4 +1,4 @@
-"""Dump identity and ordering. Run: python3 mods/migrate/tools/tests/test_dumplib.py"""
+"""Dump identity and ordering. Run: python3 migration/tests/test_dumplib.py"""
 
 import contextlib
 import io

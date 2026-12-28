@@ -1,6 +1,7 @@
 """devkit must not depend on the migrate toolset.
 
-Its name may appear in docs, specs, migration/ and dump.lua's marked section;
+Its name may appear in docs, specs, migration/ and the marked sections of
+dump.lua and suite load;
 elsewhere only the compatibility names remain.
 """
 import os
@@ -24,7 +25,7 @@ COMPAT = re.compile(
 ALLOWED_DIRS = ("tests/", "spec/", "migration/", "headless/spec/", "games/skyblock_zero/spec/")
 # The migration suites sit with the other built-in suites.
 ALLOWED_FILES = tuple("headless/devkit_suites/%s.lua" % name for name in (
-    "boot_migrate", "boot_ported", "boot_ported_defs", "dump_defs", "load_migrate",
+    "boot_migrate", "boot_ported", "boot_ported_defs", "dump_defs",
     "migrate_status", "probe", "probe_defs", "retire_textures"))
 SECTION = re.compile(r"^-- BEGIN migrate section.*?^-- END migrate section$", re.M | re.S)
 
@@ -53,7 +54,7 @@ class NamesTest(unittest.TestCase):
                 bad.append(name)
             with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as f:
                 text = f.read()
-                if name == "dump.lua":
+                if name in ("dump.lua", "headless/selftest/suites/load.lua"):
                     # Blank the section but keep the line numbers.
                     text = SECTION.sub(lambda m: "\n" * m.group().count("\n"), text)
                 for number, line in enumerate(text.splitlines(), 1):

@@ -1,6 +1,6 @@
 -- Stand-in luacheck config for the migration project files.
 -- util/scripts/luacheck.sh expects a .luacheckrc
--- usage: luacheck --config mods/migrate/tools/luacheckrc FILE...
+-- usage: luacheck --config <devkit>/migration/luacheckrc FILE...
 
 std = "luajit+luanti"
 max_line_length = 120
@@ -59,4 +59,4 @@ read_globals = {
 files["**/spec/**"] = { std = "+busted" }
 
 -- Test inputs for the Python scanners: deliberately odd Lua, never executed.
-exclude_files = { "mods/migrate/tools/tests/**" }
+exclude_files = { "mods/migrate/spec/**" }

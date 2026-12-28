@@ -13,7 +13,7 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
   unavailable.json             stamp is unavailable (generated without git)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
-  (no known generator for these files; see mods/migrate/tools/README.md)
+  (no known generator for these files; see devkit's docs/MIGRATION.md)
   (re-run this check afterwards: devkit migration lint reports)
 
 $ report_freshness --repo . --reports migration/reports --exact
@@ -31,7 +31,7 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
   unavailable.json             stamp is unavailable (generated without git)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
-  (no known generator for these files; see mods/migrate/tools/README.md)
+  (no known generator for these files; see devkit's docs/MIGRATION.md)
   (re-run this check afterwards: devkit migration lint reports)
 
 $ report_freshness --repo . --reports migration/reports --strict
@@ -49,7 +49,7 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
   unavailable.json             stamp is unavailable (generated without git)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
-  (no known generator for these files; see mods/migrate/tools/README.md)
+  (no known generator for these files; see devkit's docs/MIGRATION.md)
   (re-run this check afterwards: devkit migration lint reports --strict)
 
 $ report_freshness --repo . --reports migration/reports --warn-only
@@ -67,5 +67,5 @@ WARNING, UNVERIFIABLE: stamp exists but cannot be compared (1)
   unavailable.json             stamp is unavailable (generated without git)
 
 Regenerate (nothing was changed by this check; run in this order, then commit the reports alone):
-  (no known generator for these files; see mods/migrate/tools/README.md)
+  (no known generator for these files; see devkit's docs/MIGRATION.md)
   (re-run this check afterwards: devkit migration lint reports)

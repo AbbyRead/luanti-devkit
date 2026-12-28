@@ -124,7 +124,7 @@ def python_tests(game, opts):
     if not glob.glob(os.path.join(glob.escape(where), "**", "test_*.py"), recursive=True):
         return steps.skipped("no tests in %s" % game.proj.rel(where))
     found = test_path() + [os.environ.get("PYTHONPATH")]
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in found if x))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(x for x in found if x), DEVKIT=devroot.DEVKIT)
     rc, out, err = game.run(test_command(game), env)
     ran = steps.line(err, "Ran ")
     if rc == 5:  # Python 3.12: no tests ran
@@ -226,7 +226,8 @@ def plan(game, opts):
         line = env + shlex.join(cmd)
         return line if here else "cd %s && %s" % (shlex.quote(game.root), line)
 
-    pypath = "PYTHONPATH=%s${PYTHONPATH:+:$PYTHONPATH} " % shlex.quote(os.pathsep.join(test_path()))
+    pypath = "DEVKIT=%s PYTHONPATH=%s${PYTHONPATH:+:$PYTHONPATH} " % (
+        shlex.quote(devroot.DEVKIT), shlex.quote(os.pathsep.join(test_path())))
     check = ["manifest", "--check"]
     check += [w for old in game.files[:-1] for w in ("--old", old)]
     check += ["--new", game.files[-1]] if game.files else []

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tests for dead_names.py: states at HEAD, alias flags, exclusions, outputs.
 
-Run: python3 mods/migrate/tools/tests/test_dead_names.py
+Run: python3 migration/tests/test_dead_names.py
 """
 
 import json
