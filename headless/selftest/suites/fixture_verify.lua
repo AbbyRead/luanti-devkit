@@ -9,6 +9,19 @@
 
 local lib = dofile(core.get_modpath("devkit_selftest") .. "/fixture_lib.lua")
 
+-- An entity's saved data as comparable text; nil when it has none.
+local function entity_data(ent)
+    if ent.name == "__builtin:item" then return ent.itemstring end
+    if not ent.get_staticdata then return nil end
+    local ok, data = pcall(ent.get_staticdata, ent)
+    if not ok or type(data) ~= "string" or data == "" then return nil end
+    if data:sub(1, 6) == "return" then
+        local value = core.deserialize(data, true)
+        if value ~= nil then return lib.canonical(value) end
+    end
+    return data
+end
+
 return function(ctx)
     local config = ctx.data("fixture")
     local f = io.open(ctx.worldpath .. "/fixture_manifest.json", "r")
@@ -59,8 +72,19 @@ return function(ctx)
                 end
                 return counts
             end,
+            -- Every entity, so converted ones (new names) can be compared too.
+            all_entities = function()
+                local list = {}
+                for _, ent in pairs(core.luaentities) do
+                    if ent.object:get_pos() then
+                        list[#list + 1] = { name = ent.name, data = entity_data(ent) }
+                    end
+                end
+                return list
+            end,
         }
-        local checks, bad, drifts = lib.verify(manifest, probe, config.known_drift or {}, config.entity_drift or {})
+        local known, ent_drift = config.known_drift or {}, config.entity_drift or {}
+        local checks, bad, drifts, actual = lib.verify(manifest, probe, known, ent_drift)
         checks.manifest_read = true
         local ok = true
         for _, v in pairs(checks) do
@@ -70,6 +94,8 @@ return function(ctx)
             checks = checks,
             mismatches = bad,
             drifts = drifts,
+            actual_lists = actual.lists,
+            actual_entities = actual.entities,
             nodes = #manifest.nodes,
             entities = #manifest.entities,
             gaps = manifest.gaps,

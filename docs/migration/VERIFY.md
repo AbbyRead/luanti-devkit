@@ -59,6 +59,8 @@ folder with all three, each run `off` and `on`, into a report.
 Compares registries and reloaded worlds of the game without the baked mod,
 with only the bake, and as is. The one exception: `container_group` tags that
 `migrate` adds are ignored while the baked mod does not read them.
+Reloads are compared on the checks, the found contents of every differing list
+and every entity with its staticdata, converted ones included.
 `replaces_baked` is not covered. Run many releases in batches with `--refs`.
 
 ### Engine Probes

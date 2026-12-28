@@ -114,16 +114,46 @@ local function sorted_keys(t)
 end
 M.sorted_keys = sorted_keys
 
+-- A value as text that does not depend on table key order.
+function M.canonical(value)
+    if type(value) ~= "table" then
+        return type(value) == "string" and ("%q"):format(value) or tostring(value)
+    end
+    local keys = {}
+    for k in pairs(value) do
+        keys[#keys + 1] = k
+    end
+    table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+    local out = {}
+    for i, k in ipairs(keys) do
+        out[i] = tostring(k) .. "=" .. M.canonical(value[k])
+    end
+    return "{" .. table.concat(out, ",") .. "}"
+end
+
+local function counts_text(counts)
+    if not counts then return "(no list)" end
+    local out = {}
+    for _, name in ipairs(sorted_keys(counts)) do
+        out[#out + 1] = name .. "=" .. counts[name]
+    end
+    return #out > 0 and table.concat(out, " ") or "(empty)"
+end
+
 -- Compare a manifest with what the reloaded world holds.
 -- probe.node_name(pos) -> string, probe.list_counts(pos, list) -> map or nil,
 -- probe.entity_counts() -> map name -> count. `known_drift` maps a node name to
 -- the one name the game itself may turn it into on load; such a node is
 -- reported in `drifts`, not failed (its lists must still match).
 -- `entity_drift` maps an entity name to the reason it may change count on load.
--- Return checks (name -> bool), mismatches and drifts (strings).
+-- Optional probe.all_entities() -> list of { name, data = string? }.
+-- Return checks (name -> bool), mismatches, drifts (strings) and `actual`:
+-- the found contents of each differing list, and every entity, as sorted
+-- strings, so two loads can be compared beyond pass or fail.
 function M.verify(manifest, probe, known_drift, entity_drift)
     local checks = { nodes_present = true, lists_match = true, items_in_storage = true, entities_match = true }
     local bad, drifts = {}, {}
+    local actual = { lists = {}, entities = {} }
     local function fail(check, msg)
         checks[check] = false
         bad[#bad + 1] = msg
@@ -145,6 +175,8 @@ function M.verify(manifest, probe, known_drift, entity_drift)
             local have = probe.list_counts(node.pos, listname)
             if not have or not M.counts_equal(want, have) then
                 fail("lists_match", ("list %s at %s (%s) differs"):format(listname, M.pos_key(node.pos), node.name))
+                actual.lists[#actual.lists + 1] =
+                    ("%s %s: %s"):format(M.pos_key(node.pos), listname, counts_text(have))
             end
             if node.role == "storage" then
                 for name in pairs(want) do
@@ -159,10 +191,10 @@ function M.verify(manifest, probe, known_drift, entity_drift)
 
     -- Only entities that were alive at build time must persist. The others are
     -- recorded gaps (they need a node or other context): report, do not fail.
-    local actual = probe.entity_counts()
+    local found = probe.entity_counts()
     for _, ent in ipairs(manifest.entities or {}) do
         local want = ent.count or 0
-        local have = actual[ent.name] or 0
+        local have = found[ent.name] or 0
         if ent.status ~= "alive" or (entity_drift and entity_drift[ent.name]) then
             if have ~= want then
                 drifts[#drifts + 1] = ("entity %s: gap (%s), build count %d, reload count %d"):format(
@@ -173,7 +205,12 @@ function M.verify(manifest, probe, known_drift, entity_drift)
             fail("entities_match", msg:format(ent.name, want, have))
         end
     end
-    return checks, bad, drifts
+    for _, e in ipairs(probe.all_entities and probe.all_entities() or {}) do
+        actual.entities[#actual.entities + 1] = e.data and (e.name .. " " .. e.data) or e.name
+    end
+    table.sort(actual.lists)
+    table.sort(actual.entities)
+    return checks, bad, drifts, actual
 end
 
 return M

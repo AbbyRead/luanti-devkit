@@ -109,6 +109,18 @@ class CompareTest(unittest.TestCase):
         a = {"mismatches": ["node at 0,0,0: want a, got b"]}
         self.assertNotEqual(lvb.norm_verify(a), lvb.norm_verify({"mismatches": []}))
 
+    def test_verify_compares_wrong_list_contents(self):
+        same = {"mismatches": ["list main at 0,0,0 (m:box) differs"]}
+        a = dict(same, actual_lists=["0,0,0 main: m:a=1"])
+        b = dict(same, actual_lists=["0,0,0 main: m:b=1"])
+        self.assertNotEqual(lvb.norm_verify(a), lvb.norm_verify(b))
+
+    def test_verify_compares_converted_entities(self):
+        a = {"actual_entities": ["m:rock emitter"]}
+        for other in (["m:rock matter_blob"], ["m:rock emitter"] * 2, []):
+            self.assertNotEqual(lvb.norm_verify(a), lvb.norm_verify({"actual_entities": other}))
+        self.assertEqual(lvb.norm_verify({"actual_entities": None}), lvb.norm_verify({}))
+
 
 if __name__ == "__main__":
     unittest.main()

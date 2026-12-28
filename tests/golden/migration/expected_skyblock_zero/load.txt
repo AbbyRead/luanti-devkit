@@ -1,0 +1,163 @@
+$ devkit migration verify load extras off <TMP>/load
+exit 0
+--- stdout
+suite: load  label: 50-83-g35b447c7
+ok: True
+engine: 5.18.0
+--- stderr
+run.sh: binary: <LUANTI_BIN> (server build)
+
+$ devkit migration verify load dump off <TMP>/load
+exit 0
+--- stderr
+run.sh: binary: <LUANTI_BIN> (server build)
+
+$ devkit migration verify load replay 1,45,51 off 3 <TMP>/load
+exit 0
+
+$ devkit migration verify load extras on <TMP>/load
+exit 0
+--- stdout
+suite: load  label: 50-83-g35b447c7
+ok: True
+engine: 5.18.0
+--- stderr
+run.sh: binary: <LUANTI_BIN> (server build)
+
+$ devkit migration verify load dump on <TMP>/load
+exit 0
+--- stderr
+run.sh: binary: <LUANTI_BIN> (server build)
+
+$ devkit migration verify load replay 1,45,51 on 3 <TMP>/load
+exit 0
+
+$ load_report <TMP>/load --date 2026-01-01
+exit 0
+--- stdout
+# Headless load report, 2026-01-01
+
+Repo HEAD: `35b447c783fa8a5f89398302be44355563697dfc`
+
+Suite `load` at HEAD (`migration/headless/load.sh`). Each fixture
+world (tags 1, 45, 51) is replayed with `migrate_ported_manifests` off and on,
+then reloaded 3 times (run0 = first load at HEAD). Verified headless only.
+
+## Pass/fail
+
+| Check | Result | Note |
+|---|---|---|
+| 1 off: all runs pass suite checks | PASS | first load: 6 nodes, 6 changed, 4 stack entries, 0 unknown stacks, 0 log errors, 0 stub objects |
+| 1 off: reload idempotent (entities, nodes, stacks) | PASS | reloads 3; run0->run1 gained smartshop:quad_upright_sprite +1 |
+| 1 on: all runs pass suite checks | PASS | first load: 6 nodes, 6 changed, 4 stack entries, 0 unknown stacks, 0 log errors, 0 stub objects |
+| 1 on: reload idempotent (entities, nodes, stacks) | PASS | reloads 3; run0->run1 gained smartshop:quad_upright_sprite +1 |
+| 45 off: all runs pass suite checks | PASS | first load: 16 nodes, 15 changed, 48 stack entries, 0 unknown stacks, 0 log errors, 0 stub objects |
+| 45 off: reload idempotent (entities, nodes, stacks) | PASS | reloads 3; run0->run1 gained smartshop:quad_upright_sprite +1 |
+| 45 on: all runs pass suite checks | PASS | first load: 16 nodes, 15 changed, 48 stack entries, 0 unknown stacks, 0 log errors, 0 stub objects |
+| 45 on: reload idempotent (entities, nodes, stacks) | PASS | reloads 3; run0->run1 gained smartshop:quad_upright_sprite +1 |
+| 51 off: all runs pass suite checks | PASS | first load: 1 nodes, 0 changed, 0 stack entries, 0 unknown stacks, 0 log errors, 0 stub objects |
+| 51 off: reload idempotent (entities, nodes, stacks) | PASS | reloads 3; run0->run1 gained smartshop:quad_upright_sprite +1 |
+| 51 on: all runs pass suite checks | PASS | first load: 1 nodes, 0 changed, 0 stack entries, 0 unknown stacks, 0 log errors, 0 stub objects |
+| 51 on: reload idempotent (entities, nodes, stacks) | PASS | reloads 3; run0->run1 gained smartshop:quad_upright_sprite +1 |
+| extras off: failure-path entities | PASS | 21 cases |
+| extras off: recipes registered | PASS | 3433 engine crafts, 323 adapter crafts |
+| extras off: no log errors | PASS |  |
+| extras on: failure-path entities | PASS | 21 cases |
+| extras on: recipes registered | PASS | 3433 engine crafts, 323 adapter crafts |
+| extras on: no log errors | PASS |  |
+
+## Entities by name and count (runs 0..3)
+
+Counts inside radius 80 of the fixture after settling. Seeded extras are placed
+in run0 and counted from run0 on.
+
+**1 off**
+
+| entity | run0 | run1 | run2 | run3 |
+|---|---|---|---|---|
+| `sbz_luacontroller_devices:screen_entity` | 1 | 1 | 1 | 1 |
+| `sbz_meteorites:meteorite` | 1 | 1 | 1 | 1 |
+| `smartshop:quad_upright_sprite` | 0 | 1 | 1 | 1 |
+
+**1 on**
+
+| entity | run0 | run1 | run2 | run3 |
+|---|---|---|---|---|
+| `sbz_luacontroller_devices:screen_entity` | 1 | 1 | 1 | 1 |
+| `sbz_meteorites:meteorite` | 1 | 1 | 1 | 1 |
+| `smartshop:quad_upright_sprite` | 0 | 1 | 1 | 1 |
+
+**45 off**
+
+| entity | run0 | run1 | run2 | run3 |
+|---|---|---|---|---|
+| `sbz_asteroids:gravitational_attractor_entity` | 2 | 2 | 2 | 2 |
+| `sbz_luacontroller_devices:screen_entity` | 1 | 1 | 1 | 1 |
+| `sbz_meteorites:meteorite` | 1 | 1 | 1 | 1 |
+| `smartshop:quad_upright_sprite` | 0 | 1 | 1 | 1 |
+
+**45 on**
+
+| entity | run0 | run1 | run2 | run3 |
+|---|---|---|---|---|
+| `sbz_asteroids:gravitational_attractor_entity` | 2 | 2 | 2 | 2 |
+| `sbz_luacontroller_devices:screen_entity` | 1 | 1 | 1 | 1 |
+| `sbz_meteorites:meteorite` | 1 | 1 | 1 | 1 |
+| `smartshop:quad_upright_sprite` | 0 | 1 | 1 | 1 |
+
+**51 off**
+
+| entity | run0 | run1 | run2 | run3 |
+|---|---|---|---|---|
+| `sbz_luacontroller_devices:screen_entity` | 1 | 1 | 1 | 1 |
+| `sbz_meteorites:meteorite` | 1 | 1 | 1 | 1 |
+| `smartshop:quad_upright_sprite` | 0 | 1 | 1 | 1 |
+
+**51 on**
+
+| entity | run0 | run1 | run2 | run3 |
+|---|---|---|---|---|
+| `sbz_luacontroller_devices:screen_entity` | 1 | 1 | 1 | 1 |
+| `sbz_meteorites:meteorite` | 1 | 1 | 1 | 1 |
+| `smartshop:quad_upright_sprite` | 0 | 1 | 1 | 1 |
+
+## Setting off vs on
+
+| Tag | Nodes | Stacks | Entities | Result |
+|---|---|---|---|---|
+| 1 | same | same | same | PASS |
+| 45 | same | same | same | PASS |
+| 51 | same | same | same | PASS |
+
+Registry dump fields, off vs on (name sets, then changed entries):
+
+| Field | Only off | Only on | Changed |
+|---|---|---|---|
+| abms | 0 | 0 | 0 |
+| aliases | 0 | 0 | 0 |
+| craftitems | 0 | 0 | 0 |
+| crafts | 0 | 0 | 0 |
+| entities | 0 | 0 | 3 |
+| lbms | 0 | 0 | 0 |
+| migrate | 0 | 0 | 0 |
+| nodes | 0 | 0 | 0 |
+| other_items | 0 | 0 | 0 |
+| pipeworks_entities | 0 | 0 | 0 |
+| tools | 0 | 0 | 0 |
+
+- `entities`: only off none; only on none; changed `drawers:visual`, `sbz_meteorites:emerging_meteorite`, `sbz_meteorites:meteorite`
+
+Expected: with the setting on, ported entity names become stubs owned by `migrate` and the
+manifest entry count rises; replayed worlds end identical either way.
+
+## Still to Check by Eye
+
+- Real player join: inventory sweep, stamp in player meta, no repeat, overflow.
+- Look and feel of converted entities and retired items.
+- Entities here are checked by name, count and staticdata, not appearance.
+
+## Method Notes
+
+- The harness forceloads a margin around the fixture so moving entities stay counted.
+- The failure path spawns entities with `core.add_entity` and explicit staticdata.
+- Not covered: player join sweep, entities of mods outside the fixture.

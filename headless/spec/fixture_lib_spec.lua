@@ -69,6 +69,14 @@ describe("fixture_lib", function()
         assert.same({}, s.src.counts)
     end)
 
+    it("writes a value the same way whatever its key order", function()
+        local a, b = {}, {}
+        a.x, a.y = 1, { "p", "q" }
+        b.y, b.x = { "p", "q" }, 1
+        assert.equals(lib.canonical(a), lib.canonical(b))
+        assert.equals('{x=1,y={1="p",2="q"}}', lib.canonical(a))
+    end)
+
     it("classifies entity outcomes", function()
         assert.equals("spawn_failed", (lib.entity_outcome(false, nil, false)))
         assert.equals("on_activate_error", (lib.entity_outcome(true, "boom", true)))
@@ -127,6 +135,30 @@ describe("fixture_lib", function()
                 entity_counts = function() return { ["e:one"] = 1, ["e:two"] = 2 } end,
             }))
             assert.equals(2, #drifts)
+        end)
+
+        it("tells two wrong list contents apart", function()
+            local function seen(counts)
+                local _, _, _, actual = lib.verify(manifest, probe({ list_counts = function() return counts end }))
+                return actual.lists
+            end
+            assert.same({ "0,0,0 main: a:x=2 a:y=1" }, seen({ ["a:y"] = 1, ["a:x"] = 2 }))
+            assert.same({ "0,0,0 main: (empty)" }, seen({}))
+            assert.same({ "0,0,0 main: (no list)" }, seen(nil))
+            assert.same({}, seen({ ["a:x"] = 1 }))
+        end)
+
+        it("records every entity, converted ones included", function()
+            local function seen(list)
+                local _, _, _, actual = lib.verify(manifest, probe({ all_entities = function() return list end }))
+                return actual.entities
+            end
+            assert.same({ "new:rock emitter", "new:rock emitter", "node:display" }, seen({
+                { name = "node:display" },
+                { name = "new:rock", data = "emitter" },
+                { name = "new:rock", data = "emitter" },
+            }))
+            assert.same({}, seen({}))
         end)
 
         it("reports known drift without failing", function()

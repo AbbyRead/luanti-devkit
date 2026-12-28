@@ -219,7 +219,7 @@ class DroppedTest(unittest.TestCase):
             self.skipTest("not inside the game repo")
         entries = manifest.active(manifest.find_manifests(root))
         names = manifest.dropped_names(entries)
-        want = ["stairs:leveled_tool", "sbz_stairs:leveled_tool"] + ["screwdriver:screwdriver%d" % i for i in range(1, 5)]
+        want = ["screwdriver:screwdriver%d" % i for i in range(1, 5)]
         want += ["voxelmodel:table", "voxelmodel:voxel", "voxelmodel:cat", "sbz_power:interactor", "sbz_logic_devices:hologram"]
         self.assertEqual(sorted(names), sorted(want))
         for name in want:

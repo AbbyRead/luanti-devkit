@@ -18,5 +18,20 @@ every file the command created, changed or removed. Recorded from migrate
   `sweep.lua` and `api.lua`. After a change, leave `expected/` alone and read the diff.
 - Printed hints are compared as is, so renaming commands shows up. Re-record
   only after reviewing the diff.
-- Not covered: tools that need a server run (load, probe, legacy tips reports),
-  craft_diff, history coverage, Skyblock Zero data.
+- Not covered here: tools that need a server run (load, probe, legacy tips
+  reports), craft_diff, history coverage, Skyblock Zero data. See below.
+
+## Skyblock Zero
+
+    python3 tests/golden/migration/golden_sbz.py --game <game clone>
+    python3 tests/golden/migration/golden_sbz.py --game <game clone> --record
+
+`expected_skyblock_zero/` covers the static commands, craft_diff and history
+coverage, and the legacy tips, load and probe reports. `COMMIT` pins the game
+commit, and the game's own `mods/migrate` is used. Delete `COMMIT` and record
+every scenario to move to a new one.
+
+- The clone needs its release tags. It is not written to.
+- `legacy_tips`, `load` and `probe` need `$LUANTI_BIN`; `static` needs `busted`.
+- `--only load` takes about 4 minutes; the others together about 2.
+- Load and probe replay releases 1, 45 and 51, not every release.

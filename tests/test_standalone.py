@@ -27,6 +27,8 @@ ALLOWED_DIRS = ("tests/", "spec/", "migration/", "headless/spec/", "games/skyblo
 ALLOWED_FILES = tuple("headless/devkit_suites/%s.lua" % name for name in (
     "boot_migrate", "boot_ported", "boot_ported_defs", "dump_defs",
     "migrate_status", "probe", "probe_defs", "retire_textures"))
+# Game-side migration driver, kept with that game's suites.
+ALLOWED_FILES += ("games/skyblock_zero/util_headless/placement.py",)
 SECTION = re.compile(r"^-- BEGIN migrate section.*?^-- END migrate section$", re.M | re.S)
 
 # Answers the probes run.sh makes, then saves what the server would have seen.

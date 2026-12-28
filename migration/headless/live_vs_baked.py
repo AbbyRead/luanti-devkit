@@ -18,6 +18,7 @@ Needs devkit and LUANTI_BIN (see run.sh). Exit 0 all equal, 1 a difference, 2 se
 (also: a release world that could not be made).
 """
 import argparse
+from collections import Counter
 import glob
 import json
 import os
@@ -122,7 +123,7 @@ def norm_verify(res):
     def clean(s):
         return re.sub(r"/\S*?/mods/", "MODS/", s) if isinstance(s, str) else s
     out = {}
-    for k in ("checks", "drifts", "gaps", "mismatches"):
+    for k in ("checks", "drifts", "gaps", "mismatches", "actual_lists", "actual_entities"):
         v = res.get(k) or []  # Lua writes an empty table as null
         out[k] = v if isinstance(v, dict) else sorted(clean(x) for x in v)
     return out
@@ -203,8 +204,13 @@ def main(argv=None):
             res[v] = norm_verify(r["result"]["results"])
         for y in ("baked", "both"):
             same = res["live"] == res[y]
+            shown = [(k, res["live"][k], res[y][k]) for k in ("actual_lists", "actual_entities")
+                     if res["live"][k] != res[y][k]]
             print(f"world {label} live vs {y}: {'equal' if same else 'DIFFERENT'}"
                   f" ({len(res['live']['mismatches'])} mismatches, {len(res['live']['drifts'])} drifts)")
+            for k, x, z in shown:
+                cx, cz = Counter(x), Counter(z)
+                print(f"  {k}: only live {sorted((cx - cz).elements())[:5]}, only {y} {sorted((cz - cx).elements())[:5]}")
             bad += not same
     if not a.out:
         shutil.rmtree(tmp, ignore_errors=True)

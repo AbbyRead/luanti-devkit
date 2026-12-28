@@ -24,7 +24,8 @@ Modes (default --check):
 
 --status, --todo, --why, --history, --add, --index and --import read the dumps,
 HEAD included. --diff dumps a ref first unless <dumps> holds one of the same
-commit. <name> is the project key of that name.
+commit; only HEAD and release tags are saved there. <name> is the project key
+of that name.
 
 --add rename and swap write unless --dry-run; --add draft previews unless
 --write. --scaffold and --import print unless --out; --force overwrites.
@@ -38,6 +39,7 @@ import contextlib
 import json
 import os
 import sys
+import tempfile
 
 import devkit_run as dr
 import paths
@@ -155,23 +157,40 @@ def commit_of(path):
         return None
 
 
-def dump_paths(root, words, dump_fn, git_fn):
-    """Return (dump files for WORDS, exit code); dump the refs that need it."""
+def is_release(ref, label, tag):
+    """True when REF's dump belongs in <dumps>: HEAD or a release tag."""
+    return dumplib.is_head(ref) or bool(tag and dumplib.is_versioned(label))
+
+
+def dump_paths(root, words, dump_fn, git_fn, scratch=None):
+    """Return (dump files for WORDS, exit code); dump the refs that need it.
+
+    Other refs go into SCRATCH: every registry_*.json in <dumps> counts as a
+    release snapshot.
+    """
     for word in words:
         if word.endswith(".json") and not os.path.isfile(word):
             raise dr.UsageError("no such dump file: %s (`devkit migration dump REF` writes one)" % word)
     refs = [w for w in words if not os.path.isfile(w)]
-    found, stale = {}, []
+    found, stale, extra, folder = {}, [], [], None
     if refs:
         folder = paths.load(root=root).dumps
-        for ref, label, _, commit in dump.resolve(root, refs, git_fn):
+        for ref, label, tag, commit in dump.resolve(root, refs, git_fn):
             found[ref] = dumplib.dump_path(folder, label)
-            if commit_of(found[ref]) != commit:
+            if commit_of(found[ref]) == commit:
+                continue
+            if scratch is None or is_release(ref, label, tag):
                 stale.append(ref)
+            else:
+                found[ref] = dumplib.dump_path(scratch, label)
+                extra.append(ref)
     code = 0
-    if stale:
-        with contextlib.redirect_stdout(sys.stderr):  # keep stdout for the report
-            code = dump_fn(stale, root=root)
+    for group, target in ((stale, folder), (extra, scratch)):
+        if group and not code:
+            project = paths.load(root=root)
+            project.dumps = target
+            with contextlib.redirect_stdout(sys.stderr):  # keep stdout for the report
+                code = dump_fn(group, root=root, project=project)
     return [found.get(w, w) for w in words], code
 
 
@@ -209,13 +228,14 @@ def run(root, args, dump_fn, git_fn):
             return bake.run(root, args)
         return bake.main(["--root", root] + options(args, "hash"))
     if args.mode == "diff":
-        files, code = dump_paths(root, args.diff, dump_fn, git_fn)
-        if code:
-            return code
         import registry_diff
 
-        return registry_diff.main(files + ["--keep-order", "--root", root]
-                                  + options(args, "gates_on", "no_manifests", "strict_desc", "max_changed"))
+        with tempfile.TemporaryDirectory(prefix="devkit_diff_") as scratch:
+            files, code = dump_paths(root, args.diff, dump_fn, git_fn, scratch)
+            if code:
+                return code
+            return registry_diff.main(files + ["--keep-order", "--root", root]
+                                      + options(args, "gates_on", "no_manifests", "strict_desc", "max_changed"))
     import migrate
 
     ctx = migrate.Ctx(root, args.dumps or paths.load(root=root).dumps)

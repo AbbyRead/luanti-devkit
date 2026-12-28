@@ -32,6 +32,11 @@ A game's `migrate_adapter.lua` is runtime code and stays in the game.
 - `util_headless/suites/census_data.lua`, `devkit_probe_data.lua`: groups to
   report and the game global the probe degrades.
 - `util_headless/suites/`: the `crusher`, `habitat` and `visual` suites.
+- `util_headless/placement.py` (suites `place_seed`, `place_check`): seeds
+  legacy entities and stacks with old tags' own code, then checks that `live` and
+  `baked` convert them, with ported manifests off and on. It reloads twice and
+  repeats on an aged world. `placement.py <game> --tags 44` (about 3 min a tag;
+  needs `LUANTI_BIN`; not run by `devkit migration check`).
 - `util_headless/server.conf`: settings every headless run of this game needs.
 - `spec/`: busted specs that need this game's facts. `port_spec.lua` compares
   the ported manifests with the game's old code; `load_spec.lua` runs
@@ -110,3 +115,9 @@ seeded in run0 to exercise the every-load LBMs; the smartshop sprite appears on
 the first reload and stays at 1. Asteroids keep their velocity, so the harness
 forceloads a margin to keep them counted. Check asteroid, drawer visual and
 attractor looks by eye.
+
+## Dev Tool Copies
+
+The game's `mods/sbz_devtools/devkit_copy/` holds copies of `node_grid.lua` and
+files from `devtools/`, loaded when there is no `util/devkit`. After changing one
+of those files here, copy it there: the game's specs fail while they differ.

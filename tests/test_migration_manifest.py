@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEVKIT = os.path.dirname(HERE)
 sys.path.insert(0, DEVKIT)
 import migration  # noqa: E402
+from migration import dump  # noqa: E402
 from migration import manifest_cmd  # noqa: E402
 
 FIXTURES = os.path.join(DEVKIT, "migration", "tests")
@@ -37,17 +38,19 @@ class ManifestTest(unittest.TestCase):
         self.git("commit", "-q", "-m", "one")
         self.git("tag", "1")
         self.dumped = []
+        self.targets = {}
 
     def git(self, *args):
         return subprocess.run(["git", "-C", self.root] + list(args), env=GIT_ENV, check=True,
                               capture_output=True, text=True).stdout.strip()
 
-    def put_dump(self, fixture, label, commit="0000000"):
+    def put_dump(self, fixture, label, commit="0000000", folder=None):
         with open(os.path.join(FIXTURES, fixture)) as f:
             data = json.load(f)
         data.setdefault("meta", {}).update(label=label, commit=commit)
-        os.makedirs(self.dumps, exist_ok=True)
-        path = os.path.join(self.dumps, "registry_%s.json" % label)
+        folder = folder or self.dumps
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "registry_%s.json" % label)
         with open(path, "w") as f:
             json.dump(data, f)
         return path
@@ -55,11 +58,13 @@ class ManifestTest(unittest.TestCase):
     def both_dumps(self):
         return self.put_dump("fixture_old.json", "1"), self.put_dump("fixture_new.json", "HEAD")
 
-    def fake_dump(self, refs, root=None):
+    def fake_dump(self, refs, root=None, project=None):
         self.dumped.append(refs)
         for ref in refs:
             fixture = "fixture_old.json" if ref == "1" else "fixture_new.json"
-            self.put_dump(fixture, ref, self.git("rev-parse", ref + "^{commit}"))
+            label = dump.label_of(ref)
+            self.targets[ref] = self.put_dump(fixture, label, self.git("rev-parse", ref + "^{commit}"),
+                                              project.dumps)
         print("dump noise")
         return 0
 
@@ -152,8 +157,22 @@ class ManifestTest(unittest.TestCase):
         self.run_cmd("--diff", "1", "HEAD")
         self.assertEqual(self.dumped[1:], [["HEAD"]])
 
+    def test_diff_keeps_other_refs_out_of_the_dumps(self):
+        self.git("tag", "keep/backup")
+        for ref in ("main", "keep/backup"):
+            code, out, _ = self.run_cmd("--diff", "1", ref)
+            self.assertIn("# Registry diff: 1 -> %s" % ref.replace("/", "_"), out)
+            self.assertEqual(os.listdir(self.dumps), ["registry_1.json"])
+            self.assertFalse(os.path.exists(self.targets[ref]))
+
+    def test_diff_reuses_a_saved_dump_of_another_ref(self):
+        self.put_dump("fixture_old.json", "1", self.git("rev-parse", "1"))
+        self.put_dump("fixture_new.json", "main", self.git("rev-parse", "main"))
+        self.run_cmd("--diff", "1", "main")
+        self.assertEqual(self.dumped, [])
+
     def test_diff_failures(self):
-        self.assertEqual(self.run_cmd("--diff", "1", "HEAD", dump_fn=lambda refs, root: 2)[:2], (2, ""))
+        self.assertEqual(self.run_cmd("--diff", "1", "HEAD", dump_fn=lambda refs, **kw: 2)[:2], (2, ""))
         code, _, err = self.run_cmd("--diff", "gone.json", "HEAD")
         self.assertEqual(code, 64)
         self.assertIn("devkit migration dump REF", err)

@@ -147,7 +147,7 @@ def lua_specs(game, opts):
     cmd = spec_command(game)
     if not cmd:
         return steps.skipped("no specs")
-    return busted(game, cmd)
+    return busted(game, cmd, dict(os.environ, DEVKIT=devroot.DEVKIT))
 
 
 def overlay_specs(game):
@@ -243,7 +243,7 @@ def plan(game, opts):
         ("index", index, devkit("manifest", *dumps, "--index", "--check")),
         ("bake", bake_state, devkit("manifest", "--baked-check")),
         ("python_tests", python_tests, in_root(test_command(game), pypath)),
-        ("lua_specs", lua_specs, in_root(specs) if specs else ""),
+        ("lua_specs", lua_specs, in_root(specs, "DEVKIT=%s " % shlex.quote(devroot.DEVKIT)) if specs else ""),
         ("report_stamps", report_stamps, devkit("lint", "reports")),
         ("aliases", lint_cmd.aliases, devkit("lint", *dumps, "aliases")),
         ("leftovers", lint_cmd.leftovers, devkit("lint", *dumps, "leftovers")),
@@ -260,8 +260,34 @@ def plan(game, opts):
     return rows
 
 
+def uncovered_rows(report):
+    """The names that fail a registry diff REPORT, one line each.
+
+    Those are UNCOVERED rows of pairs that end at the newest dump, and rows
+    marked still UNCOVERED in the consecutive-pairs table. Earlier rows that
+    were covered later do not fail, so leave them out.
+    """
+    title = re.search(r"^# Registry diff: .*-> (\S+)$", report, re.M)
+    if not title:
+        return []
+    newest, at_newest, found = title.group(1), True, {}
+    for row in report.splitlines():
+        if row.startswith("## Pair ("):
+            at_newest = row.endswith("-> " + newest)
+        cells = [c.strip() for c in row.split("|")[1:-1]]
+        if len(cells) == 5 and cells[4].startswith("**UNCOVERED**"):
+            found.setdefault(cells[1], "%s (%s) %s" % (cells[1], cells[2], cells[0]))
+        elif len(cells) == 4 and cells[0] == "UNCOVERED" and at_newest:
+            found.setdefault(cells[1], "%s (%s): %s" % (cells[1], cells[2], cells[3]))
+    return list(found.values())
+
+
 def excerpt(result):
-    """The lines that explain a failed step: the UNCOVERED table, else the end of the output."""
+    """The lines that explain a failed step: the UNCOVERED names, else the end of the output."""
+    names = uncovered_rows(result.out)
+    if names:
+        more = ["... %d more" % (len(names) - TAIL)] if len(names) > TAIL else []
+        return ["UNCOVERED against the newest dump: %d" % len(names)] + names[:TAIL] + more
     table = re.search(r"^## UNCOVERED.*?(?=^## |\Z)", result.out, re.M | re.S)
     if table:
         return table.group().splitlines()[:TAIL]

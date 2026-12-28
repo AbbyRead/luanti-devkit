@@ -1015,31 +1015,9 @@ exit 2
     manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
   rerun: devkit migration manifest --ledger check
 [3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
-    | UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
-    | declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
-    | declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
-    | aliased | `m:dropped` | node | -> (empty target) |
-    | aliased | `m:renamed` | node | -> m:target, target exists |
-    | stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
-    | LBM | `m:lbm_exact` | node | m:fix_exact |
-    | LBM | `m:lbm_group` | node | m:fix_group |
-    
-    ## Changed
-    
-    Most common changes: `modname` x1, `cracky:3->2` x1, `+new_g=1` x1, `-old_g` x1, `description` x1, `stack_max:99->64` x1
-    
-    - `m:moved`: modname:m->m2
-    - `m:regroup`: cracky:3->2; +new_g=1; -old_g
-    - `m:retext`: description
-    - `m:stack`: stack_max:99->64
-    
-    ## Crafts
-    
-    Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
-    
-    ## Migrate section
-    
-    Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+    UNCOVERED against the newest dump: 2
+    `m:chained` (node): alias chain to m:final (chain via m:hop): the engine resolves one hop
+    `m:dangling` (node): alias target missing: m:nowhere
   rerun: devkit migration manifest --diff <ROOT>/migration/dumps/registry_1.json <ROOT>/migration/dumps/registry_HEAD.json
 [4/13] history_coverage   info     UNCOVERED 2 (--strict fails)
 [5/13] index              ok       migration/index/MIGRATION_INDEX.md
@@ -1134,31 +1112,9 @@ exit 2
     manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
   rerun: devkit migration manifest --ledger check
 [3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
-    | UNCOVERED | `m:dangling` | node | alias target missing: m:nowhere |
-    | declared | `m:gone` | entity | replace_entity m/entity m:gone at mods/m/migrations.lua:12 (dump has no trace: entity gone, no stub) |
-    | declared | `m:lost` | node | rename_node m/m:lost -> m:target at mods/m/migrations.lua:5 (dump has no trace: no alias, no LBM) |
-    | aliased | `m:dropped` | node | -> (empty target) |
-    | aliased | `m:renamed` | node | -> m:target, target exists |
-    | stubbed entity | `m:stubby` | entity | callbacks now: on_activate |
-    | LBM | `m:lbm_exact` | node | m:fix_exact |
-    | LBM | `m:lbm_group` | node | m:fix_group |
-    
-    ## Changed
-    
-    Most common changes: `modname` x1, `cracky:3->2` x1, `+new_g=1` x1, `-old_g` x1, `description` x1, `stack_max:99->64` x1
-    
-    - `m:moved`: modname:m->m2
-    - `m:regroup`: cracky:3->2; +new_g=1; -old_g
-    - `m:retext`: description
-    - `m:stack`: stack_max:99->64
-    
-    ## Crafts
-    
-    Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
-    
-    ## Migrate section
-    
-    Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
+    UNCOVERED against the newest dump: 2
+    `m:chained` (node): alias chain to m:final (chain via m:hop): the engine resolves one hop
+    `m:dangling` (node): alias target missing: m:nowhere
   rerun: devkit migration manifest --diff <ROOT>/migration/dumps/registry_1.json <ROOT>/migration/dumps/registry_HEAD.json
 [4/13] history_coverage   FINDINGS UNCOVERED 2
     ## UNCOVERED (2)

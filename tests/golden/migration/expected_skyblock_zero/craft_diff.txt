@@ -1,0 +1,19 @@
+$ craft_diff util/migration/dumps/registry_51.json util/migration/dumps/registry_HEAD.json
+exit 1
+--- stdout
+crafts: 314 before, 323 after
+only after: {"items": ["sbz_logic:upgrade_template"], "output": "sbz_chem:nickel_ingot 4", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_logic:linking_upgrade"], "output": "sbz_luacontroller:luacontroller_linker", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_logic:basic_editor_disk"], "output": "sbz_luacontroller_devices:data_disk", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_power:ele_fab_off"], "output": "sbz_power:simple_charged_field 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:simple_charge_generator"], "output": "sbz_power:simple_charged_field 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:nuclear_crafting_processor"], "output": "sbz_resources:accelerated_silicon_crafting_processor 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:accelerated_silicon_crafting_processor"], "output": "sbz_resources:fast_crafting_processor 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:organic_converter"], "output": "sbz_resources:simple_circuit 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_logic:knowledge_station"], "output": "sbz_resources:stone 7", "outputs": 3, "type": "crushing"}
+
+$ craft_diff util/migration/dumps/registry_HEAD.json util/migration/dumps/registry_HEAD.json
+exit 0
+--- stdout
+crafts: 323 before, 323 after
+identical

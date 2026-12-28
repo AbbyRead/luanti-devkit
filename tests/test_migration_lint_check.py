@@ -241,6 +241,28 @@ class CheckTest(GameTest):
         self.assertEqual(code, 2, out)
         self.assertIn("Result: 1 with findings, 1 failed to run", out)
 
+    def test_coverage_excerpt_names_only_what_fails(self):
+        write_dump(self.dumps, "1", nodes=("stuff:a", "stuff:back"))
+        write_dump(self.dumps, "2", nodes=("stuff:a", "stuff:gone"))
+        write_dump(self.dumps, "3", nodes=("stuff:a", "stuff:back"))
+        write_dump(self.dumps, "HEAD", nodes=("stuff:a", "stuff:back"))
+        code, out, _ = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("UNCOVERED against the newest dump: 1", out)
+        self.assertIn("`stuff:gone` (node) 2 -> 3", out)
+        self.assertNotIn("stuff:back", out)
+
+    def test_game_specs_get_this_devkit(self):
+        seen = os.path.join(self.tmp, "seen")
+        write(self.root, "mods/stuff/spec/x_spec.lua", "")
+        fake = os.path.join(self.tmp, "busted")
+        write(self.tmp, "busted", '#!/bin/sh\nprintf %%s "$DEVKIT" > "%s"\necho "1 success"\n' % seen)
+        os.chmod(fake, 0o755)
+        self.env.update(BUSTED=fake, DEVKIT="elsewhere")
+        self.check("--keep-going")
+        with open(seen) as f:
+            self.assertEqual(f.read(), DEVKIT)
+
     def test_missing_dumps_are_2(self):
         shutil.rmtree(self.dumps)
         code, out, _ = self.check("--keep-going")
