@@ -46,3 +46,7 @@ Set `LUANTI_ROOT` if your Luanti install or data folder is somewhere unusual
 | Check known pitfalls | [Gotchas](docs/TROUBLESHOOTING.md#gotchas) |
 | See planned work | [Roadmap](docs/ROADMAP.md) |
 | Find the source file | [Where the Code Is](docs/CODE_MAP.md) |
+
+## License
+
+0BSD (see [LICENSE](LICENSE)).
