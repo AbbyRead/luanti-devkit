@@ -4,8 +4,9 @@
 
 `devkit migration` checks that old worlds of a game keep loading. It reads
 registry dumps of past releases and the manifests (`mods/*/migrations.lua`)
-that the in-game `migrate` mod loads. To declare an outcome, start with the
-mod's own docs (`<mods_dir>/migrate/docs/QUICKSTART.md`).
+that the in-game [`migrate` mod](https://github.com/AbbyRead/migrate) (not
+public yet) loads. To declare an outcome, start with the mod's own docs
+(`<mods_dir>/migrate/docs/QUICKSTART.md`).
 
     devkit migration dump REF...
     devkit migration manifest [--check | --status | --todo | --why NAME |
@@ -17,6 +18,18 @@ mod's own docs (`<mods_dir>/migrate/docs/QUICKSTART.md`).
     devkit migration verify [boot|load|probe|textures|minimal]
 
 `devkit migration help COMMAND` shows each command's options.
+
+## Without the Migrate Mod
+
+`devkit migration manifest --diff OLD NEW` works without the mod: it compares
+registry dumps, so it sees plain `core.register_alias` calls and LBMs. See
+[the walkthrough](WALKTHROUGH.md#a-break-that-boot-misses).
+
+`dump`, `manifest --todo`, `--why` and `--history`, `lint` and `check` also run
+on a game without it (`check` after the `--index` and `--ledger write` of
+[step 4](#adopting-on-an-existing-game)). `--bake` needs the mod. `verify boot`
+(the default) exits 1 without it, because its `migrate_status` suite needs the
+mod's chat commands; run `devkit run HEAD boot_migrate` instead.
 
 ## Guides
 
@@ -50,7 +63,7 @@ to print one. In these guides `<devkit>` is this repo and `<dumps>`,
 `<reports>` and `<index_dir>` are the game's folders. A sample project file:
 [project.example.json](migration/project.example.json).
 
-A game needs:
+A game needs (the mod itself only as said [above](#without-the-migrate-mod)):
 
 - git, with one tag that reads as a version (`2`, `2.1`) per release;
 - Python 3 (standard library only) and bash;

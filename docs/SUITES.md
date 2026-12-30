@@ -4,6 +4,8 @@
 
 ## Run Directly
 
+These work for any game:
+
 | Suite | Purpose |
 | --- | --- |
 | `boot` | Boots and [keeps running](#late-errors); counts registrations and log problems. |
@@ -11,13 +13,24 @@
 | `devkit_probe` | Which devkit helpers work on this ref. Fails unless every section is ok: checks `api`, `dump_extra`, `grid`, `emerge`, `swap`. Without `devkit_probe_data.lua` no degraded variants run, which is not a failure. |
 | `census` | Places nodes, records which get inventories. Arg: `all` (see below). A game with no inventory nodes passes with `counts.with_inventory` = 0. `results.meta`: `devkit_version`, `accessibility_rule` (the rule used: the dump's `player_accessible`), `scope` (`default` or `all`). |
 | `world_grid` | Fills a world with nodes and summarizes. |
-| `mapgen` | Generates sample areas with a real mapgen (`v7`, fixed seed); counts biomes and nodes. Args: `samples=N`, `spacing=N`. |
+| `mapgen` | Generates sample areas with a real mapgen (`v7`, fixed seed); counts biomes and nodes. Args: `samples=N`, `spacing=N`. Fails a game without the `mapgen_stone` and `mapgen_water_source` aliases. |
+
+The migration suites (`boot_migrate`, `boot_ported`, `migrate_status`, `probe`,
+`retire_textures`) are described in [Verify](migration/VERIFY.md#suites).
+
+`fixture_build`, `fixture_verify`, `load` and `world_reopen` need input first.
+`devkit suites` hides them; `devkit suites --all` lists them. See
+[Need Input First](#need-input-first).
+
+These exist only for Skyblock: Zero, as they ship in
+[`games/skyblock_zero/`](../games/skyblock_zero/README.md):
+
+| Suite | Purpose |
+| --- | --- |
 | `crusher` | Multi-output crushing checks. |
 | `habitat` | Which wall types seal a habitat. |
-
-`fixture_build`, `fixture_verify`, `load`, `world_reopen` and `visual` need
-input first. `devkit suites` hides all of these but `visual`; `devkit suites
---all` lists them. See [Need Input First](#need-input-first).
+| `visual` | Visual fields of named items, nodes and entities. [Needs input](#need-input-first), yet `devkit suites` lists it. |
+| `place_seed`, `place_check` | Seed legacy entities and stacks, then report them; run by `placement.py`. |
 
 `census` takes one optional argument:
 
@@ -63,18 +76,19 @@ counted as `occupied`, so put it above the landscape (`center=0,200,0`).
 | `spiral` | A flat square spiral around a center node, one gap between nodes. Needs `devkit_center_node` or a known one (Skyblock: Zero's Core). | 2 |
 | `chains` | A compact block of diagonal chains. | 2 |
 
-- **diagonal:** the first row is at foot level (the Core's Y+1 by default), 6
+- **diagonal:** the first row is at foot level (Y=1 by default, on top of Skyblock: Zero's Core), 6
   nodes away counting X plus Z. It rises up to 512 nodes to find a height where
   the whole plane is air, and fails if there is none. Rows fill left to right,
   then upward. Liquid sources go in the bottom row, so they do not spill down
   the plane; with more sources than one row holds, some still can.
-- **spiral:** starts 2 nodes along +X from the Core and winds counterclockwise.
+- **spiral:** starts 2 nodes along +X from the center node and winds
+  counterclockwise.
   An occupied spot is passed over and the node goes further along.
 - **spacing:** `diagonal` spreads rows and columns by it, `spiral` uses it as
   the lattice step (2 leaves one gap), `chains` as the distance between chains.
 
 `census`, `mapgen`, `world_grid`, `world_reopen` and `devkit_probe` ship in
-`headless/devkit_suites/`; `boot`, `dump` and the fixture suites in
+`headless/devkit_suites/`; `boot`, `dump`, `load` and the fixture suites in
 `headless/selftest/suites/`. A game adds its own suites in its suites folder;
 `games/` holds defaults for particular games ([Setup](SETUP.md)).
 

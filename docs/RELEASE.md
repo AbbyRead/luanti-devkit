@@ -26,7 +26,9 @@ ref needs no dev mod, and no game file is edited.
 `--mapgen NAME` picks the mapgen. The default is `singlenode` (an empty sky)
 when the game allows it, so name one, such as `v7`, for a game about terrain.
 
-`--layout NAME` picks a [grid layout](SUITES.md#grid-layouts) (default `diagonal`).
+`--layout NAME` picks a [grid layout](SUITES.md#grid-layouts) (default
+`diagonal`). `spiral` works only for Skyblock: Zero here: it needs a center node,
+and the build does not take the `devkit_center_node` setting.
 `--center X,Y,Z` moves the grid (default `0,0,0`). The diagonal plane rises
 over terrain by itself; for `chains` in such a game, use a center above it,
 such as `0,200,0`, and `/teleport` there. `--browser` also puts an item browser
@@ -41,7 +43,7 @@ The worldmod adds:
 
 | Command | Effect |
 | --- | --- |
-| `/node_grid [layout=NAME] [filter] [spacing]` | Place nodes. `diagonal` faces the diagonal you look along; `spiral` is always around the Core at `0,0,0`. |
+| `/node_grid [layout=NAME] [filter] [spacing]` | Place nodes. `diagonal` faces the diagonal you look along; `spiral` needs a center node and is always around `0,0,0` (Skyblock: Zero's Core). |
 | `/node_grid_clear` | Remove them. |
 | `/item_browser` | Place an item browser node; right-click it. |
 | `/entity_spawner`, `/entity_spawner_all [filter]` | Entity spawner tools. |

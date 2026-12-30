@@ -15,12 +15,24 @@ run from the game folder:
 Set `LUANTI_ROOT` if your Luanti install or data folder is somewhere unusual
 (see [Luanti Folder](docs/SETUP.md#luanti-folder)).
 
+## Which Games
+
+| Works for | What |
+| --- | --- |
+| Any Luanti game in a git repo | `run`, `suites`, the [generic suites](docs/SUITES.md#run-directly), `sweep`, `release`, `remove`, `update`, `fixture`, `scan`, `engine`, `fetch`, `sync`. |
+| Any game, some parts need the `migrate` mod | [`migration`](docs/MIGRATION.md#without-the-migrate-mod). |
+| Skyblock: Zero only | The `crusher`, `habitat`, `visual`, `place_seed` and `place_check` suites, the data in [`games/skyblock_zero/`](games/skyblock_zero/README.md), and `release --layout spiral`. |
+
+`sweep` without REFs and `fixture --all-tags` take version tags (`1`, `2.1`).
+The `mapgen` suite, and so `sweep`, needs the game's mapgen aliases.
+
 ## Start Here
 
 | I want to | Go to |
 | --- | --- |
 | Understand what a run does | [What It Is](docs/OVERVIEW.md) |
 | Install and do a first run | [Setup](docs/SETUP.md) |
+| Try it: break a game, then fix it | [Walkthrough](docs/WALKTHROUGH.md) |
 | Pick the game under test | [Choosing the Game (GAME_REPO)](docs/SETUP.md#choosing-the-game-game_repo) |
 | Point devkit at your Luanti | [Luanti Folder](docs/SETUP.md#luanti-folder) |
 | Configure paths for a game | [Project Files](docs/SETUP.md#project-files) |

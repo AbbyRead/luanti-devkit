@@ -55,13 +55,14 @@ devkit picks:
 From the game folder, with `devkit` (this repo's script, or a symlink to it) on
 `PATH`:
 
-    devkit run 4 boot
+    devkit run HEAD boot
 
 Expected:
 
-    4 boot: ok - suite passed (engine 5.18.0) (verified headless)
+    HEAD boot: ok - suite passed (engine 5.18.0) (verified headless)
 
-The engine version is that of your binary. No window should appear.
+The engine version is that of your binary. No window should appear. Next, try
+[the walkthrough](WALKTHROUGH.md).
 
 # Choosing the Game (GAME_REPO)
 

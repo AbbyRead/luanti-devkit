@@ -10,7 +10,7 @@ look-and-feel and player-join behavior need a person in game.
 
 | Mode | Runs |
 | --- | --- |
-| `boot [--ported] [GAME]` (default) | `boot_migrate` and `migrate_status`; `--ported` runs `boot_ported` on a copy without the baked mod. |
+| `boot [--ported] [GAME]` (default) | `boot_migrate` and `migrate_status` (which fails without the mod); `--ported` runs `boot_ported` on a copy without the baked mod. |
 | `load [ARGS...]` | `load.sh ARGS`; without ARGS, `extras` then `replay` of every release, each with the ported manifests off and on. |
 | `probe [OPTIONS] [GAME]` | Engine assumptions (`--bare`, `--refs A,B`, `--worlds DIR`; an OUT_DIR may follow GAME). |
 | `textures [GAME]` | `retire_textures`. |

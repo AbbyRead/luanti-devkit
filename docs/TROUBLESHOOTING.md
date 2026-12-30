@@ -11,7 +11,7 @@
 | An old release crashes on load | Check the `(engine ...)` note first: a newer engine may reject what the release's engine accepted. To confirm, [rerun on an older engine](COMMANDS.md#rerun-on-an-older-engine). `devkit scan index --window DAYS` lists engines of that time, and `devkit scan --match-engine` reruns on a built one; see [Engine Matching](COMMANDS.md#engine-matching). A `hint:` line under the failure names a shim that handles an error in the log; no line means no shim that is off matched. See [Compat Shims](COMMANDS.md#compat-shims). |
 | `missing_deps` | The ref lists mods it does not contain. Skip that ref. |
 | Exit 64 "suite X needs ..." | The suite needs input data first. The message names the command that supplies it; see [Need Input First](SUITES.md#need-input-first). |
-| Empty world when playing a ref in-game | Expected for a skyblock: the code places one Core block at 0,0,0. Look down, or type `/core`. |
+| Empty world when playing a ref in-game | Skyblock: Zero: expected, as the code places one Core block at 0,0,0. Look down, or type `/core`. |
 | No dev commands on an old tag | Older refs may have no dev mod. Make the world with `devkit release`, which injects them. |
 
 ## Gotchas

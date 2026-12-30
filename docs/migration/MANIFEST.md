@@ -81,6 +81,9 @@ Targets that do not exist are left as comments. Review the draft, then check it.
     devkit migration manifest --diff OLD NEW [--strict-desc] [--max-changed N]
     devkit migration manifest --history [--all]
 
+`--diff` works without the `migrate` mod
+([more](../MIGRATION.md#without-the-migrate-mod)).
+
 A ref with no dump of its commit is dumped first. HEAD and release tags are
 saved in `<dumps>`; any other ref is dumped to a temporary folder, because every
 dump in `<dumps>` counts as a release snapshot.

@@ -12,8 +12,9 @@ Avoid the names of generic suites, because a clash behaves in two ways:
 - `boot`, `dump`, `load`, `fixture_build`, `fixture_verify`:
   `devkit suites` goes by your header (text and hiding), but the generic suite
   runs.
-- `census`, `world_grid`, `world_reopen`, `devkit_probe`: yours replaces the
-  generic one, including in `devkit scan`.
+- Any suite in `headless/devkit_suites/`, such as `census`, `mapgen`,
+  `world_grid` or `world_reopen`: yours replaces the generic one, including in
+  `devkit sweep` and `devkit scan`.
 
 A suite file returns one function, `return function(ctx) -> ok, results`:
 
