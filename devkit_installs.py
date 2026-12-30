@@ -5,7 +5,8 @@
     devkit update [--root DIR] [--into DIR] [--tag-format FORMAT] [REF...]
 
 DIR is the Luanti user folder given to `release` (holds games/ and worlds/);
---into defaults to $DEVKIT_INTO and is required. No folder is ever guessed.
+--into defaults to $DEVKIT_INTO, else $LUANTI_ROOT, and one of the three is
+required. Unlike `release`, these change what exists, so no folder is guessed.
 
 `remove` deletes, for each REF, the game, world (including everything built in
 it) and failed build that `release` made in DIR. Everything found for a REF is
@@ -167,7 +168,8 @@ def parse_args(command, argv):
              "update": "refresh the dev tools of release worlds"}[command]
     ap = dr._Parser(prog="devkit " + command, usage=usage, description=about)
     ap.add_argument("--into", metavar="DIR",
-                    help="Luanti user folder, holds games/, worlds/ (default $%s; required)" % rel.INTO_ENV)
+                    help="Luanti user folder, holds games/, worlds/ (default $%s or $%s; one is required)"
+                    % (rel.INTO_ENV, paths.LUANTI_ENV))
     ap.add_argument("--tag-format", metavar="FORMAT", help="as given to release")
     ap.add_argument("refs", metavar="REF", nargs="*", help="tags, branches or commits"
                     + (" (default: every release world)" if command == "update" else ""))
@@ -185,7 +187,8 @@ def parse_args(command, argv):
             raise dr.UsageError(str(e))
     args.into = rel.resolve_into(args.into)
     if not args.into:
-        raise dr.UsageError("missing --into DIR (or set $%s)" % rel.INTO_ENV)
+        raise dr.UsageError("missing --into DIR (or set $%s or $%s)"
+                            % (rel.INTO_ENV, paths.LUANTI_ENV))
     if not os.path.isdir(args.into):
         raise dr.UsageError("no such folder: %s" % shlex.quote(args.into))
     return args

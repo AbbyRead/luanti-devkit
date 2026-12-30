@@ -16,7 +16,9 @@ import devkit_profile  # noqa: E402
 import devkit_release as rel  # noqa: E402
 
 SBZ = devkit_profile.BUILTIN["skyblock_zero"]
-os.environ.pop(rel.INTO_ENV, None)  # the tests must not depend on the caller's setting
+# The tests must not depend on the caller's settings.
+for name in (rel.INTO_ENV, rel.paths.LUANTI_ENV) + rel.paths.LUANTI_USER_ENVS:
+    os.environ.pop(name, None)
 
 
 class Temp(unittest.TestCase):
@@ -55,7 +57,7 @@ class ArgTests(unittest.TestCase):
                 rel.parse_args(["--timeout", bad] + base)
 
     def test_refused(self):
-        for argv in (["1"], ["--into", "d"], ["--into", "d", "--all", "1"],
+        for argv in (["--into", "d"], ["--into", "d", "--all", "1"],
                      ["--into", "d", "--center", "1,2", "1"], ["--into", "d", "-x"],
                      ["--into=", "1"]):
             with self.assertRaises(rel.dr.UsageError, msg=argv):
@@ -65,8 +67,19 @@ class ArgTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {rel.INTO_ENV: "d"}):
             self.assertEqual(rel.parse_args(["1"]).into, os.path.abspath("d"))
             self.assertEqual(rel.parse_args(["--into", "e", "1"]).into, os.path.abspath("e"))
-        with mock.patch.dict(os.environ, {rel.INTO_ENV: ""}), self.assertRaises(rel.dr.UsageError):
-            rel.parse_args(["1"])
+
+    def test_into_falls_back_to_the_luanti_folder(self):
+        with tempfile.TemporaryDirectory() as home:
+            with mock.patch.dict(os.environ, {"HOME": home, rel.INTO_ENV: ""}):
+                args = rel.parse_args(["1"])
+                self.assertTrue(args.into_guessed)
+                self.assertEqual(args.into, rel.paths.luanti_root())
+                self.assertTrue(args.into.startswith(home))
+            with mock.patch.dict(os.environ, {"LUANTI_ROOT": "l"}):
+                args = rel.parse_args(["1"])
+                self.assertEqual((args.into, args.into_guessed), (os.path.abspath("l"), False))
+                with mock.patch.dict(os.environ, {rel.INTO_ENV: "d"}):
+                    self.assertEqual(rel.parse_args(["1"]).into, os.path.abspath("d"))
 
     def test_old_flags_name_the_new_command(self):
         for flag, command in (("--update", "devkit update [--into DIR] [REF...]"),

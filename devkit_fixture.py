@@ -109,6 +109,8 @@ def find_binary(env):
     """The server binary, as run.sh picks it; None when there is none."""
     if env.get("LUANTI_BIN"):
         return env["LUANTI_BIN"]
+    if paths.luanti_server(env):
+        return paths.luanti_server(env)
     d = os.path.join(HERE, "headless")
     while d != os.path.dirname(d):
         cand = os.path.join(d, "bin", "luantiserver")

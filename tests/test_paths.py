@@ -182,5 +182,76 @@ class ShellTest(ProjectTest):
         self.assertIn("usage: devkit", r.stdout)
 
 
+def make(*parts, **kw):
+    """Make a folder, or with exe=True an executable file; return its path."""
+    path = os.path.join(*parts)
+    os.makedirs(os.path.dirname(path) if kw.get("exe") else path, exist_ok=True)
+    if kw.get("exe"):
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(path, 0o755)
+    return path
+
+
+class LuantiRootTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = os.path.realpath(tmp.name)
+        self.env = {"HOME": self.home}
+
+    def at(self, *parts):
+        return os.path.join(self.home, *parts)
+
+    def found(self, platform="linux", **env):
+        return paths.luanti_root(dict(self.env, **env), platform)
+
+    def test_defaults_per_os(self):
+        self.assertEqual(self.found(), self.at(".minetest"))
+        self.assertEqual(self.found("darwin"), self.at("Library", "Application Support", "minetest"))
+        self.assertEqual(self.found("win32", APPDATA=self.at("ad")), self.at("ad", "Minetest"))
+
+    def test_variables_in_order(self):
+        env = {"LUANTI_ROOT": "~/a", "LUANTI_USER_PATH": self.at("b"), "MINETEST_USER_PATH": self.at("c")}
+        for name, want in (("LUANTI_ROOT", "a"), ("LUANTI_USER_PATH", "b"), ("MINETEST_USER_PATH", "c")):
+            self.assertEqual(self.found(**env), self.at(want), name)
+            del env[name]
+        self.assertEqual(self.found(LUANTI_ROOT=""), self.at(".minetest"))
+
+    def test_existing_folders(self):
+        flatpak = self.at(".var", "app", "org.luanti.luanti", ".minetest")
+        xdg = make(self.home, "data", "luanti")
+        make(xdg, "worlds")
+        self.assertEqual(self.found(XDG_DATA_HOME=self.at("data")), xdg)
+        make(flatpak, "games")
+        make(self.home, ".minetest")  # empty: holds no data
+        self.assertEqual(self.found(XDG_DATA_HOME=self.at("data")), flatpak)
+        make(self.home, ".minetest", "worlds")
+        self.assertEqual(self.found(XDG_DATA_HOME=self.at("data")), self.at(".minetest"))
+
+    def test_server_only_in_an_explicit_root(self):
+        make(self.home, ".minetest", "bin", "luantiserver", exe=True)
+        self.assertIsNone(paths.luanti_server(self.env))
+        old = make(self.home, "old", "bin", "minetestserver", exe=True)
+        self.assertEqual(paths.luanti_server(dict(self.env, LUANTI_ROOT="~/old")), old)
+        self.assertIsNone(paths.luanti_server(dict(self.env, LUANTI_ROOT=self.at("none"))))
+
+    def test_every_finder_agrees(self):
+        import devkit_fixture
+        import devkit_release
+        server = make(self.home, "l", "bin", "luantiserver", exe=True)
+        env = {"LUANTI_ROOT": self.at("l"), "PATH": os.environ["PATH"]}
+        for find in (devkit_fixture.find_binary, devkit_release.find_server):
+            self.assertEqual(find(env), server)
+            self.assertEqual(find(dict(env, LUANTI_BIN="/bin/sh")), "/bin/sh")
+
+    def test_cli(self):
+        cli = [sys.executable, os.path.join(TOOLS_DIR, "paths.py")]
+        r = run(cli + ["--luanti-root"], self.home, {"LUANTI_ROOT": "rel"})
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, self.at("rel")), r.stderr)
+        r = run(cli + ["--luanti-server"], self.home, {"LUANTI_ROOT": self.home})
+        self.assertEqual((r.returncode, r.stdout), (1, ""), r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

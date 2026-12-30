@@ -63,6 +63,11 @@ ROOT (the game repo under test) is the first of:
   a search upward from the current directory, then from the devkit folder
   the current directory
 
+LUANTI_ROOT (not ROOT) is your Luanti install or user data folder:
+  its bin/ server is used when $LUANTI_BIN is unset
+  `release` installs into it; `remove` and `update` accept it
+  unset, `release` uses Luanti's own user folder
+
 `devkit help COMMAND` or `devkit COMMAND --help` shows all options.""" % (
     SHORT_USAGE, "\n".join("  %-11s %s" % row for row in DESCRIPTIONS))
 

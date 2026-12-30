@@ -6,7 +6,8 @@
     runner.py --env
 
 The first form is devkit's headless/run.sh with DEVKIT_ROOT (the project found
-from here) and LUANTI_BIN (bin/luantiserver above the mod), unless already set;
+from here) and LUANTI_BIN (the server in $LUANTI_ROOT/bin, else bin/luantiserver
+above the mod), unless already set;
 --env prints those two as shell exports. --parse is devkit's
 headless/parse_result.py plus the `migrate` summary line.
 """
@@ -45,7 +46,7 @@ def runner_env(environ, root):
     if root and not env.get("DEVKIT_ROOT"):
         env["DEVKIT_ROOT"] = root
     if not env.get("LUANTI_BIN"):
-        found = _find_luanti(devroot.mod_dir(root))
+        found = paths.luanti_server(env) or _find_luanti(devroot.mod_dir(root))
         if found:
             env["LUANTI_BIN"] = found
     # devkit reads only one of the two; our scripts set the old name.

@@ -11,8 +11,9 @@ on `PATH` (not checked on macOS):
 
     export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
 
-The runner looks for `$LUANTI_BIN`, then `bin/luantiserver` in the folders above
-the tools, then `luantiserver` on `PATH`. See what you have:
+The runner looks for `$LUANTI_BIN`, then `$LUANTI_ROOT/bin/` (`luantiserver` or
+`minetestserver`), then `bin/luantiserver` in the folders above the tools, then
+`luantiserver` on `PATH`. See what you have:
 
     echo "$LUANTI_BIN"; command -v luantiserver
 
@@ -23,6 +24,31 @@ the tools, then `luantiserver` on `PATH`. See what you have:
 example `/Applications/luanti.app/Contents/MacOS/luanti` on macOS): if
 `--help` lists `--server`, the runner passes it, so no wrapper is needed. It
 prints the binary and mode on stderr. Client builds are untested here.
+
+# Luanti Folder
+
+`LUANTI_ROOT` is your Luanti install or user data folder. It is not ROOT, the
+game repo under test. Set it for a run-in-place build (the unpacked folder, with
+`bin/`, `games/` and `worlds/`) or for data kept somewhere unusual:
+
+    export LUANTI_ROOT=~/luanti-5.18.0
+
+Unset, the data folder is `$LUANTI_USER_PATH`, else `$MINETEST_USER_PATH`, else
+Luanti's default for a build that is not run-in-place:
+
+| OS | Default | Also used if it alone holds `games/` or `worlds/` |
+| --- | --- | --- |
+| macOS | `~/Library/Application Support/minetest` | `.../luanti` |
+| Linux, BSD | `~/.minetest` | Flatpak `~/.var/app/<app>/.minetest`, `$XDG_DATA_HOME/luanti` (or `~/.local/share/luanti`), `~/.luanti` |
+| Windows | `%APPDATA%\Minetest` | `%APPDATA%\Luanti` |
+
+`<app>` is `org.luanti.luanti` or the older `net.minetest.Minetest`. See what
+devkit picks:
+
+    python3 /path/to/devkit/paths.py --luanti-root
+
+`devkit` itself is not tested on Windows. Engine builds and caches ignore
+`LUANTI_ROOT`.
 
 # First Run
 

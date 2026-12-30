@@ -52,6 +52,10 @@ class Repo(unittest.TestCase):
         sh(self.root, "tag", "v1")
 
 
+for name in (rel.INTO_ENV, "LUANTI_ROOT", "LUANTI_USER_PATH", "MINETEST_USER_PATH"):
+    os.environ.pop(name, None)  # the tests must not depend on the caller's setting
+
+
 class Base(Repo):
     """A game repo, and a separate user folder `self.user`."""
 
@@ -282,6 +286,15 @@ class CliTest(Base):
             install = self.installed("v1")
             self.assertEqual(self.main(*argv, env=env)[0], 0, argv)
             self.assertFalse(any(os.path.exists(p) for p in install))
+
+    def test_luanti_root_names_the_folder_but_a_guess_never_does(self):
+        install = self.installed("v1")
+        # A folder found through Luanti's own variable is not explicit enough.
+        rc, _, err = self.main("remove", "v1", env={"LUANTI_USER_PATH": self.into})
+        self.assertEqual(rc, 64, err)
+        self.assertTrue(all(os.path.exists(p) for p in install))
+        self.assertEqual(self.main("remove", "v1", env={"LUANTI_ROOT": self.into})[0], 0)
+        self.assertFalse(any(os.path.exists(p) for p in install))
 
     def test_update_keeps_other_files_and_refuses_foreign_worlds(self):
         _, world = self.installed("1")

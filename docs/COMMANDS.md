@@ -167,9 +167,11 @@ path it removed. `update` refreshes the dev tools of release worlds, all of them
 when no REF is given.
 
 For `release`, `remove` and `update`, `--into DIR` is the Luanti user folder and
-defaults to `$DEVKIT_INTO`; it is never guessed, and all three need it. **With `$DEVKIT_INTO` set, `devkit remove 4` also deletes world
-`SBZ_004` and what you built there.** `remove` and `update` refuse a DIR that
-does not exist.
+defaults to `$DEVKIT_INTO`, else `$LUANTI_ROOT`. Without any of these, `release`
+uses [Luanti's own folder](SETUP.md#luanti-folder) and prints it; `remove` and
+`update` stop, because they change what exists. **With `$DEVKIT_INTO` or
+`$LUANTI_ROOT` set, `devkit remove 4` also deletes world `SBZ_004` and what you
+built there.** `remove` and `update` refuse a DIR that does not exist.
 
 Both exit 1 when a ref failed (for `remove`, also when it had nothing to
 remove). The old forms `release --remove` and `release --update` are usage
@@ -418,6 +420,9 @@ If `devkit engine` fails there, the shell still runs `devkit run`, with an empty
 
     bin=$(devkit engine 5.9.1) || exit
     LUANTI_BIN=$bin devkit run HEAD
+
+`LUANTI_BIN` wins over `$LUANTI_ROOT/bin/`, and `LUANTI_ROOT` changes nothing
+about what `engine` builds or caches.
 
 | Option | Meaning |
 | --- | --- |

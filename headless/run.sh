@@ -19,7 +19,8 @@
 # files, game lines last. --suites-dir or --adapter replaces both of its kind.
 #   --game-id ID       id the game dir gets in the run (default devkit_headless)
 #   --bare             use no project defaults: generic suites, no adapter
-# Env: LUANTI_BIN (server binary), DEVKIT_HEADLESS_PORT (default: a free UDP port),
+# Env: LUANTI_BIN (server binary), LUANTI_ROOT (its bin/ is searched next),
+# DEVKIT_HEADLESS_PORT (default: a free UDP port),
 # DEVKIT_HEADLESS_CONF (extra settings, one "key = value" per line), TMPDIR,
 # PYTHON, DEVKIT_ROOT, DEVKIT_PROJECT. Old MIGRATE_* names still work.
 # DEVKIT_DUMP_EXTRA (":"-separated absolute paths): more Lua files returning
@@ -49,6 +50,9 @@ tool_error() {
 find_bin() {
     if [ -n "${LUANTI_BIN:-}" ]; then
         echo "$LUANTI_BIN"
+        return
+    fi
+    if [ -n "${LUANTI_ROOT:-}" ] && "$PY" "$TOOLS/paths.py" --luanti-server; then
         return
     fi
     local d=$HERE

@@ -21,6 +21,11 @@ CONFIG_NAME = "devkit_project.json"
 CONFIG_NAMES = (CONFIG_NAME, "migrate_project.json")
 ENV = "DEVKIT_PROJECT"
 ROOT_ENV = "DEVKIT_ROOT"
+# Luanti's install or user data folder; unrelated to ROOT, the game repo.
+LUANTI_ENV = "LUANTI_ROOT"
+# Luanti's own user folder overrides, in its order of preference.
+LUANTI_USER_ENVS = ("LUANTI_USER_PATH", "MINETEST_USER_PATH")
+SERVER_NAMES = ("luantiserver", "minetestserver")
 
 DEFAULTS = {
     "dumps": "migration/dumps",
@@ -175,6 +180,67 @@ def cache_dir(given=None, env=None):
     return os.path.abspath(base)
 
 
+def _expand(path, env):
+    """PATH made absolute, with a leading ~ taken from ENV's HOME."""
+    if path == "~" or path.startswith("~/"):
+        path = (env.get("HOME") or os.path.expanduser("~")) + path[1:]
+    return os.path.abspath(os.path.expanduser(path))
+
+
+def explicit_luanti_root(env=None):
+    """$LUANTI_ROOT made absolute, or None when unset or empty."""
+    env = os.environ if env is None else env
+    value = env.get(LUANTI_ENV)
+    return _expand(value, env) if value else None
+
+
+def _user_folders(env, platform):
+    """Where a Luanti that is not run-in-place may keep its data, best first.
+
+    The first is the one Luanti's source uses. The rest only count when they
+    already hold data.
+    """
+    home = env.get("HOME") or os.path.expanduser("~")
+    if platform == "darwin":
+        base = os.path.join(home, "Library", "Application Support")
+        return [os.path.join(base, n) for n in ("minetest", "luanti")]
+    if platform == "win32":
+        base = env.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+        return [os.path.join(base, n) for n in ("Minetest", "Luanti")]
+    data = env.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+    flatpaks = [os.path.join(home, ".var", "app", app, ".minetest")
+                for app in ("org.luanti.luanti", "net.minetest.Minetest")]
+    return ([os.path.join(home, ".minetest")] + flatpaks
+            + [os.path.join(data, "luanti"), os.path.join(home, ".luanti")])
+
+
+def luanti_root(env=None, platform=None):
+    """Luanti's data folder (holds games/ and worlds/); it may not exist yet.
+
+    $LUANTI_ROOT, else $LUANTI_USER_PATH, else $MINETEST_USER_PATH, else the first
+    of this OS's folders that holds games/ or worlds/, else Luanti's default.
+    """
+    env = os.environ if env is None else env
+    for name in (LUANTI_ENV,) + LUANTI_USER_ENVS:
+        if env.get(name):
+            return _expand(env[name], env)
+    folders = _user_folders(env, platform or sys.platform)
+    for folder in folders:
+        if any(os.path.isdir(os.path.join(folder, sub)) for sub in ("games", "worlds")):
+            return os.path.abspath(folder)
+    return os.path.abspath(folders[0])
+
+
+def luanti_server(env=None):
+    """The server in $LUANTI_ROOT/bin, or None. A guessed folder is never searched."""
+    root = explicit_luanti_root(env)
+    for name in SERVER_NAMES if root else ():
+        path = os.path.join(root, "bin", name)
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
 def _config_in(d):
     for name in CONFIG_NAMES:
         path = os.path.join(d, name)
@@ -254,11 +320,16 @@ ROOT_NOTE = ("--root DIR or --root=DIR picks the game repo (ROOT); it may go any
              % (ROOT_ENV, ENV))
 
 
+SERVER_NOTE = ("$LUANTI_BIN names the server, else $%s/bin, else bin/ above the devkit, else PATH."
+               % LUANTI_ENV)
+
+
 SPECIAL = ("root", "config")
 
 
 def main(argv=None):
-    """CLI: paths.py --get KEY [--rel] | --layers KEY [--root DIR] [--start DIR]."""
+    """CLI: paths.py --get KEY [--rel] | --layers KEY [--root DIR] [--start DIR]
+    | --luanti-root | --luanti-server."""
     import argparse
 
     ap = argparse.ArgumentParser(description="Print one resolved project path.")
@@ -266,10 +337,18 @@ def main(argv=None):
     ask.add_argument("--get", metavar="KEY", help="one of: " + ", ".join(SPECIAL + KEYS))
     ask.add_argument("--layers", metavar="KEY", choices=tuple(HEADLESS_ITEMS),
                      help="print the existing files of a headless_* KEY, one per line, devkit's games/ first")
+    ask.add_argument("--luanti-root", action="store_true", help="print Luanti's data folder ($%s)" % LUANTI_ENV)
+    ask.add_argument("--luanti-server", action="store_true", help="print the server in $%s/bin, if any" % LUANTI_ENV)
     ap.add_argument("--rel", action="store_true", help="print relative to the root")
     ap.add_argument("--root", help="project root (default: found from --start, cwd or the tools dir)")
     ap.add_argument("--start", help="directory to search upward from (default: cwd)")
     args = ap.parse_args(argv)
+    # Neither needs a game ROOT.
+    if args.luanti_root or args.luanti_server:
+        val = luanti_root() if args.luanti_root else luanti_server()
+        if val:
+            print(val)
+        return 0 if val else 1
     if args.get and args.get not in SPECIAL + KEYS:
         sys.stderr.write("paths.py: unknown key: %s\n" % args.get)
         return 2

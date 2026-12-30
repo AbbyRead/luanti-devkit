@@ -11,7 +11,7 @@
   minimal [OUT_DIR]        headless/minimal.sh, the acceptance run on its own game
 
 MODE defaults to boot and GAME to the project root. LUANTI_BIN names the server,
-else bin/luantiserver above the mod.
+else the server in $LUANTI_ROOT/bin, else bin/luantiserver above the mod.
 
 Exit codes: 0 passed, 1 a check failed, 2 setup failed, 64 usage error.
 """

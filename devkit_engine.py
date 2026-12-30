@@ -12,6 +12,9 @@ refused because they move. The one line on stdout is the server binary (with
 Repos, tried in order: each --repo, else the whitespace-separated
 $DEVKIT_LUANTI_REPO, else the official Luanti repo. A repo is a URL or a path.
 
+$LUANTI_ROOT does not change what is built or where. $LUANTI_BIN, set to the
+printed path, wins over a server in $LUANTI_ROOT/bin.
+
 Everything is cached in $DEVKIT_CACHE/engine (default ~/.cache/devkit/engine),
 with one source folder and build per commit hash. A cached tag, commit or binary
 is used without the network; --refresh asks the repos again where a tag points.

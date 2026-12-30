@@ -7,14 +7,16 @@
     devkit release --into ~/.minetest 1 25 49
 
 `--into` is the Luanti user folder (on macOS
-`~/"Library/Application Support/minetest"`). For each ref it makes:
+`~/"Library/Application Support/minetest"`). Leave it out to use
+`$DEVKIT_INTO`, else [your Luanti folder](SETUP.md#luanti-folder); `release`
+prints the folder when it had to pick one. For each ref it makes:
 
 - `games/<prefix><name>`: a copy of the ref (not a worktree), with a matching
   title. The prefixes come from [the game's names](#names-per-game).
 - `worlds/<world prefix><name>`: `gameid = <prefix><name>`, with a node grid already placed and
   the `showcase` worldmod in `worldmods/`.
 
-`--into` defaults to `$DEVKIT_INTO`. `--all` builds every tag. Existing folders are skipped, never overwritten. A
+`--all` builds every tag. Existing folders are skipped, never overwritten. A
 failed build installs nothing and leaves its log under
 `DIR/.devkit_release/<name>/`. Each ref takes a few seconds; the games of all
 tags need well over a gigabyte. A server binary is needed, found as under

@@ -12,6 +12,9 @@ run from the game folder:
     devkit suites             # what else can be run?
     devkit suites --all       # also those that need prepared input or a mod
 
+Set `LUANTI_ROOT` if your Luanti install or data folder is somewhere unusual
+(see [Luanti Folder](docs/SETUP.md#luanti-folder)).
+
 ## Start Here
 
 | I want to | Go to |
@@ -19,6 +22,7 @@ run from the game folder:
 | Understand what a run does | [What It Is](docs/OVERVIEW.md) |
 | Install and do a first run | [Setup](docs/SETUP.md) |
 | Pick the game under test | [Choosing the Game (ROOT)](docs/SETUP.md#choosing-the-game-root) |
+| Point devkit at your Luanti | [Luanti Folder](docs/SETUP.md#luanti-folder) |
 | Configure paths for a game | [Project Files](docs/SETUP.md#project-files) |
 | Look up commands and options | [Command Reference](docs/COMMANDS.md) |
 | Build a chosen Luanti version | [Luanti Engines](docs/COMMANDS.md#luanti-engines) |

@@ -7,7 +7,9 @@
 
 NAMING: [--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check]
 
-DIR is a Luanti user folder (holds games/ and worlds/), by default $DEVKIT_INTO.
+DIR is a Luanti user folder (holds games/ and worlds/): --into, else
+$DEVKIT_INTO, else $LUANTI_ROOT, else $LUANTI_USER_PATH or $MINETEST_USER_PATH,
+else Luanti's own folder for this OS.
 For each REF it makes
 DIR/games/<prefix><REF> (a copy of the ref, not a worktree) and
 DIR/worlds/<world prefix><REF> (`sbz_` and `SBZ_` for Skyblock: Zero; see devkit_profile.py)
@@ -187,6 +189,8 @@ def find_server(env=None):
     env = os.environ if env is None else env
     if env.get("LUANTI_BIN"):
         return shutil.which(env["LUANTI_BIN"])
+    if paths.luanti_server(env):
+        return paths.luanti_server(env)
     d = HERE
     while os.path.dirname(d) != d:
         path = os.path.join(d, "bin", "luantiserver")
@@ -351,9 +355,9 @@ def skip_reason(into, ref, profile, name=None, tags=()):
 
 
 def resolve_into(flag):
-    """The absolute user folder from --into, else $DEVKIT_INTO; None when neither is set."""
+    """The absolute user folder from --into, else $DEVKIT_INTO, else $LUANTI_ROOT; else None."""
     if flag is None:
-        flag = os.environ.get(INTO_ENV) or None
+        flag = os.environ.get(INTO_ENV) or paths.explicit_luanti_root()
     elif not flag:
         raise dr.UsageError("--into needs a directory")
     return os.path.abspath(os.path.expanduser(flag)) if flag else None
@@ -370,7 +374,8 @@ def load_profile(root, tag_format=None):
 
 def build_parser():
     ap = dr._Parser(prog="devkit release", usage=USAGE, description=__doc__.split("\n")[0])
-    ap.add_argument("--into", metavar="DIR", help="Luanti user folder, holds games/, worlds/ (default $DEVKIT_INTO)")
+    ap.add_argument("--into", metavar="DIR", help="Luanti user folder, holds games/, worlds/ "
+                    "(default $DEVKIT_INTO, $LUANTI_ROOT, else Luanti's own)")
     ap.add_argument("--all", action="store_true", help="every tag")
     ap.add_argument("--update", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--remove", action="store_true", help=argparse.SUPPRESS)
@@ -427,12 +432,13 @@ def parse_args(argv):
         if getattr(args, flag):
             raise dr.UsageError(message)
     args.into = resolve_into(args.into)
+    # `release` only adds, so it may fall back to Luanti's own folder.
+    args.into_guessed = not args.into
+    args.into = args.into or paths.luanti_root()
     args.min_digits = parse_min_digits(args.min_digits)
     if args.no_pad and (args.pad or args.min_digits):
         raise dr.UsageError("--no-pad cannot go with --pad or --min-digits")
     args.pad = not args.no_pad
-    if not args.into and not args.check:
-        raise dr.UsageError("missing --into DIR (or set $%s)" % INTO_ENV)
     for ref in args.refs:
         if not dr.REF_RE.match(ref):
             raise dr.UsageError("bad ref: %s" % ref)
@@ -473,6 +479,9 @@ def parse_args(argv):
 def run(root, args):
     """Do what ARGS ask; return the exit code."""
     into = args.into
+    if args.into_guessed and not args.check:
+        print("devkit release: installing into %s (change with --into or $%s)" % (into, paths.LUANTI_ENV),
+              file=sys.stderr, flush=True)
     if args.compat is not None:
         os.environ[devkit_compat.ENV] = args.compat
     root = os.path.abspath(root)
@@ -510,7 +519,7 @@ def run(root, args):
     if not args.game_only:
         binary = find_server()
         if not binary:
-            print("devkit release: no Luanti server found (set LUANTI_BIN)", file=sys.stderr)
+            print("devkit release: no Luanti server found (set LUANTI_BIN or LUANTI_ROOT)", file=sys.stderr)
             return EXIT["error"]
         flag = server_flag(binary)
         engine = dr.run_outcome.engine_note(dr.run_outcome.binary_engine(binary))

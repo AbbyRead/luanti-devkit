@@ -132,6 +132,7 @@ def build_parser():
     ap.add_argument("suite", metavar="SUITE", nargs="?", help="see `devkit suites --all` (default %s)" % DEFAULT_SUITE)
     ap.add_argument("args", metavar="ARGS", nargs=argparse.REMAINDER, help="words for the suite; put any starting with - after --")
     ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("server", paths.SERVER_NOTE)
     return ap
 
 
@@ -631,6 +632,9 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
 
         run_env = dict(os.environ if env is None else env)
         run_env["TMPDIR"] = base  # run.sh leaves its world here; one rmtree removes it
+        # run.sh starts in ROOT, so resolve a relative path against the caller's folder.
+        if paths.explicit_luanti_root(run_env):
+            run_env[paths.LUANTI_ENV] = paths.explicit_luanti_root(run_env)
         if run_env.get(devkit_compat.ENV):
             res["compat"] = run_env[devkit_compat.ENV]
         conf = [c for c in [paths.getenv("HEADLESS_CONF", run_env)] if c]
