@@ -74,6 +74,42 @@ class VerdictTest(unittest.TestCase):
         self.assertIs(v[3][0], True)
 
 
+class NotCheckedTest(unittest.TestCase):
+    def test_skipped_runs_are_unknown_and_say_why(self):
+        import json
+        import tempfile
+
+        keys = ["p12_with_migrate_ok", "p12_duplicate_manifest"]
+        with tempfile.TemporaryDirectory() as d:
+            out = os.path.join(d, "skipped.json")
+            self.assertEqual(probe_report.main(["--skip-result", out, "12", "no mod"] + keys), 0)
+            with open(out, encoding="utf-8") as f:
+                runs = {"skipped": json.load(f)}
+        obs = probe_report.observations(runs)
+        verdict = probe_report.verdicts(runs, obs)
+        self.assertIs(verdict[12][0], None)
+        lines = probe_report.not_checked(obs, verdict)
+        self.assertIn("probe 12: p12_with_migrate_ok, p12_duplicate_manifest: no mod", lines)
+
+    def test_run_with_errors_exits_1(self):
+        import json
+        import tempfile
+
+        data = run(full())["x"]
+        data["errors"] = ["boom\ntraceback"]
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "replay_1.json"), "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(probe_report.main([d, "--out", os.path.join(d, "out.md")]), 1)
+        self.assertIn("run failed: replay_1: boom", out.getvalue())
+
+    def test_nothing_to_list_when_all_observed(self):
+        obs = probe_report.observations(run(full()))
+        self.assertEqual(probe_report.not_checked(obs, probe_report.verdicts(run(full()), obs)), [])
+
+
 class RenderTest(unittest.TestCase):
     def test_report_is_ascii_and_lists_every_probe(self):
         runs = run(full(p5_map_load=False))

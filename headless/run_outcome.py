@@ -285,6 +285,10 @@ def classify_run(run_text):
 
     out["boots"] = True
     out["result"] = result
+    res = result.get("results") or {}
+    if res.get("not_checked"):
+        out["not_checked"] = [str(item) for item in res["not_checked"]]
+        out["nothing_checked"] = res.get("nothing_checked") is True
     errors = result.get("errors") or []
     if errors:
         out["outcome"], out["kind"] = "unsupported", error_kind(errors)

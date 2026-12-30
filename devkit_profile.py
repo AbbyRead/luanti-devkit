@@ -30,6 +30,21 @@ def safe_name(text):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", text)
 
 
+def game_name(game_repo, conf=None):
+    """The `name` in game.conf, else the repo's folder name."""
+    if conf is None:
+        conf = _read_conf(game_repo)
+    return conf_value(conf, "name") or os.path.basename(os.path.abspath(game_repo))
+
+
+def _read_conf(game_repo):
+    try:
+        with open(os.path.join(game_repo, "game.conf"), encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
 def parse(ref, profile=None, semver=False):
     """releases.parse() for an install, or None.
 
@@ -120,12 +135,8 @@ def matching_names(ref, suffixes, profile=None, tags=()):
 
 def load(game_repo):
     """Profile of the game at GAME_REPO."""
-    try:
-        with open(os.path.join(game_repo, "game.conf"), encoding="utf-8", errors="replace") as f:
-            conf = f.read()
-    except OSError:
-        conf = ""
-    name = conf_value(conf, "name") or os.path.basename(os.path.abspath(game_repo))
+    conf = _read_conf(game_repo)
+    name = game_name(game_repo, conf)
     if name in BUILTIN:
         profile = BUILTIN[name]
     else:

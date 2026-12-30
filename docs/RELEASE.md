@@ -33,7 +33,8 @@ such as `0,200,0`, and `/teleport` there. `--browser` also puts an item browser
 node next to spawn. The world is built with [the freeze](#freeze-the-world)
 on, so nothing in the grid changes, or crashes the game, before you look at it.
 A chat message on joining says so until you type `/freeze off`, which is saved
-with the world. `--no-freeze` builds a running world. `--light`
+with the world. A frozen build warns that late errors may be missed: the build
+is not a test, so use `devkit run`. `--no-freeze` builds a running world. `--light`
 [lights the grid](#light-the-grid).
 
 The worldmod adds:

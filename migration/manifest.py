@@ -1392,12 +1392,18 @@ def literal_aliases(moddir, game_repo):
     return out
 
 
-def label_since(label, head_version):
-    """Integer release for a snapshot label: 2.1 -> 2; HEAD -> the dev game_version."""
-    if label == "HEAD":
+def since_of(snap, head_version):
+    """Integer release for a snapshot: 2.1 -> 2; None (HEAD) -> the dev game_version."""
+    if snap is None or snap.label == "HEAD":
         return head_version if isinstance(head_version, int) else 1
-    m = re.match(r"^(\d+)", str(label))
-    return int(m.group(1)) if m else 1
+    return snap.version[0] if snap.version else 1
+
+
+def first_since(snaps, has, head_version):
+    """since_of() the oldest release that HAS holds for; a snapshot without a version only as a last resort."""
+    found = [s for s in snaps if has(s)]
+    numbered = [s for s in found if s.version or s.label == "HEAD"]
+    return since_of((numbered or found or [None])[0], head_version)
 
 
 def final_target(name, aliases, registered, limit=8):
@@ -1463,10 +1469,7 @@ def import_mod(game_repo, mod, dump, snaps):
             source[old] = ("dump", "loop or helper registration (from the dump)", new)
 
     def first_alias(old):
-        for s in snaps:
-            if old in s.aliases:
-                return label_since(s.label, head_version)
-        return label_since("HEAD", head_version)
+        return first_since(snaps, lambda s: old in s.aliases, head_version)
 
     groups, unresolved, flattened = {}, [], 0
     for old in sorted(source):
@@ -1501,13 +1504,13 @@ def import_mod(game_repo, mod, dump, snaps):
 
     adopts, undeclarable = [], []
     for name in sorted(n for n, d in dump.get("entities", {}).items() if d.get("modname") == mod and n.split(":")[0] != mod and not n.startswith("__")):
-        since = label_since(next((s.label for s in snaps if s.entities.get(name) == mod), "HEAD"), head_version)
+        since = first_since(snaps, lambda s: s.entities.get(name) == mod, head_version)
         adopts.append(("stub", name, since, _impl_for(moddir, game_repo, name)))
     for lbm in dump.get("lbms", []):
         name = lbm.get("name", "").lstrip(":")
         if lbm.get("modname") != mod or name.startswith("migrate:"):
             continue
-        since = label_since(next((s.label for s in snaps if s.full and any(l.get("name", "").lstrip(":") == name for l in s.lbms)), "HEAD"), head_version)
+        since = first_since(snaps, lambda s: s.full and any(l.get("name", "").lstrip(":") == name for l in s.lbms), head_version)
         if NAME_PAT.match(name):
             adopts.append(("lbm", name, since, _impl_for(moddir, game_repo, name)))
         else:
@@ -1714,7 +1717,7 @@ def main(argv=None):
         import history_names  # late: it imports this module
 
         dumps = args.dumps or paths.load(game_repo=args.game_repo).dumps
-        snaps = history_names.load_snapshots(dumps)
+        snaps = history_names.load_snapshots(dumps, args.game_repo)
         dump = load_dump(args.new or os.path.join(dumps, "registry_HEAD.json"))
         try:
             text, c = import_mod(args.game_repo, args.import_mod, dump, snaps)

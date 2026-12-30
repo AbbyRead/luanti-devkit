@@ -30,10 +30,14 @@ The old `--root` means the same; giving both counts as twice.
 | Option | Meaning |
 | --- | --- |
 | `--timeout` | Server limit, 10-270 s (default 200). |
-| `--out` | Result folder (default `$TMPDIR/devkit_out`). |
+| `--out` | Result folder (default `$TMPDIR/devkit_out/<game>`, see [Output Files](OUTCOMES.md#output-files)). |
 | `--keep-world` | Save map and grid files to `DIR/<ref>.<suite>/`. |
 | `--from-world` | Start from a copy of a folder that has `world.mt`. |
 | `--compat` | [Shims for old releases](#compat-shims) (default `$DEVKIT_COMPAT`). |
+
+`run` tests committed files only. When `REF` is the checked-out commit and the
+tree has uncommitted or untracked files, a `note:` line says they were not
+tested.
 
 `SUITE` defaults to `boot`. Put `run` options **before** `REF`; `--game-repo` is the
 exception. Plain words after `SUITE`, such as `scope=all`, go to the suite; name
@@ -197,7 +201,7 @@ records, to stdout unless `--file` names a file.
 | --- | --- |
 | `--dry-run` | Run and write nothing; list the pending work of both passes. |
 | `--no-reopen` | Run only the `world_grid` pass. |
-| `--out` | Records and worlds (default `$TMPDIR/devkit_out/scan`). |
+| `--out` | Records and worlds (default `$TMPDIR/devkit_out/<game>/scan`). |
 | `--timeout` | Server limit per ref, 10-270 s (default 200). |
 | `--budget` | Start no ref after SEC seconds, counted over both passes. |
 | `--force` | Redo recorded refs in both passes. |
@@ -231,6 +235,9 @@ old folder, for `scan index` too:
 
     devkit scan --out "${TMPDIR:-/tmp}/world_scan"
     devkit scan index --out "${TMPDIR:-/tmp}/world_scan"
+
+The same applies to the later defaults shared by all games,
+`$TMPDIR/devkit_out/scan` and `$TMPDIR/devkit_out/sweep`.
 
 A `--timeout` outside its range is a usage error (exit 64) before any ref runs.
 Without REFs, every tag is scanned. The old words `run`, `reopen` and `list` are
@@ -328,7 +335,7 @@ and its summary to stdout.
 | `--budget` | Start no run after SEC seconds. |
 | `--force` | Ignore recorded results. |
 | `--timeout` | Server limit per run, 10-270 s (default 200). |
-| `--out` | Records and logs (default `$TMPDIR/devkit_out/sweep`). |
+| `--out` | Records and logs (default `$TMPDIR/devkit_out/<game>/sweep`). |
 
 | Column | Meaning |
 | --- | --- |
@@ -378,8 +385,18 @@ Run the `dump` suite on each REF and store the result as
 `devkit_project.json` (default `migration/dumps`). `HEAD` means the last
 commit, not the working tree.
 
-- The label is REF with characters other than letters, digits, `_`, `.` and
-  `-` replaced by `_`. Two REFs with one label are a usage error.
+- REF is a tag, a branch, `HEAD` (or an expression such as `HEAD~1`), or
+  `commit:HASH`. A bare hash is refused. `migration manifest --diff` and
+  `fixture` read REF the same way; other commands still take bare hashes.
+- A tag is any exact tag name, with no prefix.
+- The label is REF (the hash for `commit:`) with characters other than letters,
+  digits, `_`, `.` and `-` replaced by `_`. A tag changed that way also gets a
+  hash of its name (`release/2` -> `release_2-8de9bf61`). Two REFs with one
+  label are a usage error.
+- History order: versions as `release` reads them (`v1`, `1.0`, `tag_format`),
+  `HEAD` last. A dump with no version number goes after the newest version it
+  descends from in git, else before the first that descends from it. One that
+  is neither is an error.
 - `meta.commit` holds the full commit hash; `meta.tag` holds REF when it is a
   tag, else `""`.
 - A failed REF keeps its old dump; the other REFs still run.

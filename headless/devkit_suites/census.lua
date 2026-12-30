@@ -274,7 +274,6 @@ return function(ctx)
             }
             local checks = {
                 placed_all = #entries == #names,
-                has_inventory_nodes = #with_inv > 0,
                 dump_extra = extra_error == nil,
             }
             local ok = true

@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import dumplib  # noqa: E402
 import devroot  # noqa: F401,E402
 import paths  # noqa: E402
+import releases  # noqa: E402
 import runner  # noqa: E402
 
 
@@ -40,6 +41,13 @@ def add_arguments(ap):
     ap.add_argument("--worlds", help="replay the saved worlds in this folder instead")
     ap.add_argument("--jobs", type=int, help="worlds built at a time")
     ap.add_argument("--budget", type=int, metavar="SEC", help="start no build after SEC seconds")
+
+
+def world_label(ref):
+    """File-safe label of REF: load.sh and probe.sh name folders with it."""
+    if ref.startswith(releases.COMMIT_PREFIX):
+        ref = ref[len(releases.COMMIT_PREFIX):]
+    return ref if dumplib.is_head(ref) else releases.file_label(ref)
 
 
 def folder_worlds(folder):
@@ -56,7 +64,7 @@ def split_results(data):
     worlds, skipped, failed = [], [], []
     for r in data.get("results") or []:
         if r.get("world"):
-            worlds.append((r["ref"], r["world"]))
+            worlds.append((world_label(r["ref"]), r["world"]))
         elif r.get("outcome") == "unsupported":
             skipped.append((r["ref"], r.get("reason", "")))
         else:
@@ -101,8 +109,9 @@ def resolve(game_repo, refs=None, folder=None, jobs=None, budget=None):
         found = folder_worlds(folder)
         if names:
             have = dict(found)
-            missing = [(n, "no world in %s" % folder) for n in names if n not in have]
-            return [(n, have[n]) for n in names if n in have], [], missing
+            missing = [(n, "no world in %s" % folder) for n in names if world_label(n) not in have]
+            picked = [world_label(n) for n in names]
+            return [(n, have[n]) for n in picked if n in have], [], missing
         return found, [], []
     return fixture_worlds(game_repo, names, jobs, budget)
 

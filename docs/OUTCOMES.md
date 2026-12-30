@@ -54,6 +54,10 @@ give the outcomes: see [Scan](COMMANDS.md#scan).
 
 ## Output Files
 
+DIR is `--out`, else `$TMPDIR/devkit_out/<game>` (`/tmp` when `$TMPDIR` is
+unset). `<game>` is the `name` in game.conf, else the repo's folder name, with
+characters other than letters, digits, `_`, `.` and `-` replaced by `_`.
+
 Each run first deletes the old files of the same REF and SUITE in DIR, then writes
 `<ref>.<suite>.` plus:
 
@@ -70,4 +74,4 @@ Each run first deletes the old files of the same REF and SUITE in DIR, then writ
   `--from-world` start already had unchanged. No files, no folder.
 
 `devkit scan` keeps its records, worlds and results apart, in
-`$TMPDIR/devkit_out/scan` unless `--out` says otherwise.
+`$TMPDIR/devkit_out/<game>/scan` unless `--out` says otherwise.

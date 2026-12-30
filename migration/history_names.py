@@ -6,8 +6,8 @@
     devkit migration manifest --help
 
 Snapshots are the full dumps (`dumps/registry_<label>.json`) and the compact
-files (`dumps/history/<tag>.json`) from older runs, ordered by tag
-(HEAD last). A name is "existing" at a snapshot when it is registered (item,
+files (`dumps/history/<tag>.json`) from older runs, ordered by version and
+git ancestry, HEAD last (see dumplib.py). A name is "existing" at a snapshot when it is registered (item,
 node, tool, craftitem or entity) or, for items, an alias key. Items and
 entities are separate namespaces. Names without a `mod:name` shape and
 builtin names are skipped (engine legacy aliases, `air`, `ignore`).
@@ -40,6 +40,7 @@ import dumplib  # noqa: E402
 import manifest  # noqa: E402
 import devroot  # noqa: F401,E402
 import paths  # noqa: E402
+import releases  # noqa: E402
 import registry_diff  # noqa: E402
 import repostamp  # noqa: E402
 
@@ -56,16 +57,14 @@ def fail(msg):
     sys.exit(2)
 
 
-def version_key(label):
-    """Tags in numeric order (2 < 2.1 < 10), HEAD last, anything else after them (see dumplib.py)."""
-    return dumplib.version_key(label) or (2, (label,))
-
-
 class Snapshot:
     """One dump reduced to what this script needs."""
 
     def __init__(self, label, commit, items, entities, aliases, full, lbms=(), groups=None):
         self.label, self.commit, self.full = label, commit, full
+        self.tag, self.path = "", ""
+        key = dumplib.version_key(label)
+        self.version = (key and key[1]) or None  # None for HEAD and names without a number
         self.items = items  # name -> (kind, modname)
         self.entities = entities  # name -> modname
         self.aliases = aliases  # old -> new
@@ -92,7 +91,9 @@ def load_snapshot(path):
                 entities[name] = mod
             else:
                 items[name] = (kind, mod)
-        return Snapshot(label, meta.get("commit", ""), items, entities, data.get("aliases", {}), False)
+        snap = Snapshot(label, meta.get("commit", ""), items, entities, data.get("aliases", {}), False)
+        snap.tag = meta.get("tag", "")
+        return snap
     if not isinstance(data.get("nodes"), dict):
         fail("%s: neither a full dump (nodes) nor a history file (names)" % path)
     for key, kind in ITEM_KEYS.items():
@@ -104,10 +105,15 @@ def load_snapshot(path):
             entities[name] = d.get("modname", "")
     snap = Snapshot(label, meta.get("commit", ""), items, entities, data.get("aliases", {}), True, data.get("lbms", []), groups)
     snap.lua_entities = set(data.get("entities", {}))
+    snap.tag = meta.get("tag", "")
     return snap
 
 
-def load_snapshots(dumps_dir):
+def load_snapshots(dumps_dir, game_repo=None):
+    """The snapshots of DUMPS_DIR, oldest first, HEAD last (see dumplib.order_snapshots).
+
+    A snapshot of a tag is labelled with the tag name, not its file-safe form.
+    """
     try:
         registry = dumplib.dump_files(dumps_dir)
     except dumplib.DumpError as err:
@@ -118,10 +124,23 @@ def load_snapshots(dumps_dir):
         snap = load_snapshot(path)
         if snap.label in snaps:
             fail("label %s appears twice (%s)" % (snap.label, path))
+        snap.path = path
         snaps[snap.label] = snap
     if "HEAD" not in snaps:
         fail("no HEAD dump (registry_HEAD.json with meta.label HEAD) in %s; %s" % (dumps_dir, DUMP_HINT))
-    return [snaps[k] for k in sorted(snaps, key=version_key)]
+    found = [snaps[k] for k in sorted(snaps)]
+    scheme = releases.scheme(game_repo)
+    for snap in found:
+        name = dumplib.dump_name(snap.label, {"tag": snap.tag})
+        if not dumplib.is_head(name):
+            snap.label = name
+            key = dumplib.version_key(name, scheme)
+            snap.version = key[1] if key else None
+    try:
+        order = dumplib.order_snapshots([(s.label, s.label, s.commit) for s in found], game_repo)
+    except dumplib.DumpError as err:
+        fail(str(err))
+    return [found[i] for i in order]
 
 
 def dropped_names(entries):
@@ -370,7 +389,7 @@ def main(argv=None):
         fail("dump directory not found: %s; %s" % (args.dumps, DUMP_HINT))
     if not args.no_manifests and not os.path.isdir(os.path.join(args.game_repo, "mods")):
         fail("no mods/ under --game-repo " + args.game_repo)
-    snaps = load_snapshots(args.dumps)
+    snaps = load_snapshots(args.dumps, args.game_repo)
     recs, skipped = collect(snaps)
     rows = build_rows(snaps, recs, args)
     gated = gated_only(snaps, recs, args, rows)

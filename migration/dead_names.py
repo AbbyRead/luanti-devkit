@@ -183,7 +183,8 @@ def build(snaps, head_raw, entries_rt, entries_all, dev_mods):
                 excluded.append(row)
                 continue
         rows.append(row)
-    key = lambda x: (history_names.version_key(x["last"]), x["name"])  # noqa: E731
+    at = {s.label: i for i, s in enumerate(snaps)}
+    key = lambda x: (at[x["last"]], x["name"])  # noqa: E731
     rows.sort(key=key)
     excluded.sort(key=key)
     return rows, excluded
@@ -277,7 +278,7 @@ def main(argv=None):
     if not args.no_manifests and not os.path.isdir(os.path.join(args.game_repo, "mods")):
         fail("no mods/ under --game-repo " + args.game_repo)
 
-    snaps = history_names.load_snapshots(args.dumps)
+    snaps = history_names.load_snapshots(args.dumps, args.game_repo)
     head_path = args.head or os.path.join(args.dumps, "registry_HEAD.json")
     if args.head:
         fresh = history_names.load_snapshot(args.head)

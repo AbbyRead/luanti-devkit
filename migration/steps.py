@@ -42,7 +42,7 @@ class Game:
         self.files = []
         # A leftover full/ folder is passed on too, so dumplib can refuse it.
         if any(glob.glob(os.path.join(glob.escape(self.dumps), sub, "registry_*.json")) for sub in (".", "full")):
-            ordered, _ = dumplib.label_paths(dumplib.expand_inputs([self.dumps]))
+            ordered, _ = dumplib.label_paths(dumplib.expand_inputs([self.dumps]), game_repo=game_repo)
             self.files = [path for _, path in ordered]
 
     def run(self, cmd, env=None, cwd=None):

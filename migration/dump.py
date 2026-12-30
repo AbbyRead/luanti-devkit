@@ -2,10 +2,12 @@
 
 Each REF runs the headless `dump` suite in a throwaway checkout, so HEAD means
 the last commit, not the working tree. The result goes to
-<dumps>/registry_<label>.json, where <dumps> is the project's `dumps` folder and
-<label> is REF with other characters than letters, digits, `_`, `.` and `-`
-replaced by `_`. meta.commit holds the full commit hash and meta.tag the REF
-when it names a tag. A failed REF leaves its old dump as it was; the other REFs
+<dumps>/registry_<label>.json, where <dumps> is the project's `dumps` folder.
+REF is a tag, a branch, an expression such as HEAD~1, or commit:HASH; a bare
+hash is refused. <label> is REF (the hash for commit:) with other characters
+than letters, digits, `_`, `.` and `-` replaced by `_`; a tag changed that way
+also gets a hash of its name. meta.commit holds the full commit hash and
+meta.tag the tag name when REF names one. A failed REF leaves its old dump as it was; the other REFs
 still run.
 
 Exit codes: 130 interrupted, else 70 a tool error, else the first of 2
@@ -15,7 +17,6 @@ error, before any REF runs.
 
 import argparse
 import os
-import re
 import shutil
 import sys
 
@@ -23,13 +24,10 @@ import devkit_compat
 import devkit_fixture
 import devkit_run as dr
 import paths
+import releases
 
 SUITE = "dump"
 USAGE = "devkit migration dump [--game-repo DIR] [options] REF..."
-# dump.lua accepts no longer label.
-LABEL_MAX = 64
-
-
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
         raise dr.UsageError(message)
@@ -38,12 +36,12 @@ class _Parser(argparse.ArgumentParser):
 def build_parser():
     ap = _Parser(prog="devkit migration dump", usage=USAGE, description=__doc__,
                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("refs", metavar="REF", nargs="*", help="branch, tag or commit; HEAD included")
+    ap.add_argument("refs", metavar="REF", nargs="*", help="tag, branch, HEAD or commit:HASH")
     ap.add_argument("--timeout", type=int, default=dr.DEFAULT_TIMEOUT, metavar="SEC",
                     help="server limit per REF, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)"
                     % ", ".join(devkit_compat.available()))
-    ap.add_argument("--out", metavar="DIR", help="run logs (default $TMPDIR/devkit_out)")
+    ap.add_argument("--out", metavar="DIR", help="run logs (default $TMPDIR/devkit_out/<game>)")
     ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
@@ -53,9 +51,6 @@ def parse_args(argv):
     args = build_parser().parse_args(list(argv))
     if not args.refs:
         raise dr.UsageError("missing REF")
-    for ref in args.refs:
-        if not dr.REF_RE.match(ref):
-            raise dr.UsageError("bad ref: %s" % ref)
     if args.compat is not None:
         try:
             args.compat = ",".join(devkit_compat.parse(args.compat))
@@ -66,24 +61,19 @@ def parse_args(argv):
     return args
 
 
-def label_of(ref):
-    return re.sub(r"[^A-Za-z0-9_.-]", "_", ref)[:LABEL_MAX]
-
-
 def resolve(game_repo, refs, git_fn):
-    """Return [(ref, label, tag, commit)]; raise UsageError before any run."""
+    """Return [(ref, label, tag, commit, git ref)]; raise UsageError before any run."""
     found, labels = [], {}
     for ref in dict.fromkeys(refs):
-        label = label_of(ref)
-        if label in labels:
-            raise dr.UsageError("%s and %s would both write registry_%s.json" % (labels[label], ref, label))
-        labels[label] = ref
-        rc, out = git_fn(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
-        if rc != 0:
-            raise dr.UsageError(dr.unknown_ref_text(ref))
-        commit = out.strip().splitlines()[-1]
-        is_tag = git_fn(game_repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref)[0] == 0
-        found.append((ref, label, ref if is_tag else "", commit))
+        try:
+            git_ref, tag, commit, label = releases.resolve_ref(ref, lambda *a: git_fn(game_repo, *a))
+        except releases.RefError as e:
+            raise dr.UsageError(str(e))
+        same = (tag or git_ref, commit)  # one thing, typed twice
+        if label in labels and labels[label][1:] != same:
+            raise dr.UsageError("%s and %s would both write registry_%s.json" % (labels[label][0], ref, label))
+        labels.setdefault(label, (ref,) + same)
+        found.append((ref, label, tag, commit, git_ref))
     return found
 
 
@@ -106,10 +96,10 @@ def store(source, target):
 
 def dump_ref(game_repo, item, out_dir, project, args, env, run_fn):
     """Dump one resolved ref; print its line and return the exit code."""
-    ref, label, tag, commit = item
-    res = run_fn(game_repo, ref, SUITE, timeout=args.timeout, out_dir=out_dir,
+    ref, label, tag, commit, git_ref = item
+    res = run_fn(game_repo, git_ref, SUITE, timeout=args.timeout, out_dir=out_dir,
                  env=suite_env(env, label, tag, commit), project=project)
-    stem = dr.safe_stem(ref, SUITE)
+    stem = dr.safe_stem(git_ref, SUITE)
     name = "registry_%s.json" % label
     source = os.path.join(out_dir, stem + ".files", name)
     if res["outcome"] == "ok" and not os.path.isfile(source):
@@ -139,10 +129,12 @@ def main(argv, game_repo=None, run_fn=dr.run, git_fn=dr.git, env=None, project=N
         game_repo = os.path.abspath(paths.resolve_game_repo(game_repo))
         items = resolve(game_repo, args.refs, git_fn)
         project = project or paths.load(game_repo=game_repo)
-        out_dir = os.path.abspath(args.out or dr.default_out_dir())
+        out_dir = os.path.abspath(args.out or dr.default_out_dir(game_repo))
         restore = dr.install_handlers()
         dr.sweep_stale(game_repo, git_fn)
-        codes = [dump_ref(game_repo, item, out_dir, project, args, env, run_fn) for item in items]
+        once = {item[1]: item for item in reversed(items)}  # one run per label
+        codes = [dump_ref(game_repo, item, out_dir, project, args, env, run_fn)
+                 for item in items if once[item[1]] is item]
     except SystemExit as e:  # --help
         return e.code
     except dr.UsageError as e:

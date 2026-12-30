@@ -449,10 +449,10 @@ def check_dump(data):
         raise ValueError("not a /dump_registry file (need 'nodes' and 'lbms')")
 
 
-def load_dumps(paths, keep_order):
+def load_dumps(paths, keep_order, game_repo=None):
     """Load and order dumps by label. Each gets `_label` (also `_short`). Returns (dumps, why order was kept)."""
     try:
-        dumps, why = dumplib.load_ordered(paths, keep_order, check_dump)
+        dumps, why = dumplib.load_ordered(paths, keep_order, check_dump, game_repo)
     except dumplib.DumpError as err:
         die(str(err))
     for d in dumps:
@@ -1026,7 +1026,7 @@ def main(argv=None):
     args.skip = set(SKIP_DIRS) | set(args.exclude)
     if args.include_tests:
         args.skip -= {"tests", "test", "spec", "lua_ls"}
-    dumps, args.order_note = load_dumps(args.dumps, args.keep_order)
+    dumps, args.order_note = load_dumps(args.dumps, args.keep_order, args.game_repo)
     args.manifests = None if args.no_manifests else manifest.find_manifests(args.game_repo)
     args.entries = [] if args.no_manifests else bake.with_managed(args.game_repo, manifest.active(args.manifests, args.gates_on))
 

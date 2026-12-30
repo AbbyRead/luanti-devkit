@@ -22,7 +22,7 @@ passed (use it to fit one bash call; re-run to continue). A tool failure
 --timeout SEC is the server limit per ref, with the range of `devkit run`
 (10..270, default 200); a value outside it is a usage error before any ref runs.
 
-Records and worlds go to --out DIR (default $TMPDIR/devkit_out/scan). The former
+Records and worlds go to --out DIR (default $TMPDIR/devkit_out/<game>/scan). The former
 default, $TMPDIR/world_scan, is not read: pass it to --out to use older records.
 
 Each record stores in `compat` the shims of $DEVKIT_COMPAT that its pass ran
@@ -800,8 +800,12 @@ def build_index_json(game_repo, out, luanti=None, window=None):
 
 
 def add_common(p):
-    p.add_argument("--out", metavar="DIR", default=os.path.join(devkit_run.default_out_dir(), "scan"),
-                   help="records and worlds (default $TMPDIR/devkit_out/scan)")
+    p.add_argument("--out", metavar="DIR", help="records and worlds (default $TMPDIR/devkit_out/<game>/scan)")
+
+
+def scan_out(out, game_repo):
+    """OUT made absolute, else the game's default scan folder."""
+    return os.path.abspath(out or os.path.join(devkit_run.default_out_dir(game_repo), "scan"))
 
 
 def settle_arg(text):
@@ -876,7 +880,7 @@ def index_main(argv, game_repo):
         print("devkit scan index: --luanti: %s" % e, file=sys.stderr)
         return devkit_run.EXIT["usage"]
     build = build_index_json if args.json else build_index
-    text = build(os.path.abspath(game_repo or os.getcwd()), os.path.abspath(args.out), luanti, args.window)
+    text = build(os.path.abspath(game_repo or os.getcwd()), scan_out(args.out, game_repo), luanti, args.window)
     if args.file:
         with open(args.file, "w", encoding="utf-8") as f:
             f.write(text)
@@ -911,7 +915,7 @@ def main(argv=None, game_repo=None):
 def command(args, game_repo, stop):
     """Carry out a parsed scan or dry run; return the exit code."""
     game_repo = os.path.abspath(game_repo or os.getcwd())
-    out = os.path.abspath(args.out)
+    out = scan_out(args.out, game_repo)
     if args.refs:
         problem = bad_ref_text(game_repo, args.refs)
         # A group signal kills the check's `git` too: report the interrupt instead.

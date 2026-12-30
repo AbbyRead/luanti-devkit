@@ -524,6 +524,9 @@ def run(game_repo, args):
         flag = server_flag(binary)
         engine = dr.run_outcome.engine_note(dr.run_outcome.binary_engine(binary))
         subfolders = ("games", "worlds")
+        if args.freeze:
+            print("devkit release: warning: building with the world frozen, so late errors may be "
+                  "missed; test a ref with `devkit run REF`", file=sys.stderr, flush=True)
     for sub in subfolders:
         os.makedirs(os.path.join(into, sub), exist_ok=True)
 

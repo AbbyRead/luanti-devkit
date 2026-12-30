@@ -13,6 +13,7 @@
 # the path). Exit: 0 all runs produced a result, 1 a run failed, 2 setup failed
 # (also: a release world that could not be made).
 # The baked games copy the mod from $MIGRATE_SRC, else <mods_dir>/migrate of GAME_DIR.
+# Without either, the runs that load migrate are skipped and named.
 # Env as in run.sh (LUANTI_BIN, MIGRATE_HEADLESS_PORT, TMPDIR).
 set -u
 
@@ -127,21 +128,36 @@ bake() {
     fi
     echo "$1: exit $rc, world $run/world"
 }
+# OUT may be reused: drop what this run might not write again.
+rm -f "$OUT"/baked_with.json "$OUT"/baked_both.json "$OUT"/baked_both_strict.json "$OUT/skipped_migrate.json"
 bake baked_without 0 0
-bake baked_with 1 0
-bake baked_both 1 1 0
-bake baked_both_strict 1 1 1
+# A MIGRATE_SRC that does not exist stays an error.
+if [ -n "${MIGRATE_SRC:-}" ] || [ -d "$MOD" ]; then
+    bake baked_with 1 0
+    bake baked_both 1 1 0
+    bake baked_both_strict 1 1 1
+else
+    "$PY" "$TOOLS/probe_report.py" --skip-result "$OUT/skipped_migrate.json" 12 \
+        "no migrate mod at $MOD, so no run loaded it (set MIGRATE_SRC)" \
+        p12_with_migrate_ok p12_duplicate_manifest p12_duplicate_manifest_strict_aborts || FAILED=1
+fi
 
 WORLDS_RC=0
+REPLAYS=0
 if [ ${#BARE[@]} -eq 0 ]; then
     GAME_REPO=$(P game_repo) || die "cannot resolve the game repo"
     "$PY" "$HERE/worlds.py" --game-repo "$GAME_REPO" ${PICK[@]+"${PICK[@]}"} >"$OUT/worlds.tsv" || WORLDS_RC=$?
     while IFS=$'\t' read -r tag dir; do
-        [ -z "$tag" ] || step "replay_$tag" "$dir" replay
+        [ -z "$tag" ] || { step "replay_$tag" "$dir" replay; REPLAYS=$((REPLAYS + 1)); }
     done <"$OUT/worlds.tsv"
 fi
 
 "$PY" "$TOOLS/probe_report.py" "$OUT" --game "$GAME" --out "$REPORT" || FAILED=1
+if [ ${#BARE[@]} -ne 0 ]; then
+    echo "not checked: legacy world replay: --bare"
+elif [ "$REPLAYS" -eq 0 ]; then
+    echo "not checked: legacy world replay: no release world (needs version tags, or --worlds)"
+fi
 echo "results: $OUT"
 [ "$WORLDS_RC" -eq 0 ] || exit "$WORLDS_RC"
 exit "$FAILED"

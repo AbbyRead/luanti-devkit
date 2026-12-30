@@ -63,10 +63,10 @@ def check_dump(data):
         raise ValueError("not a /dump_registry file (no 'nodes' table)")
 
 
-def load_all(paths, keep_order):
+def load_all(paths, keep_order, game_repo=None):
     """Load, validate and order the dumps. Return (dumps, why the given order was kept)."""
     try:
-        return dumplib.load_ordered(paths, keep_order, check_dump)
+        return dumplib.load_ordered(paths, keep_order, check_dump, game_repo)
     except dumplib.DumpError as err:
         fail(str(err))
 
@@ -554,7 +554,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     args.game_repo = paths.resolve_game_repo(args.game_repo)
 
-    dumps, why = load_all(args.dumps, args.keep_order)
+    dumps, why = load_all(args.dumps, args.keep_order, args.game_repo)
     if len(dumps) < 2:
         fail("need at least two dumps (or a directory holding them), got %d" % len(dumps))
     entries = []

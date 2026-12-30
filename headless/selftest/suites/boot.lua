@@ -1,4 +1,6 @@
 -- Suite boot: the game started, counts of registered things, log problems.
+-- The checks run once the server has been up for devkit_selftest_run_seconds
+-- (default 2), so that late errors are seen.
 
 local function count(t)
     local n = 0
@@ -17,8 +19,9 @@ local function type_count(kind)
 end
 
 local LIST_CAP = 100
+local DEFAULT_RUN_SECONDS = 2
 
-return function(ctx)
+local function check(ctx)
     local errs, warns = {}, {}
     local n_err, n_warn = 0, 0
     for _, line in ipairs(ctx.read_log()) do
@@ -69,4 +72,17 @@ return function(ctx)
             },
             mods = mods,
         }
+end
+
+return function(ctx)
+    local seconds = tonumber(core.settings:get("devkit_selftest_run_seconds")) or DEFAULT_RUN_SECONDS
+    core.after(math.max(0, seconds - core.get_server_uptime()), function()
+        local ran, ok, results = xpcall(check, debug.traceback, ctx)
+        if not ran then
+            ctx.fail(ok)
+            return ctx.finish(false)
+        end
+        ctx.finish(ok, results)
+    end)
+    return "async"
 end

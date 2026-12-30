@@ -7,7 +7,7 @@ RESULT_DIR holds synthetic_build.json, synthetic_verify.json,
 synthetic_heal.json and replay_<TAG>.json (written by headless/probe.sh).
 Verdict per probe: FAIL when any observation is false, UNKNOWN when a
 required observation is missing or was not exercised, else PASS.
-Exit status: 0 report written, 2 no usable results.
+Exit status: 0 report written, 1 written but a run had errors, 2 no usable results.
 """
 
 import argparse
@@ -207,6 +207,34 @@ def abort_result(log_path, out_path):
     return 0 if ok else 1
 
 
+def skip_result(out_path, probe, why, keys):
+    """Write observations for runs that cannot happen, so the report says why."""
+    obs = [{"probe": probe, "key": key, "ok": None, "evidence": why} for key in keys]
+    data = {"suite": "probe", "engine": None, "results": {"observations": obs}}
+    with open(out_path, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    return 0
+
+
+def not_checked(obs, verdict):
+    """Console lines for what no run observed, grouped by probe and reason."""
+    groups = {}
+    for probe, key, ok, ev, _ in obs:
+        if ok is None:
+            keys = groups.setdefault((probe, ev), [])
+            if key not in keys:
+                keys.append(key)
+    lines = []
+    for (probe, ev), keys in sorted(groups.items()):
+        more = " (+%d more)" % (len(keys) - 3) if len(keys) > 3 else ""
+        lines.append("probe %d: %s%s: %s" % (probe, ", ".join(keys[:3]), more, ev))
+    for probe, (_, why) in sorted(verdict.items()):
+        absent = [r[len("missing "):] for r in why if r.startswith("missing ")]
+        if absent:
+            lines.append("probe %d: %s: no run recorded it" % (probe, ", ".join(absent)))
+    return [ascii_only(line) for line in lines]
+
+
 def main(argv=None):
     if argv is None:
         argv = sys.argv[1:]
@@ -215,6 +243,11 @@ def main(argv=None):
             print("usage: probe_report.py --abort-result LOG OUT_JSON", file=sys.stderr)
             return 2
         return abort_result(argv[1], argv[2])
+    if argv and argv[0] == "--skip-result":
+        if len(argv) < 5:
+            print("usage: probe_report.py --skip-result OUT_JSON PROBE WHY KEY...", file=sys.stderr)
+            return 2
+        return skip_result(argv[1], int(argv[2]), argv[3], argv[4:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("result_dir")
     ap.add_argument("--game")
@@ -232,8 +265,13 @@ def main(argv=None):
         f.write(text)
     for probe in PROBES:
         print("probe %d: %s" % (probe, LABEL[verdict[probe][0]]))
+    for line in not_checked(obs, verdict):
+        print("not checked: " + line)
+    failed = [(name, data["errors"][0]) for name, data in sorted(runs.items()) if data.get("errors")]
+    for name, err in failed:
+        print("run failed: %s: %s" % (name, ascii_only(str(err).split("\n")[0])))
     print("wrote " + args.out)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

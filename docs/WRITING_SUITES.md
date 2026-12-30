@@ -45,6 +45,9 @@ suite runs once, after mods have loaded and the area around 0,0,0 was emerged.
   `ok`; compute that yourself. When `ok` is not `true` and there are no errors,
   the reason lists every check that is not `true` (`unknown` if all are).
 - A Lua error in the suite is recorded as an error (`unsupported`).
+- `results.not_checked`, a list of `"what: why"` strings, is printed as
+  `not checked:` lines. Set `results.nothing_checked = true` when nothing was
+  checked, so a pass does not read as a plain one.
 - To finish later, return `"async"` and call `ctx.finish(ok, results)`. The
   first call wins. If none comes, a watchdog records `timeout` shortly before
   `--timeout`. A loop that never yields is killed instead: `unbootable [hang]`.

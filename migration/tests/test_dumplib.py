@@ -25,8 +25,8 @@ def dump(label=None, game_version=None):
 
 class OrderTest(unittest.TestCase):
     def order(self, labels, **kw):
-        idx, why = dumplib.order_labels(labels, **kw)
-        return [labels[i] for i in idx], why
+        got, why = dumplib._order([(l, l + ".json", {}) for l in labels], kw.get("keep_order", False), None)
+        return [l for l, _ in got], why
 
     def test_numeric_not_lexical(self):
         got, why = self.order(["3", "2.1", "HEAD", "1", "2", "2.10", "2.9"])
@@ -50,9 +50,9 @@ class OrderTest(unittest.TestCase):
         self.assertEqual(why, "--keep-order")
 
     def test_is_versioned(self):
-        for ok in ("1", "2.1", "HEAD", "head", "1.2.3"):
+        for ok in ("1", "v1", "v1.0", "2.1", "HEAD", "head", "1.2.3"):
             self.assertTrue(dumplib.is_versioned(ok), ok)
-        for bad in ("dev", "old", "2-rc1", "v2", "", "2."):
+        for bad in ("dev", "old", "2-rc1", "1234", "20240101", "", "2."):
             self.assertFalse(dumplib.is_versioned(bad), bad)
 
 

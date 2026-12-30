@@ -52,7 +52,7 @@ def default_tags(game_repo, dumps):
         fail(str(err))
     if unparsed:
         sys.stderr.write("fixture_names: %s\n" % releases.warn_text(unparsed))
-    missing = [t for t in tags if not os.path.isfile(dumplib.dump_path(dumps, t))]
+    missing = [t for t in tags if not os.path.isfile(dumplib.dump_path(dumps, releases.file_label(t)))]
     if missing:
         sys.stderr.write("fixture_names: no dump, skipped: %s\n" % ", ".join(missing))
     return [t for t in tags if t not in missing]
@@ -100,6 +100,8 @@ def main(argv=None):
     tags = args.tags or default_tags(args.game_repo, args.dumps)
     if not tags:
         fail("no version tag with a dump in %s" % args.dumps)
+    # File names; HEAD is a ref, not a tag, and keeps its name.
+    tags = [t if dumplib.is_head(t) else releases.file_label(t) for t in tags]
     head = history_names.load_snapshot(args.head)
     declared = history_names.declarations(args.game_repo, args.gates_on, args.no_manifests)
     os.makedirs(args.out_dir, exist_ok=True)

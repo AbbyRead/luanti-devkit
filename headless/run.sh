@@ -200,6 +200,19 @@ if [ "$PRISTINE" != "-" ]; then
     [ -n "$(tail -c1 "$WORLD/world.mt")" ] && echo >>"$WORLD/world.mt"
     echo "gameid = $GAMEID" >>"$WORLD/world.mt"
     echo "load_mod_devkit_selftest = true" >>"$WORLD/world.mt"
+    # A release world saves its freeze in mod storage, so it stays frozen here.
+    if [ -f "$WORLD/worldmods/showcase/freeze.lua" ] && [ -f "$WORLD/mod_storage.sqlite" ]; then
+        "$PY" - "$WORLD/mod_storage.sqlite" <<'EOP'
+import sqlite3
+import sys
+
+query = "select value from entries where modname = 'showcase' and key = ?"
+row = sqlite3.connect(sys.argv[1]).execute(query, (b"frozen",)).fetchone()
+if row and row[0] in (b"1", "1"):
+    print("run.sh: warning: this world is frozen, so late errors in ABMs, node timers, "
+          "liquids and falling nodes may be missed", file=sys.stderr)
+EOP
+    fi
 else
     cat >"$WORLD/world.mt" <<EOW
 gameid = $GAMEID

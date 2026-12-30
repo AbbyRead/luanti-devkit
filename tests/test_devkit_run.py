@@ -7,6 +7,7 @@ import os
 import shutil
 import signal
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -31,6 +32,9 @@ class FakeGit:
 
     def __call__(self, game_repo, *argv):
         self.calls.append(argv)
+        if argv[0] == "show-ref":
+            name = argv[-1][len("refs/tags/"):]
+            return (0 if name in self.refs and name != "HEAD" else 1), ""
         if argv[0] == "rev-parse":
             ref = argv[-1].split("^")[0]
             return (0, "abc123\n") if ref in self.refs else (1, "")
@@ -404,6 +408,20 @@ class OutcomeTest(Base):
         self.assertIn("cannot check out", self.saved()["reason"])
 
 
+class UncommittedTest(unittest.TestCase):
+    def check(self, head, status, commit="abc"):
+        def git_fn(repo, *argv):
+            return (0, head + "\n") if argv[0] == "rev-parse" else (0, status)
+        return dr.has_uncommitted("/g", commit, git_fn)
+
+    def test_only_the_checked_out_commit_with_changes(self):
+        self.assertTrue(self.check("abc", " M f\n"))
+        self.assertTrue(self.check("abc", "?? new\n"))
+        self.assertFalse(self.check("abc", ""))
+        self.assertFalse(self.check("abc", "warning: x\n"))
+        self.assertFalse(self.check("def", " M f\n"))
+
+
 class RunTxtTest(Base):
     def lines(self):
         with open(os.path.join(self.out, "v1.census.run.txt"), encoding="utf-8") as f:
@@ -459,6 +477,31 @@ class StaleOutputTest(Base):
         self.assertLessEqual(set(others), set(self.left()))
 
 
+class DefaultOutDirTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        patch = mock.patch.object(tempfile, "gettempdir", return_value="/t")
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def game(self, folder, conf=None):
+        path = os.path.join(self.tmp, folder)
+        os.makedirs(path)
+        if conf is not None:
+            with open(os.path.join(path, "game.conf"), "w") as f:
+                f.write(conf)
+        return path
+
+    def test_each_game_gets_its_own_folder(self):
+        for folder, conf, want in (("a", "name = alpha\n", "alpha"), ("b", "name = beta\n", "beta"),
+                                   ("no conf", None, "no_conf"), ("c", "name = ..\n", "_"),
+                                   ("d", "name = x/y\n", "x_y")):
+            with self.subTest(folder=folder):
+                self.assertEqual(dr.default_out_dir(self.game(folder, conf)), os.path.join("/t", "devkit_out", want))
+
+
 class RunShMarkerTest(unittest.TestCase):
     """The real run.sh, stopped before it can launch anything."""
 
@@ -503,6 +546,24 @@ class RunShMarkerTest(unittest.TestCase):
             self.assertEqual((row["kind"], row["engine"]), ("setup", "5.17.0"), out)
         rc, out = self.run_sh(self.game, "-", "boot", "20", binary=self.broken)
         self.assertEqual(ro_classify(out)["engine"], "unknown")
+
+    def test_frozen_release_world_warns(self):
+        fake = os.path.join(self.tmp.name, "server")
+        script(fake, "exit 0\n")
+        world = os.path.join(self.tmp.name, "world")
+        os.makedirs(os.path.join(world, "worldmods", "showcase"))
+        for name in ("world.mt", os.path.join("worldmods", "showcase", "freeze.lua")):
+            open(os.path.join(world, name), "w").close()
+        db = sqlite3.connect(os.path.join(world, "mod_storage.sqlite"))
+        self.addCleanup(db.close)
+        db.execute("create table entries (modname text, key blob, value blob)")
+        db.execute("insert into entries values ('showcase', ?, ?)", (b"frozen", b"1"))
+        db.commit()
+        for value, frozen in ((b"1", True), (b"0", False)):
+            db.execute("update entries set value = ?", (value,))
+            db.commit()
+            _, out = self.run_sh(self.game, world, "boot", "20", binary=fake)
+            self.assertEqual("warning: this world is frozen" in out, frozen, out)
 
     def test_bad_arguments_print_no_marker(self):
         rc, out = self.run_sh(self.game, "-", "no_such_suite", "20", binary=self.broken)
@@ -636,6 +697,11 @@ class SweepStaleTest(unittest.TestCase):
 
 
 class InjectionTest(Base):
+    def test_runner_warnings_reach_the_result(self):
+        ex = FakeExec(raw="run.sh: warning: this world is frozen\n")
+        res, _ = self.go(ex)
+        self.assertEqual(res["warnings"], ["warning: this world is frozen"])
+
     def test_passthrough_args_and_conf(self):
         ex = FakeExec({"ok": True})
         ex.env = None

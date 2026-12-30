@@ -5,6 +5,9 @@
 -- reports/engine_probes.md. This suite only records observations
 -- { probe, key, ok, evidence }: ok = true / false / nil (nil = not exercised).
 -- Async: waits for forceloaded blocks to activate.
+-- Without the setting (a lone `devkit run REF probe`) the phase is "single":
+-- verify registrations on a fresh world, saved-world observations left unrecorded.
+-- No migrate mod needed. results.not_checked names what a run could not observe.
 
 local D = rawget(_G, "migrate_probe_defs")
 
@@ -51,8 +54,27 @@ local function final_name(name)
     return name
 end
 
-local function new_obs(results)
-    return function(probe, k, ok, evidence)
+-- Observations that read what the build run saved.
+local NEEDS_SAVED = {
+    p1_node_inventory = true, p1_detached_inventory = true, p2_node_alias = true,
+    p2_unknown_kept = true, p3_alias_lbm_fires = true, p4_saved_node_keeps_name = true,
+    p5_map_load = true, p5_inventory_stack = true, p5_item_entity_loaded = true,
+    p6_fires_for_older_blocks = true, p7_group_lbm_fires = true, p8_node_persists = true,
+    p8_entity_persists = true, p9_first_alias_wins = true,
+    p11_lbm_fires_on_migration_node = true, p11_action_converts = true,
+}
+
+local function new_obs(results, single)
+    local skipped = {}
+    local function obs(probe, k, ok, evidence)
+        if single and NEEDS_SAVED[k] then
+            skipped[#skipped + 1] = k
+            return
+        end
+        if ok == nil then
+            results.not_checked = results.not_checked or {}
+            table.insert(results.not_checked, k .. ": " .. evidence)
+        end
         results.observations[#results.observations + 1] = {
             probe = probe,
             key = k,
@@ -60,6 +82,7 @@ local function new_obs(results)
             evidence = evidence,
         }
     end
+    return obs, skipped
 end
 
 -- Run fn later; a Lua error fails the suite at once instead of waiting for the watchdog.
@@ -146,7 +169,7 @@ local function find_entities(name_or_fn)
     return found
 end
 
-local function check_world(ctx, results, obs)
+local function check_world(ctx, results, obs, skipped)
     local phase = D.phase
     core.forceload_block(BLOCK, true)
     wait_then(4, function()
@@ -354,6 +377,15 @@ local function check_world(ctx, results, obs)
         obs(11, "p11_action_converts", mn == "migrate_probe:new_node",
             "after the LBM replaced it with set_node the position reads " .. mn)
 
+        if phase == "single" then
+            results.not_checked = results.not_checked or {}
+            table.insert(results.not_checked, "need a world saved by an earlier run: " .. table.concat(skipped, ", "))
+            table.insert(results.not_checked, "need later runs: p2_unknown_heals, p6_not_refired, "
+                .. "p11_conversion_persists, probe 10 (duplicate LBM names)")
+            table.insert(results.not_checked, "probe 12 (baked compat) and world replay: need their own games")
+            table.insert(results.not_checked, "all of the above: run `devkit migration verify probe`")
+        end
+
         -- Mark the block modified so it is saved again (keeps the unknown
         -- node's name in the file for the heal run).
         core.set_node(POS.marker, { name = "migrate_probe:floor" })
@@ -374,11 +406,13 @@ local function replay(ctx, results, obs)
         ctx.fail("fixture_manifest.json missing or invalid")
         return false, results
     end
+    -- An empty list is saved as null.
+    local nodes = manifest.nodes or {}
     local G = D.game
     local drift = G.known_drift or {}
     local seen = {}
     local once_count, alias_count = 0, 0
-    for _, n in ipairs(manifest.nodes) do
+    for _, n in ipairs(nodes) do
         local b = { x = math.floor(n.pos.x / 16), y = math.floor(n.pos.y / 16), z = math.floor(n.pos.z / 16) }
         local k = key(b)
         if not seen[k] then
@@ -395,7 +429,7 @@ local function replay(ctx, results, obs)
         end
         -- Probe 2 with real names: every legacy node reads as its HEAD target.
         local total, good, bad = 0, 0, {}
-        for _, n in ipairs(manifest.nodes) do
+        for _, n in ipairs(nodes) do
             if n.role == "legacy" then
                 total = total + 1
                 local want = final_name(n.name)
@@ -545,12 +579,12 @@ return function(ctx)
         return false, results
     end
     current_ctx = ctx
-    local obs = new_obs(results)
+    local obs, skipped = new_obs(results, D.phase == "single")
     results.checks.defs_loaded = true
     if D.phase == "build" then
         build(ctx, results)
-    elseif D.phase == "verify" or D.phase == "heal" or D.phase == "dup_lbm" then
-        check_world(ctx, results, obs)
+    elseif D.phase == "single" or D.phase == "verify" or D.phase == "heal" or D.phase == "dup_lbm" then
+        check_world(ctx, results, obs, skipped)
     elseif D.phase == "baked" then
         wait_then(1, function()
             baked(ctx, results, obs)

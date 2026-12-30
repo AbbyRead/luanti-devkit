@@ -27,7 +27,9 @@ local function count(t)
 end
 
 return function(ctx)
-    local label = setting("devkit_dump_label") or setting("devkit_selftest_label") or "dev"
+    -- run.sh takes its label from git describe; a tag may hold "/" or "+".
+    local fallback = (setting("devkit_selftest_label") or "dev"):gsub("[^%w_.%-]", "_"):sub(1, 64)
+    local label = setting("devkit_dump_label") or fallback
     if not label:match("^[%w_.%-]+$") then
         ctx.fail("bad label: " .. label)
         return false, {}

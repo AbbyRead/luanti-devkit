@@ -38,7 +38,7 @@ class Ctx:
             fail("dump directory not found: %s; %s" % (dumps, history_names.DUMP_HINT))
         self.game_repo = game_repo
         self.dumps = dumps
-        self.snaps = history_names.load_snapshots(dumps)
+        self.snaps = history_names.load_snapshots(dumps, game_repo)
         self.head = self.snaps[-1]
         self.recs, _ = history_names.collect(self.snaps)
         self.manifests = manifest.find_manifests(game_repo)

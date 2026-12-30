@@ -652,12 +652,13 @@ class DefaultsTest(unittest.TestCase):
 
     def test_out_defaults_under_the_run_folder(self):
         with mock.patch.object(tempfile, "gettempdir", return_value="/t"):
-            want = os.path.join(ws.devkit_run.default_out_dir(), "scan")
-            self.assertEqual(want, os.path.join("/t", "devkit_out", "scan"))
-            self.assertEqual(ws.scan_parser().parse_args([]).out, want)
+            want = os.path.join(ws.devkit_run.default_out_dir("."), "scan")
+            game = os.path.basename(os.getcwd())
+            self.assertEqual(want, os.path.join("/t", "devkit_out", game, "scan"))
+            self.assertEqual(ws.scan_out(None, "."), want)
             with mock.patch.object(ws, "build_index", return_value="") as build:
                 self.assertEqual(ws.index_main([], "."), 0)
-            self.assertEqual(build.call_args[0][1], os.path.abspath(want))
+            self.assertEqual(build.call_args[0][1], want)
 
 
 class UnknownRefTest(unittest.TestCase):

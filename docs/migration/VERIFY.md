@@ -26,12 +26,34 @@ The suites are in `headless/devkit_suites/` (`load` is in
 
 | Suite | Result |
 | --- | --- |
-| `boot_migrate` | `boot` plus a finished `migrate` with 0 errors. |
+| `boot_migrate` | `boot`, plus a finished `migrate` with 0 errors and the [baked mod](#without-the-mod), when present. |
 | `boot_ported` | The same with `migrate_ported_manifests = true`; needs a game without the baked mod. |
 | `load` | With `migrate` present it also checks stubs, dropped names and failure cases. |
 | `migrate_status` | `/migrate_status` and `/migrate_lookup` in the engine; chat delivery is not covered. |
-| `retire_textures` | Each texture of an inert stand-in exists in some mod. `shadowed` lists names several mods provide. |
+| `retire_textures` | Each texture of an inert stand-in (live or baked) exists in some mod; engine placeholders are assumed. `shadowed` lists names several mods provide. |
 | `probe` | Engine assumptions of the mod's `docs/MIGRATE_API_DESIGN.md` section 11. |
+
+### Without the Mod
+
+A baked game needs no `migrate`. `textures` checks its stand-ins. `probe` skips
+the runs that load `migrate` (probe 12 is then UNKNOWN) unless `MIGRATE_SRC`
+names it. A lone `devkit run REF probe` records only what one fresh world shows.
+`not checked:` lines name what was left out and why. The legacy world replay
+places only names HEAD no longer registers, so stand-ins are not replayed.
+
+`boot_migrate` checks a baked mod, with or without `migrate`:
+
+| Check | Passes when |
+| --- | --- |
+| `baked_one_mod` | Only one mod holds `migrate_baked.lua`. |
+| `baked_marker_valid` | The marker loads and has the expected keys and types. |
+| `baked_names_registered` | Each marker name is an alias, item or entity. |
+| `baked_aliases_resolve` | Each baked alias leads to a registered item. |
+| `baked_lbms_registered` | Each marker LBM is registered. |
+
+A check with nothing to look at is left out. `not checked:` also covers names
+behind a setting that is off, item converter names (they register nothing) and
+old-world conversion. Whether the bake still matches its manifests is not checked.
 
 Game suites, server config, adapter and replay worlds come from the project's
 `headless_*` paths; a game suite of the same name wins. To write one, see

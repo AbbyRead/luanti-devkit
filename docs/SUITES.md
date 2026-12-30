@@ -6,10 +6,10 @@
 
 | Suite | Purpose |
 | --- | --- |
-| `boot` | Boots; counts registrations and log problems. |
+| `boot` | Boots and [keeps running](#late-errors); counts registrations and log problems. |
 | `dump` | Registry dump (see [gotchas](TROUBLESHOOTING.md#gotchas)). |
 | `devkit_probe` | Which devkit helpers work on this ref. Fails unless every section is ok: checks `api`, `dump_extra`, `grid`, `emerge`, `swap`. Without `devkit_probe_data.lua` no degraded variants run, which is not a failure. |
-| `census` | Places nodes, records which get inventories. Arg: `all` (see below). `results.meta`: `devkit_version`, `accessibility_rule` (the rule used: the dump's `player_accessible`), `scope` (`default` or `all`). |
+| `census` | Places nodes, records which get inventories. Arg: `all` (see below). A game with no inventory nodes passes with `counts.with_inventory` = 0. `results.meta`: `devkit_version`, `accessibility_rule` (the rule used: the dump's `player_accessible`), `scope` (`default` or `all`). |
 | `world_grid` | Fills a world with nodes and summarizes. |
 | `mapgen` | Generates sample areas with a real mapgen (`v7`, fixed seed); counts biomes and nodes. Args: `samples=N`, `spacing=N`. |
 | `crusher` | Multi-output crushing checks. |
@@ -101,6 +101,19 @@ folder. Without one, those checks are skipped. See
 | `entity_setup` | By entity name: `at` (position), `velocity`, `make(pos)` returning staticdata. |
 | `known_drift` | Node names the game itself changes on load: `old = new`. |
 | `entity_drift` | Entities that consume themselves on activation: `name = reason`. |
+
+## Late Errors
+
+`boot` checks the log once the server has been up for 2 s, so a `core.after`
+job that fails soon after start is seen. A crash in that time is `unbootable`
+`[crash]`, as there is no result yet. To change the time:
+
+    DEVKIT_HEADLESS_CONF='devkit_selftest_run_seconds = 10' devkit run HEAD
+
+Keep it well under `--timeout`. A run has no players, so ABMs and node timers
+only run in forceloaded blocks. A `--from-world` release world that is still
+frozen stops them, and liquids and falling nodes, and the run warns.
+`boot_migrate` and `boot_ported` do not wait.
 
 ## Suites That Need a Mod
 

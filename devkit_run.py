@@ -5,13 +5,15 @@
                [--from-world DIR] REF [SUITE] [ARGS...] [-- ARGS...]
 
 REF is checked out as a throwaway `git worktree` (the working tree is never
-touched, a dirty tree is fine). Submodules are filled from local clones, without
+touched, a dirty tree is fine). Uncommitted changes are not tested; a note says
+so when REF is the checked-out commit. Submodules are filled from local clones, without
 network access; a missing commit is exit 70. run.sh injects the devkit, dump module and
 suites into a fresh world and runs the server under `timeout`. ARGS reach the
 suite as `ctx.args` (list of words). SUITE defaults to `boot`. After REF, a word
 that starts with `-` is never a suite name: it is a usage error unless it
 follows `--`; the `--` itself is not passed. Results are copied to DIR (default
-$TMPDIR/devkit_out) as `<ref>.<suite>.{result.json,log.txt,console.txt,
+$TMPDIR/devkit_out/<game>, where <game> is the `name` in game.conf, else the
+repo's folder name) as `<ref>.<suite>.{result.json,log.txt,console.txt,
 run.txt,outcome.json}`; files the suite wrote in the world root (a registry
 dump, fixture_manifest.json, ...) go to `<ref>.<suite>.files/`. A rerun first
 deletes these outputs of the same REF and SUITE. A suite whose
@@ -80,9 +82,12 @@ REF_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./~^@{}-]*$")
 UNKNOWN_REF_HINT = "see `git tag` / `git branch -a`"
 
 
-def default_out_dir():
-    """Return the default result folder, $TMPDIR/devkit_out."""
-    return os.path.join(tempfile.gettempdir(), "devkit_out")
+def default_out_dir(game_repo=None):
+    """Return the default result folder of the game, $TMPDIR/devkit_out/<game>."""
+    name = devkit_profile.safe_name(devkit_profile.game_name(paths.resolve_game_repo(game_repo)))
+    if not name.strip("."):  # "." and ".." would leave devkit_out
+        name = "_"
+    return os.path.join(tempfile.gettempdir(), "devkit_out", name)
 
 
 def unknown_ref_text(ref):
@@ -91,6 +96,7 @@ def unknown_ref_text(ref):
 SUITE_RE = re.compile(r"^[A-Za-z0-9_]+$")
 # run.sh output keys that name a file, with the suffix of its copy.
 COPIED = (("result", ".result.json"), ("log", ".log.txt"), ("console", ".console.txt"))
+WARNING_RE = re.compile(r"^run\.sh: (warning: .*)$", re.M)
 RUN_PATH_RE = re.compile(r"^(%s): (.*)$" % "|".join(k for k, _ in COPIED))
 # Per-run outputs: <ref>.<suite><suffix>; `.files/` is a dir.
 OUT_SUFFIXES = (".result.json", ".log.txt", ".console.txt", ".run.txt", ".outcome.json", ".files")
@@ -124,7 +130,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser():
     ap = _Parser(prog="devkit run", usage=USAGE, description=__doc__.split("\n")[0])
     ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="server limit, %d..%d s (default %%(default)s)" % (MIN_TIMEOUT, MAX_TIMEOUT))
-    ap.add_argument("--out", metavar="DIR", help="result directory (default $TMPDIR/devkit_out)")
+    ap.add_argument("--out", metavar="DIR", help="result directory (default $TMPDIR/devkit_out/<game>)")
     ap.add_argument("--keep-world", metavar="DIR", help="copy the map files of the run to DIR/<ref>.<suite>/")
     ap.add_argument("--from-world", metavar="DIR", help="start from a copy of this kept world")
     ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)" % ", ".join(devkit_compat.available()))
@@ -430,6 +436,16 @@ def git(game_repo, *argv):
     return p.returncode, p.stdout
 
 
+def has_uncommitted(game_repo, commit, git_fn=git):
+    """True if COMMIT is checked out in GAME_REPO and the tree has changes."""
+    rc, out = git_fn(game_repo, "rev-parse", "--verify", "--quiet", "HEAD")
+    if rc or out.strip() != commit:
+        return False
+    # Do not refresh the index; count untracked files whatever the config says.
+    rc, out = git_fn(game_repo, "--no-optional-locks", "status", "--porcelain", "--untracked-files=normal")
+    return rc == 0 and any(not ln.startswith("warning:") for ln in out.splitlines())
+
+
 def proc_parents():
     """Yield (pid, ppid) from /proc, else from `ps` (macOS)."""
     try:
@@ -514,7 +530,12 @@ def final_outcome(row):
 
 def format_line(ref, suite, res):
     kind = " [%s]" % res["kind"] if res["kind"] and res["kind"] != res["outcome"] else ""
-    line = "%s %s: %s%s - %s" % (ref, suite, res["outcome"], kind, res["reason"] or "suite passed")
+    passed = "suite passed"
+    if res.get("nothing_checked"):
+        passed = "nothing checked"
+    elif res.get("not_checked"):
+        passed = "suite passed, but not everything was checked"
+    line = "%s %s: %s%s - %s" % (ref, suite, res["outcome"], kind, res["reason"] or passed)
     line += run_outcome.engine_note(res.get("engine"))
     if res.get("compat"):
         line += " (with compat: %s)" % res["compat"]
@@ -588,7 +609,7 @@ def run(game_repo, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         if missing:
             raise UsageError("suite %s needs mod %s, which %s does not have" % (suite, ", ".join(missing), ref))
 
-    out_dir = os.path.abspath(out_dir or default_out_dir())
+    out_dir = os.path.abspath(out_dir or default_out_dir(game_repo))
     os.makedirs(out_dir, exist_ok=True)
     stem = safe_stem(ref, suite)
     clear_outputs(out_dir, stem)  # before any failure path, so nothing stale survives
@@ -597,7 +618,8 @@ def run(game_repo, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
     game = checkout_path(base)
     added = False
     res = {"ref": ref, "suite": suite, "commit": commit, "outcome": "error", "kind": "",
-           "reason": "", "engine": "unknown", "files": [], "world_files": []}
+           "reason": "", "engine": "unknown", "files": [], "world_files": [],
+           "uncommitted": has_uncommitted(game_repo, commit, git_fn)}
     run_txt = os.path.join(base, "run.txt")
 
     def read_engine():
@@ -649,11 +671,17 @@ def run(game_repo, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
             res["reason"] = "runner exceeded %d s" % (timeout + RUNNER_SLACK)
             return res
         text = run_outcome.read_text(run_txt)
+        warnings = WARNING_RE.findall(text)
+        if warnings:
+            res["warnings"] = warnings
         row = run_outcome.classify_run(text)
         res["outcome"], res["kind"] = final_outcome(row)
         res["reason"] = row["reason"]
         res["label"] = row["label"]
         res["engine"] = row["engine"]
+        for key in ("not_checked", "nothing_checked"):
+            if key in row:
+                res[key] = row[key]
         info = run_outcome.parse_run_output(text)
         if res["outcome"] not in ("ok", "error"):
             full = "\n".join(run_outcome.read_text(info.get(k, "")) for k in ("log", "console"))
@@ -731,9 +759,15 @@ def main(argv, game_repo=None, **kw):
     finally:
         restore()
     print(format_line(args.ref, args.suite, res))
+    if res.get("uncommitted"):
+        print("note: uncommitted changes were not tested")
+    for warning in res.get("warnings", ()):
+        print(warning)
+    for item in res.get("not_checked") or []:
+        print("not checked: %s" % item)
     if res.get("compat_hint"):
         print(devkit_compat.hint_text(res["compat_hint"], res.get("compat")))
-    out_dir = os.path.abspath(args.out or default_out_dir())
+    out_dir = os.path.abspath(args.out or default_out_dir(game_repo))
     log = safe_stem(args.ref, args.suite) + ".log.txt"
     if res["outcome"] != "ok" and log in res["files"]:
         print("log: %s" % os.path.join(out_dir, log))

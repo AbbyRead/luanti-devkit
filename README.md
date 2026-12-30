@@ -44,4 +44,5 @@ Set `LUANTI_ROOT` if your Luanti install or data folder is somewhere unusual
 | Remove or update installs | [Remove and Update](docs/COMMANDS.md#remove-and-update) |
 | Fix a failure | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Check known pitfalls | [Gotchas](docs/TROUBLESHOOTING.md#gotchas) |
+| See planned work | [Roadmap](docs/ROADMAP.md) |
 | Find the source file | [Where the Code Is](docs/CODE_MAP.md) |

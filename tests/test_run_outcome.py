@@ -157,7 +157,7 @@ class ClassifyRunTest(unittest.TestCase):
         self.assertEqual((row["outcome"], row["kind"]), ("unsupported", "suite"))
 
     def test_failed_check(self):
-        res = {"ok": False, "errors": [], "results": {"checks": {"placed_all": False, "has_inventory_nodes": True}}}
+        res = {"ok": False, "errors": [], "results": {"checks": {"placed_all": False, "dump_extra": True}}}
         row = ro.classify_run(self.run_text(res))
         self.assertEqual((row["outcome"], row["kind"]), ("unsupported", "checks"))
         self.assertEqual(row["reason"], "failed checks: placed_all")

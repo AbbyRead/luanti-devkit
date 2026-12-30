@@ -275,13 +275,13 @@ class OldNameTests(Temp):
 
 
 class IconTests(Temp):
-    def run_release(self, *argv):
+    def run_release(self, *argv, server=None):
         err = io.StringIO()
         args = rel.parse_args(["--into", self.tmp] + list(argv))
         with mock.patch.object(rel.devkit_profile, "load", lambda game_repo: SBZ), \
                 mock.patch.object(rel.dr, "git", lambda *a: (0, "")), \
                 mock.patch.object(rel.devkit_icon, "find_magick", lambda: None), \
-                mock.patch.object(rel, "find_server", lambda: None), \
+                mock.patch.object(rel, "find_server", lambda: server), \
                 contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
             return rel.run("game_repo", args), err.getvalue()
 
@@ -290,6 +290,18 @@ class IconTests(Temp):
         self.assertEqual(code, rel.EXIT["error"])
         self.assertIn("ImageMagick is required", err)
         self.assertEqual(os.listdir(self.tmp), [])
+
+    def test_frozen_build_warns(self):
+        warning = "late errors may be missed"
+        self.assertIn(warning, self.build_stderr("main"))
+        for option in ("--no-freeze", "--game-only"):
+            self.assertNotIn(warning, self.build_stderr(option, "main"))
+
+    def build_stderr(self, *argv):
+        with mock.patch.object(rel, "skip_reason", lambda *a: "skipped by the test"), \
+                mock.patch.object(rel, "server_flag", lambda binary: []), \
+                mock.patch.object(rel.dr.run_outcome, "binary_engine", lambda binary: "0"):
+            return self.run_release(*argv, server="server")[1]
 
     def test_not_needed_for_other_refs(self):
         self.assertNotIn("ImageMagick", self.run_release("main")[1])

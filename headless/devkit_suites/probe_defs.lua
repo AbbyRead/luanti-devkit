@@ -6,13 +6,14 @@
 --   dup_lbm heal plus two LBMs sharing one name (probe 10).
 --   replay  HEAD against a kept fixture world: LBMs on real names only.
 --   baked   plain registrations only; the game dir decides whether migrate loads (probe 12).
+--   single  no setting: a lone run, registered like verify.
 -- Test names use the `migrate_probe` namespace and a ":" prefix, so the probes
 -- never touch game names. Exposes the state as global `migrate_probe_defs`.
 
 -- Game names for phase replay, from probe_data.lua in a suite dir.
 local data = ...
 local G = data and data("probe") or {}
-local phase = core.settings:get("migrate_probe_phase") or "verify"
+local phase = core.settings:get("migrate_probe_phase") or "single"
 -- The runner mod that loads this file.
 local RUNNER = core.get_current_modname()
 local P = {

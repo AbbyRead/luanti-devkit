@@ -9,16 +9,17 @@ previous one, so it cannot tell two dumps apart.
 Dumps live in one flat folder. A leftover `full/` subfolder that still holds
 dumps is an error, so no release is dropped without notice.
 
-Releases are the git tags that read as versions, in version order
+Releases are the git tags that releases.py reads as versions, in version order
 (`release_tags`). The set is open: no lists, no bounds.
 
 Duplicate labels: when distinct files claim one label, those files fall back
 to their file-name labels; a collision that remains is an error.
 
-Order: numeric version labels sort numerically (`1` < `2` < `2.1` < `10` <
-`10.10`), `HEAD` is always last. This is what `sort -V` gets wrong (it puts
-`2.1` before `2`). When any label is not a version (`dev`, `old`, `new`), or
-`keep_order` is set, the given order is kept.
+Order: a dump is read by its tag (`meta.tag`), else by its label. Versions
+sort by number (`1` < `v2` < `2.1` < `10` < `10.10`) and `HEAD` is always
+last. A dump with no version number is placed by git ancestry
+(`order_snapshots`). Where ancestry cannot place it, the given order is kept
+with `HEAD` moved to the end. `keep_order` keeps the given order as it is.
 
 As a command, it prints the ordered file names, one per line:
 
@@ -35,7 +36,10 @@ import re
 import subprocess
 import sys
 
-VERSION_RE = re.compile(r"^\d+(?:\.\d+)*$")
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import releases  # noqa: E402
+
+NO_SCHEME = ("", "")
 NAME_RE = re.compile(r"^[^:\s]+:[^:\s]+$")
 
 
@@ -65,18 +69,87 @@ def is_head(label):
     return isinstance(label, str) and label.upper() == "HEAD"
 
 
-def is_versioned(label):
-    """True for `HEAD` and for numeric labels such as 2, 2.1."""
-    return is_head(label) or bool(VERSION_RE.match(str(label)))
+def version_key(name, scheme=NO_SCHEME):
+    """Sort key: versions by number, HEAD last. None for other names.
 
-
-def version_key(label):
-    """Sort key: numeric labels by number, HEAD last. None for other labels."""
-    if is_head(label):
+    SCHEME is releases.scheme() of the game.
+    """
+    if is_head(name):
         return (1, ())
-    if VERSION_RE.match(str(label)):
-        return (0, tuple(int(p) for p in label.split(".")))
-    return None
+    found = releases.parse(str(name), *scheme)
+    return (0, tuple(int(p) for p in found[0])) if found else None
+
+
+def is_versioned(name, scheme=NO_SCHEME):
+    """True for `HEAD` and for names releases.py reads as a version."""
+    return version_key(name, scheme) is not None
+
+
+def dump_name(label, meta):
+    """The tag LABEL was made from (the label may be a file-safe form of it), else LABEL."""
+    tag = (meta or {}).get("tag")
+    if not isinstance(tag, str) or not tag or is_head(label):
+        return label
+    return tag if label in (releases.file_label(tag), re.sub(r"[^A-Za-z0-9_.-]", "_", tag)) else label
+
+
+def _git(game_repo, *args):
+    try:
+        proc = subprocess.run(["git", "-C", game_repo] + list(args), capture_output=True, text=True, check=False)
+    except OSError as err:
+        raise DumpError("cannot run git: %s" % err)
+    return proc.returncode, proc.stdout.strip()
+
+
+def order_snapshots(entries, game_repo):
+    """Indices of ENTRIES, a list of (label, name, commit), oldest first and HEAD last.
+
+    Versions keep version order. Any other entry goes right after the newest
+    version whose commit it descends from, else right before the first version
+    that descends from it. Entries sharing a place follow ancestry. Raise
+    DumpError for an entry that cannot be placed.
+    """
+    scheme = releases.scheme(game_repo)
+    keys = [version_key(label if is_head(label) else name, scheme) for label, name, _ in entries]
+    idx = range(len(entries))
+    head = [i for i in idx if is_head(entries[i][0])]
+    versions = sorted((i for i in idx if i not in head and keys[i] and keys[i][0] == 0),
+                      key=lambda i: (keys[i], entries[i][1]))
+    others = [i for i in idx if i not in head and i not in versions]
+    if not others or (not versions and len(others) == 1):
+        return versions + others + head
+
+    def stuck(i, why):
+        raise DumpError("cannot order %r, which has no version number: %s; "
+                        "tag it with a version or remove its dump" % (entries[i][1], why))
+
+    def known(commit):
+        return bool(commit and game_repo) and _git(game_repo, "rev-parse", "--verify", "--quiet", commit + "^{commit}")[0] == 0
+
+    def descends(old, new):
+        return _git(game_repo, "merge-base", "--is-ancestor", old, new)[0] == 0
+
+    anchors = [(p, entries[i][2]) for p, i in enumerate(versions) if known(entries[i][2])]
+    slots = {}
+    for i in others:
+        commit = entries[i][2]
+        if not known(commit):
+            stuck(i, "its commit %s is not in the game repo" % (commit[:12] or "(none)"))
+        slot = 0
+        if versions:
+            before = [p for p, old in anchors if descends(old, commit)]
+            after = [] if before else [p for p, new in anchors if descends(commit, new)]
+            if not before and not after:
+                stuck(i, "it is neither before nor after any version in git history")
+            slot = max(before) + 1 if before else min(after)
+        # A descendant always reaches more commits than its ancestor.
+        depth = int(_git(game_repo, "rev-list", "--count", commit)[1])
+        slots.setdefault(slot, []).append((depth, entries[i][0], i))
+    out = []
+    for slot in range(len(versions) + 1):
+        out += [i for _, _, i in sorted(slots.get(slot, []))]
+        out += versions[slot:slot + 1]
+    return out + head
 
 
 def dump_path(folder, label):
@@ -106,17 +179,6 @@ def dump_label(dump, path=None):
     return stem_label(path) if path else "?"
 
 
-def order_labels(labels, keep_order=False):
-    """Return (indices in output order, reason the given order was kept or '')."""
-    idx = list(range(len(labels)))
-    if keep_order:
-        return idx, "--keep-order"
-    odd = [l for l in labels if not is_versioned(l)]
-    if odd:
-        return idx, "non-versioned label %s" % ", ".join(sorted(set(odd)))
-    return sorted(idx, key=lambda i: version_key(labels[i])), ""
-
-
 def check_layout(folder):
     """Raise DumpError when FOLDER still has dumps in the old `full/` subfolder."""
     full = os.path.join(folder, "full")
@@ -133,33 +195,28 @@ def dump_files(folder):
 
 
 def release_tags(game_repo):
-    """(version tags oldest first, other tags sorted) of the git repo at GAME_REPO.
+    """releases.release_tags() of the git repo at GAME_REPO.
 
     ([], []) when GAME_REPO is not a repo; DumpError when git cannot list its tags.
     """
     if not os.path.exists(os.path.join(game_repo, ".git")):
         return [], []
     try:
-        proc = subprocess.run(["git", "-C", game_repo, "tag"], capture_output=True, text=True, check=False)
+        return releases.release_tags(game_repo)
     except OSError as err:
-        raise DumpError("cannot run git: %s" % err)
-    if proc.returncode != 0:
-        raise DumpError("git tag failed in %s: %s" % (game_repo, proc.stderr.strip()))
-    tags = proc.stdout.split()
-    good = sorted((t for t in tags if VERSION_RE.match(t)), key=version_key)
-    return good, sorted(t for t in tags if not VERSION_RE.match(t))
+        raise DumpError(str(err))
 
 
 def tag_gaps(game_repo, folder):
     """Lines that name the release tags without a dump, and the tags that are not versions."""
     tags, odd = release_tags(game_repo)
     have = {stem_label(p) for p in dump_files(folder)}
-    missing = [t for t in tags if t not in have]
+    missing = [t for t in tags if releases.file_label(t) not in have]
     out = []
     if tags and missing:
         out.append("release tags without a dump in %s: %s" % (folder, ", ".join(missing)))
     if odd:
-        out.append("not version tags (ignored): %s" % ", ".join(odd))
+        out.append(releases.warn_text(odd))
     return out
 
 
@@ -185,7 +242,7 @@ def read_json(path):
         raise DumpError("%s: %s" % (path, err))
 
 
-def label_paths(paths, keep_order=False):
+def label_paths(paths, keep_order=False, game_repo=None):
     """Order file paths by label without loading more than meta.
 
     Returns [(label, path)], reason. Duplicate labels fall back to file stems.
@@ -195,8 +252,8 @@ def label_paths(paths, keep_order=False):
         data = read_json(p)
         if not isinstance(data, dict):
             raise DumpError("%s: not a JSON object" % p)
-        pairs.append((dump_label(data, p), p))
-    return _order(pairs, keep_order)
+        pairs.append((dump_label(data, p), p, data.get("meta")))
+    return _order(pairs, keep_order, game_repo)
 
 
 def resolve_labels(labels, paths):
@@ -219,14 +276,24 @@ def resolve_labels(labels, paths):
     return out
 
 
-def _order(pairs, keep_order):
-    labels = resolve_labels([l for l, _ in pairs], [p for _, p in pairs])
-    pairs = [(l, p) for l, (_, p) in zip(labels, pairs)]
-    idx, reason = order_labels(labels, keep_order)
+def _order(items, keep_order, game_repo):
+    """[(label, path)] and reason for ITEMS of (label, path, meta)."""
+    labels = resolve_labels([l for l, _, _ in items], [p for _, p, _ in items])
+    pairs = [(l, p) for l, (_, p, _) in zip(labels, items)]
+    reason = "--keep-order"
+    idx = list(range(len(pairs)))
+    if not keep_order:
+        metas = [m or {} for _, _, m in items]
+        entries = [(l, dump_name(l, m), str(m.get("commit") or "")) for l, m in zip(labels, metas)]
+        try:
+            idx, reason = order_snapshots(entries, game_repo), ""
+        except DumpError as err:
+            idx.sort(key=lambda i: is_head(labels[i]))
+            reason = "non-versioned label: %s" % err
     return [pairs[i] for i in idx], reason
 
 
-def load_ordered(paths, keep_order=False, check=None):
+def load_ordered(paths, keep_order=False, check=None, game_repo=None):
     """Load dumps (files or directories) and order them by label.
 
     Each dump gets `_label` and `_path`. `check(data)` may raise ValueError for
@@ -244,7 +311,7 @@ def load_ordered(paths, keep_order=False, check=None):
             raise DumpError("%s: %s" % (p, err))
         data["_path"] = p
         items.append((dump_label(data, p), data))
-    ordered, reason = _order([(l, d["_path"]) for l, d in items], keep_order)
+    ordered, reason = _order([(l, d["_path"], d.get("meta")) for l, d in items], keep_order, game_repo)
     by_path = {}
     for _, d in items:
         by_path.setdefault(d["_path"], d)

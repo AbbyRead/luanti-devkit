@@ -13,7 +13,7 @@ shims first, and only a ref with a failed suite runs again with them. A cell
 marked `+shim` needed help: it says "runs with help", not "runs".
 
 Results are recorded per ref, suite and shims under --out DIR (default
-$TMPDIR/devkit_out/sweep) and reused until the commit, the shims, the engine
+$TMPDIR/devkit_out/<game>/sweep) and reused until the commit, the shims, the engine
 binary, --timeout or the suite files and settings change; --force runs again.
 --budget SEC starts no run after SEC seconds; run again to continue. One run can
 take up to --timeout plus 25 s, so leave that much below a tool-call limit.
@@ -68,7 +68,7 @@ def build_parser():
     ap.add_argument("--force", action="store_true", help="ignore recorded results")
     ap.add_argument("--timeout", type=int, default=dr.DEFAULT_TIMEOUT, metavar="SEC",
                     help="server limit per run, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
-    ap.add_argument("--out", metavar="DIR", help="records and logs (default $TMPDIR/devkit_out/sweep)")
+    ap.add_argument("--out", metavar="DIR", help="records and logs (default $TMPDIR/devkit_out/<game>/sweep)")
     ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
@@ -313,7 +313,7 @@ def main(argv, game_repo=None, run_fn=dr.run, git_fn=dr.git, env=None, project=N
         print("devkit sweep: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return EXIT["usage"]
     game_repo = os.path.abspath(paths.resolve_game_repo(game_repo))
-    out = os.path.abspath(args.out or os.path.join(dr.default_out_dir(), "sweep"))
+    out = os.path.abspath(args.out or os.path.join(dr.default_out_dir(game_repo), "sweep"))
     restore = dr.install_handlers()
     done, interrupted, engine = {}, False, ""
     refs = list(dict.fromkeys(args.refs))

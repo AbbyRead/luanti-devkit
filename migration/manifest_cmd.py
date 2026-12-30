@@ -43,6 +43,7 @@ import tempfile
 
 import devkit_run as dr
 import paths
+import releases
 
 from . import dump, dumplib
 
@@ -87,7 +88,7 @@ def build_parser():
     for name in ("status", "todo", "history", "index", "scaffold", "bake", "baked-check"):
         mode.add_argument("--" + name, action="store_true")
     mode.add_argument("--why", metavar="NAME", help="mod:name")
-    mode.add_argument("--diff", nargs=2, metavar=("OLD", "NEW"), help="dump files or git refs")
+    mode.add_argument("--diff", nargs=2, metavar=("OLD", "NEW"), help="dump files or git refs (hashes as commit:HASH)")
     mode.add_argument("--add", nargs=argparse.REMAINDER, metavar="WORD", help="rename, swap or draft, and options")
     mode.add_argument("--ledger", nargs="?", const="check", choices=("check", "write"))
     mode.add_argument("--import", dest="import_mod", metavar="MOD")
@@ -157,9 +158,9 @@ def commit_of(path):
         return None
 
 
-def is_release(ref, label, tag):
+def is_release(ref, tag, scheme):
     """True when REF's dump belongs in <dumps>: HEAD or a release tag."""
-    return dumplib.is_head(ref) or bool(tag and dumplib.is_versioned(label))
+    return dumplib.is_head(ref) or bool(tag and dumplib.is_versioned(tag, scheme))
 
 
 def dump_paths(game_repo, words, dump_fn, git_fn, scratch=None):
@@ -175,11 +176,12 @@ def dump_paths(game_repo, words, dump_fn, git_fn, scratch=None):
     found, stale, extra, folder = {}, [], [], None
     if refs:
         folder = paths.load(game_repo=game_repo).dumps
-        for ref, label, tag, commit in dump.resolve(game_repo, refs, git_fn):
+        scheme = releases.scheme(game_repo)
+        for ref, label, tag, commit, _ in dump.resolve(game_repo, refs, git_fn):
             found[ref] = dumplib.dump_path(folder, label)
             if commit_of(found[ref]) == commit:
                 continue
-            if scratch is None or is_release(ref, label, tag):
+            if scratch is None or is_release(ref, tag, scheme):
                 stale.append(ref)
             else:
                 found[ref] = dumplib.dump_path(scratch, label)

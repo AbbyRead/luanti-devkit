@@ -18,6 +18,7 @@ DEVKIT = os.path.dirname(HERE)
 sys.path.insert(0, DEVKIT)
 import migration  # noqa: E402
 from migration import dump  # noqa: E402
+import releases  # noqa: E402
 from migration import manifest_cmd  # noqa: E402
 
 FIXTURES = os.path.join(DEVKIT, "migration", "tests")
@@ -62,7 +63,7 @@ class ManifestTest(unittest.TestCase):
         self.dumped.append(refs)
         for ref in refs:
             fixture = "fixture_old.json" if ref == "1" else "fixture_new.json"
-            label = dump.label_of(ref)
+            label = releases.file_label(ref) if ref != "HEAD" else ref
             self.targets[ref] = self.put_dump(fixture, label, self.git("rev-parse", ref + "^{commit}"),
                                               project.dumps)
         print("dump noise")

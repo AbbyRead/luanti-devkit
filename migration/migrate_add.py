@@ -87,10 +87,10 @@ def last_seen(ctx, name):
     return (idx[-1], ctx.snaps[idx[-1]].label) if idx else (None, None)
 
 
-def since_from(label):
-    """Release after the last-seen tag (2.1 -> 3); None when the label is not a number."""
-    m = re.match(r"^(\d+)(?:\.\d+)*$", str(label))
-    return int(m.group(1)) + 1 if m else None
+def since_from(ctx, idx):
+    """Release after the snapshot at IDX (2.1 -> 3); None when it has no version number."""
+    version = ctx.snaps[idx].version
+    return version[0] + 1 if version else None
 
 
 def near(ctx, name):
@@ -240,7 +240,8 @@ def find_old_def(ctx, name):
         paths = [p for p in dumplib.dump_files(ctx.dumps) if not dumplib.is_head(dumplib.stem_label(p))]
     except dumplib.DumpError as err:
         raise AddError(str(err))
-    paths.sort(key=lambda p: dumplib.version_key(dumplib.stem_label(p)) or (-1, ()), reverse=True)
+    order = {os.path.realpath(s.path): i for i, s in enumerate(ctx.snaps)}
+    paths.sort(key=lambda p: order.get(os.path.realpath(p), -1), reverse=True)
     first = None
     for path in paths:
         try:
@@ -351,11 +352,11 @@ def plan_inert(ctx, plan, name, as_kind=None, since=None, mod=None):
         )
     tmod = mod or name.split(":", 1)[0]
     mf, rel = plan.dest(tmod)
-    _, label = last_seen(ctx, name)
+    idx, label = last_seen(ctx, name)
     if since is None:
         if label is None:
             raise AddError("%s never appears in the dumps; pass --since N" % name)
-        since = since_from(label)
+        since = since_from(ctx, idx)
         if since is None:
             raise AddError("last-seen label '%s' is not a release number; pass --since N" % label)
     note = None if visual else "no look in the dumps: the stand-in shows the unknown texture"
@@ -391,11 +392,11 @@ def plan_gone(ctx, plan, name, reason, decided=None, since=None, mod=None):
     check_inert(ctx, plan, name)
     tmod = mod or name.split(":", 1)[0]
     mf, rel = plan.dest(tmod)
-    _, label = last_seen(ctx, name)
+    idx, label = last_seen(ctx, name)
     if since is None:
         if label is None:
             raise AddError("%s never appears in the dumps; pass --since N" % name)
-        since = since_from(label)
+        since = since_from(ctx, idx)
         if since is None:
             raise AddError("last-seen label '%s' is not a release number; pass --since N" % label)
     plan.append(tmod, rel, gone_block(name, reason, decided, since, label))
@@ -495,11 +496,11 @@ def plan_rename(ctx, plan, frm, to, since=None, note=None):
     to, notes = check_rename(ctx, plan, frm, to)
     tmod = to.split(":", 1)[0]
     mf, rel = plan.dest(tmod)
-    _, label = last_seen(ctx, frm)
+    idx, label = last_seen(ctx, frm)
     if since is None:
         if label is None:
             raise AddError("%s never appears in the dumps; pass --since N" % frm)
-        since = since_from(label)
+        since = since_from(ctx, idx)
         if since is None:
             raise AddError("last-seen label '%s' is not a release number; pass --since N" % label)
     as_kind = ctx.head.items[to][0]

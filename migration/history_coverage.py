@@ -15,6 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import dumplib  # noqa: E402
+import releases  # noqa: E402
 import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 import repostamp  # noqa: E402
@@ -49,8 +50,11 @@ def main():
     except dumplib.DumpError as err:
         sys.stderr.write("history_coverage.py: %s\n" % err)
         return 2
-    extra = sorted((l for l in dumps if l not in labels), key=lambda t: dumplib.version_key(t) or (2, t))
-    rows = [row(label, dumps.get(label)) for label in labels + extra]
+    files = [releases.file_label(t) for t in labels]
+    # Versions, then other names, then HEAD.
+    extra = sorted((l for l in dumps if l not in files),
+                   key=lambda t: (dumplib.is_head(t), dumplib.version_key(t) is None, dumplib.version_key(t) or (), t))
+    rows = [row(tag, dumps.get(f)) for tag, f in zip(labels, files)] + [row(t, dumps[t]) for t in extra]
     ok = sum(r[1] == "ok" for r in rows)
     out = ["# History coverage", ""]
     out.append(

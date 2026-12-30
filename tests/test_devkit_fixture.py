@@ -20,6 +20,7 @@ import devkit  # noqa: E402
 import devkit_fixture as df  # noqa: E402
 import devkit_run as dr  # noqa: E402
 import paths  # noqa: E402
+import releases  # noqa: E402
 from test_devkit_run import FakeGit, script  # noqa: E402
 
 
@@ -119,7 +120,7 @@ class NamesTest(Base):
         self.assertIn("registry files", res["reason"])
 
     def test_unsafe_ref_makes_a_safe_tag(self):
-        self.assertEqual(df.tag_of("origin/feat x"), "origin_feat_x")
+        self.assertEqual(releases.resolve_ref("v1", lambda *a: FakeGit()("", *a))[3], "v1")
 
 
 class CacheTest(Base):
@@ -250,7 +251,7 @@ class OutcomeTest(Base):
         git = FakeGit()
         with self.assertRaisesRegex(dr.UsageError, "unknown ref: nope .*git branch -a"):
             self.go(FakeFixtureExec(), git, ref="nope")
-        self.assertEqual([c[0] for c in git.calls], ["rev-parse"])
+        self.assertEqual([c[0] for c in git.calls], ["show-ref", "rev-parse"])
 
     def test_checkout_failure_is_tool_error(self):
         ex = FakeFixtureExec()

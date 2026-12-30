@@ -74,7 +74,7 @@ class _Parser(argparse.ArgumentParser):
 
 def parse_args(argv):
     ap = _Parser(prog="devkit fixture", usage=USAGE, description=__doc__.split("\n")[0])
-    ap.add_argument("refs", metavar="REF", nargs="*", help="branch, tag or commit")
+    ap.add_argument("refs", metavar="REF", nargs="*", help="tag, branch, HEAD or commit:HASH")
     ap.add_argument("--all-tags", action="store_true", help="every version tag")
     ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="fixture.sh limit, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     ap.add_argument("--cache", metavar="DIR", help="world cache (default $DEVKIT_CACHE or ~/.cache/devkit)")
@@ -87,19 +87,11 @@ def parse_args(argv):
     args = ap.parse_args(list(argv))
     if bool(args.refs) == args.all_tags:
         raise dr.UsageError("give REF... or --all-tags")
-    for ref in args.refs:
-        if not dr.REF_RE.match(ref):
-            raise dr.UsageError("bad ref: %s" % ref)
     if not dr.MIN_TIMEOUT <= args.timeout <= dr.MAX_TIMEOUT:
         raise dr.UsageError("--timeout must be %d..%d" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     if args.jobs < 1:
         raise dr.UsageError("--jobs must be 1 or more")
     return args
-
-
-def tag_of(ref):
-    """File-safe tag for REF: names file, world dir and fixture.sh TAG."""
-    return re.sub(r"[^A-Za-z0-9_.-]", "_", ref)
 
 
 cache_dir = paths.cache_dir
@@ -196,7 +188,7 @@ def make_names(game_repo, ref, tag, commit, project, work, run_fn, **kw):
             return None, {"outcome": "error", "reason": "dump run left %d registry files, need 1" % len(found)}
         return found[0], None
 
-    found = committed_dump(project, ref, commit)
+    found = committed_dump(project, tag, commit)
     if not found:
         found, bad = dump(ref, "dump_out")
         if bad:
@@ -300,11 +292,11 @@ def run(game_repo, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_
     game_repo = os.path.abspath(game_repo)
     project = project or paths.load(game_repo=game_repo)
     env = dict(os.environ if env is None else env)
-    rc, out = git_fn(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
-    if rc != 0:
-        raise dr.UsageError(dr.unknown_ref_text(ref))
-    commit = out.strip()
-    tag = tag_of(ref)
+    try:  # tag: the file-safe name of the names file, world dir and fixture.sh TAG
+        git_ref, _, commit, tag = releases.resolve_ref(ref, lambda *a: git_fn(game_repo, *a))
+    except releases.RefError as e:
+        unknown = str(e).startswith("unknown ref:")
+        raise dr.UsageError(dr.unknown_ref_text(ref) if unknown else str(e))
     store = os.path.join(cache_dir(cache, env), "fixtures")
     os.makedirs(store, exist_ok=True)
     res = {"ref": ref, "commit": commit, "outcome": "error", "reason": "", "world": "", "build": None,
@@ -315,7 +307,7 @@ def run(game_repo, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_
     base = game = stage = ""
     added = False
     try:
-        names, bad = make_names(game_repo, ref, tag, commit, project, work, run_fn, git_fn=git_fn,
+        names, bad = make_names(game_repo, git_ref, tag, commit, project, work, run_fn, git_fn=git_fn,
                                 exec_fn=exec_fn, env=env)
         if bad:
             res.update(outcome=bad["outcome"], reason=bad["reason"])
@@ -335,7 +327,7 @@ def run(game_repo, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_
         dr.mark_owner(base)
         game = dr.checkout_path(base)
         added = True
-        rc, out = git_fn(game_repo, "worktree", "add", "--detach", "--force", game, ref)
+        rc, out = git_fn(game_repo, "worktree", "add", "--detach", "--force", game, git_ref)
         if rc != 0:
             res["reason"] = "cannot check out %s: %s" % (ref, _last_line(out))
             return res

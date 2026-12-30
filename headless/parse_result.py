@@ -65,12 +65,13 @@ def fix_empty(node, key=None):
 def summary(data):
     lines = []
     lines.append("suite: %s  label: %s" % (data["suite"], data.get("label")))
-    lines.append("ok: %s" % data["ok"])
+    res = data["results"]
+    empty = " (nothing checked)" if data["ok"] is True and res.get("nothing_checked") else ""
+    lines.append("ok: %s%s" % (data["ok"], empty))
     lines.append("engine: %s" % data["engine"])
     lines.append("game: version=%s dev=%s id=%s" % (data.get("game_version"), data.get("game_dev"), data.get("game_id")))
     lines.append("game path: %s" % data.get("game_path"))
     lines.append("seconds: %s" % data.get("seconds"))
-    res = data["results"]
     for name, passed in sorted((res.get("checks") or {}).items()):
         lines.append("  check %-24s %s" % (name, "pass" if passed else "FAIL"))
     if res.get("counts"):
@@ -80,6 +81,8 @@ def summary(data):
         lines.append("log: %s errors, %s warnings" % (log.get("error_count"), log.get("warning_count")))
         for ln in (log.get("errors") or [])[:10]:
             lines.append("  ERR " + ln)
+    for item in res.get("not_checked") or []:
+        lines.append("not checked: " + str(item))
     for err in data["errors"]:
         lines.append("suite error: " + str(err).splitlines()[0])
     return "\n".join(lines)
