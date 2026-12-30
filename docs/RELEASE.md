@@ -135,13 +135,29 @@ config.
 
 `/freeze [on|off]` (no argument toggles) stops ABMs, node timers, liquid flow,
 falling and attached-node drops, and the Skyblock: Zero switching stations
-(where the ref has `sbz_api.enable_switching_station_globalstep`). LBMs,
-entities, `core.after` jobs and other globalsteps keep running. Where the game
+(where the ref has `sbz_api.enable_switching_station_globalstep`). Where the game
 has its own `/freeze`, devkit's is `/showcase_freeze`. The state is
 saved with the world. While frozen, the server setting `liquid_loop_max` is 0;
 it is put back on unfreeze and on a clean exit. After a crash, check your
 `minetest.conf` for a leftover line. A node that should have fallen stays until
 something next to it changes.
+
+A world that starts frozen also shows animated node textures (including liquids
+and nodes inside entities) as their first frame. Clients receive node
+definitions once, so `/freeze` changes this only after a server restart; a
+rejoin is not enough. A texture whose size cannot be worked out stays animated
+and is logged as a `[freeze]` warning.
+
+These still move while frozen:
+
+- LBMs, `core.after` jobs and other globalsteps, and whatever they change.
+- Entities: `on_step` movement, `automatic_rotate`, sprite frames, dropped
+  items (they rotate) and mesh animations.
+- Particles and particle spawners.
+- Animated `inventory_image` and `wield_image` (and their overlays), in the
+  hotbar, inventory and hand.
+- Formspec `animated_image[]`.
+- Client effects such as waving nodes, and the sky and sun if time passes.
 
 ## Light the Grid
 

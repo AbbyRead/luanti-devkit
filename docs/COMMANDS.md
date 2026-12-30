@@ -87,7 +87,7 @@ a shim that is already on gets no hint. Warning lines are ignored, so the reuse
 warning of Luanti 5.12.0 to 5.17.0 does not count. `scan` shows no hint. A cached
 `fixture` result keeps the hint it was made with; `--rebuild` looks again.
 
-Pick them with `--compat` on `run`, `release` and `sweep`, or `$DEVKIT_COMPAT` (comma
+Pick them with `--compat` on `run`, `release`, `screenshot` and `sweep`, or `$DEVKIT_COMPAT` (comma
 separated), which `scan` and `fixture` follow too. `scan` does not rescan a
 recorded ref because the shims changed; add `--force`. To add a shim, put
 `<name>.lua` in `compat/`. For the hint, give its leading comment block a
@@ -143,6 +143,8 @@ or add `--force`.
     devkit release [--game-repo DIR] [--into DIR] --game-only [NAMING] REF... | --all
     devkit remove [--game-repo DIR] [--into DIR] [--tag-format FORMAT] REF...
     devkit update [--game-repo DIR] [--into DIR] [--tag-format FORMAT] [REF...]
+    devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
+                      [--sky COLOR] [--mapgen NAME] [--compat NAMES] REF...
     devkit scan [--game-repo DIR] [--dry-run] [--no-reopen] [OPTIONS] [REF...]
     devkit scan index [--game-repo DIR] [--out DIR] [--file PATH]
     devkit engine [--game-repo DIR] [OPTIONS] REF
@@ -163,6 +165,8 @@ Worlds](RELEASE.md). With `--game-only` it
 `fixture` builds and verifies a legacy-world fixture (see [Recipes](RECIPES.md#build-a-fixture-for-any-ref));
 its `--timeout` is 10-270 s and covers both of its server steps, so it defaults
 to 250. For `release`, `--timeout` is per ref, 10-270 s (default 200).
+`screenshot` writes a PNG of each ref's node grid; see [Screenshot a Node
+Grid](SCREENSHOTS.md).
 `remove` and `update` are described next, then `scan` and `sweep`.
 
 ## Remove and Update

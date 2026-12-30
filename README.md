@@ -19,7 +19,7 @@ Set `LUANTI_ROOT` if your Luanti install or data folder is somewhere unusual
 
 | Works for | What |
 | --- | --- |
-| Any Luanti game in a git repo | `run`, `suites`, the [generic suites](docs/SUITES.md#run-directly), `sweep`, `release`, `remove`, `update`, `fixture`, `scan`, `engine`, `fetch`, `sync`. |
+| Any Luanti game in a git repo | `run`, `suites`, the [generic suites](docs/SUITES.md#run-directly), `sweep`, `release`, `screenshot`, `remove`, `update`, `fixture`, `scan`, `engine`, `fetch`, `sync`. |
 | Any game, some parts need the `migrate` mod | [`migration`](docs/MIGRATION.md#without-the-migrate-mod). |
 | Skyblock: Zero only | The `crusher`, `habitat`, `visual`, `place_seed` and `place_check` suites, the data in [`games/skyblock_zero/`](games/skyblock_zero/README.md), and `release --layout spiral`. |
 
@@ -53,6 +53,7 @@ The `mapgen` suite, and so `sweep`, needs the game's mapgen aliases.
 | Keep old worlds loading (migration tools) | [Migration Tools](docs/MIGRATION.md) |
 | Install releases with laid-out worlds | [Playable Release Worlds](docs/RELEASE.md) |
 | Install a release without a world | [Install the Game Only](docs/RELEASE.md#install-the-game-only) |
+| Screenshot the node grid of a ref | [Screenshot a Node Grid](docs/SCREENSHOTS.md) |
 | Remove or update installs | [Remove and Update](docs/COMMANDS.md#remove-and-update) |
 | Fix a failure | [Troubleshooting](docs/TROUBLESHOOTING.md) |
 | Check known pitfalls | [Gotchas](docs/TROUBLESHOOTING.md#gotchas) |

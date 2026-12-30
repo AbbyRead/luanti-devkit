@@ -80,6 +80,8 @@ core.register_on_joinplayer(function(player)
     if freeze.is_frozen() then
         core.chat_send_player(name, S("The world is frozen: ABMs, node timers, liquids and falling nodes "
             .. "are stopped. Type /@1 off to let it run.", freeze_command))
+        local note = freeze.texture_note()
+        if note then core.chat_send_player(name, note) end
     end
 end)
 

@@ -24,6 +24,7 @@ OPTIONS = {
                 "--timeout", "--mapgen", "--compat", "--game-only"),
     "remove": ("--into",),
     "update": ("--into",),
+    "screenshot": ("--client", "--out", "--size", "--sky", "--mapgen", "--compat"),
     "scan": ("--dry-run", "--no-reopen", "--out", "--timeout", "--budget", "--force", "--settle",
              "--scope"),
     "scan index": ("--out", "--file"),

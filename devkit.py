@@ -25,6 +25,7 @@ import devkit_fixture  # noqa: E402
 import devkit_installs  # noqa: E402
 import devkit_release  # noqa: E402
 import devkit_run  # noqa: E402
+import devkit_screenshot  # noqa: E402
 import devkit_sweep  # noqa: E402
 import devkit_sync  # noqa: E402
 # Import after devkit_run: it puts headless/, which holds world_scan, on sys.path.
@@ -43,6 +44,7 @@ DESCRIPTIONS = (
     ("release", "make installed games and laid-out worlds of releases"),
     ("remove", "delete what release made"),
     ("update", "refresh the dev tools of release worlds"),
+    ("screenshot", "photograph the node grid of refs (needs a Luanti client)"),
     ("scan", "build a world per ref, then reopen it"),
     ("scan index", "write a table of the scan records"),
     ("sweep", "boot and mapgen on every release tag, in one table"),
@@ -80,6 +82,7 @@ COMMANDS = {
     "release": devkit_release.main,
     "remove": devkit_installs.remove_main,
     "update": devkit_installs.update_main,
+    "screenshot": devkit_screenshot.main,
     "scan": world_scan.main,
     "sweep": devkit_sweep.main,
     "fetch": devkit_fetch.main,

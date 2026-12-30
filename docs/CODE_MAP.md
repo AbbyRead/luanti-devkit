@@ -19,6 +19,7 @@ Paths are relative to the devkit repo:
 | `devkit_icon.py` | Version overlay for release icons (ImageMagick). |
 | `devkit_release.py` | `devkit release`: games, worlds (or `--game-only`), ownership checks. |
 | `devkit_installs.py` | `devkit remove` and `devkit update`. |
+| `devkit_screenshot.py` | `devkit screenshot`: temporary release world per ref, then `capture.py`. |
 | `devkit_profile.py` | Per-game defaults: folder names, title, skipped state files. |
 | `headless/run.sh` | Scratch world, injection, server launch. |
 | `headless/run_outcome.py` | Turns a run into a verdict. |
@@ -35,6 +36,7 @@ Paths are relative to the devkit repo:
 | `dump.lua` | Registry dump. |
 | `node_grid.lua` | Node placement helpers. |
 | `devtools/` | Grid commands, item browser, entity spawner, and the `showcase` worldmod. |
+| `devtools/screenshot/` | `capture.py` and its camera mod: [node grid screenshots](SCREENSHOTS.md). |
 
 Project suites are in the game's `headless_suites` folder ([Setup](SETUP.md)).
 

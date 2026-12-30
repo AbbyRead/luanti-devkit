@@ -108,6 +108,7 @@ describe("devtools", function()
             timer = { on_timer = function() return false end }
             core.registered_abms = { abm }
             core.registered_nodes = { ["g:t"] = timer }
+            core.register_chatcommand = function(name, def) commands[name] = def end
             core.check_for_falling = function() falls = falls + 1 end
             core.check_single_for_falling = function() return true end
             core.register_on_mods_loaded = function(fn) loaded = fn end
@@ -149,6 +150,125 @@ describe("devtools", function()
             assert.is_false(timer.on_timer())
             assert.is_nil(conf.liquid_loop_max)
             assert.is_true(sbz_api.enable_switching_station_globalstep)
+        end)
+
+        describe("texture animations", function()
+            local tmp, defs, overrides, warnings, water, sheet
+
+            local function png(name, w, h)
+                local function u32(n)
+                    return string.char(math.floor(n / 16777216) % 256, math.floor(n / 65536) % 256,
+                        math.floor(n / 256) % 256, n % 256)
+                end
+                local file = assert(io.open(tmp .. "/" .. name, "wb"))
+                file:write("\137PNG\r\n\26\n", u32(13), "IHDR", u32(w), u32(h))
+                file:close()
+            end
+
+            before_each(function()
+                tmp = os.tmpname()
+                os.remove(tmp)
+                assert(os.execute("mkdir -p '" .. tmp .. "/textures'"))
+                tmp = tmp .. "/textures"
+                png("water.png", 16, 256)
+                png("lava.png", 32, 96)
+                png("big.png", 32, 32)
+                water = { name = "water.png", backface_culling = false,
+                    animation = { type = "vertical_frames", aspect_w = 16, aspect_h = 16, length = 2 } }
+                sheet = { name = "s.png", animation = { type = "sheet_2d", frames_w = 2, frames_h = 3 } }
+                defs = {
+                    ["g:water"] = { tiles = { water }, special_tiles = { water, sheet } },
+                    ["g:over"] = { tiles = { "a.png" },
+                        overlay_tiles = { { image = "lava.png^[colorize:#f00:40", animation = water.animation } } },
+                    ["g:plain"] = { tiles = { "a.png", { name = "b.png" } } },
+                }
+                core.registered_nodes = defs
+                overrides, warnings = {}, {}
+                core.override_item = function(name, redef) overrides[name] = redef end
+                core.log = function(level, text)
+                    if level == "warning" then warnings[#warnings + 1] = text end
+                end
+                core.get_game_info = function() return { path = tmp:match("(.*)/textures$") } end
+                core.get_modnames = function() return {} end
+                core.get_dir_list = function(dir, dirs)
+                    if dirs or dir ~= tmp then return {} end
+                    return { "water.png", "lava.png", "big.png" }
+                end
+            end)
+
+            after_each(function() os.execute("rm -rf '" .. tmp:match("(.*)/textures$") .. "'") end)
+
+            local function command(word)
+                return select(2, commands.freeze.func("singleplayer", word))
+            end
+
+            it("loads a frozen world with the first frame of each tile", function()
+                settings.showcase_freeze = "true"
+                load_freeze()
+                local got = overrides["g:water"]
+                assert.equals("water.png^[verticalframe:16:0", got.tiles[1].name)
+                assert.is_nil(got.tiles[1].animation)
+                assert.is_false(got.tiles[1].backface_culling)
+                assert.equals("s.png^[sheet:2x3:0,0", got.special_tiles[2].name)
+                local over = overrides["g:over"]
+                assert.is_nil(over.tiles)
+                assert.equals("lava.png^[colorize:#f00:40^[verticalframe:3:0", over.overlay_tiles[1].name)
+                assert.is_nil(over.overlay_tiles[1].image)
+                assert.is_nil(overrides["g:plain"])
+                -- The shared tile table is left as the game made it.
+                assert.equals("water.png", water.name)
+                assert.is_not_nil(water.animation)
+            end)
+
+            it("sizes composed textures by their largest layer", function()
+                settings.showcase_freeze = "true"
+                water.name = "(water.png^[opacity:9)^big.png"
+                load_freeze()
+                -- 16x256 is larger in area than 32x32.
+                assert.equals(water.name .. "^[verticalframe:16:0", overrides["g:water"].tiles[1].name)
+            end)
+
+            it("leaves a tile of unknown size animated and says so", function()
+                settings.showcase_freeze = "true"
+                water.name = "water.png^[transformR90"
+                load_freeze()
+                assert.equals(water.name, overrides["g:water"].special_tiles[1].name)
+                assert.is_nil(overrides["g:water"].tiles)
+                assert.equals(1, #warnings)
+                assert.truthy(warnings[1]:find("g:water", 1, true))
+            end)
+
+            it("tells a joining player what the textures are doing", function()
+                settings.showcase_freeze = "true"
+                assert.truthy(load_freeze().texture_note():find("first frame", 1, true))
+            end)
+
+            it("says textures still animate after a mid-session freeze", function()
+                local freeze = load_freeze()
+                command("on")
+                assert.equals("Textures keep animating until the server restarts.", freeze.texture_note())
+            end)
+
+            it("has no texture note without animated nodes", function()
+                defs["g:water"], defs["g:over"] = nil, nil
+                settings.showcase_freeze = "true"
+                assert.is_nil(load_freeze().texture_note())
+            end)
+
+            it("says that stopped textures need a restart to move again", function()
+                settings.showcase_freeze = "true"
+                load_freeze()
+                assert.equals("World running. Textures stay still until the server restarts.", command("off"))
+                assert.equals("World frozen.", command("on"))
+            end)
+
+            it("changes no definition in a running world", function()
+                load_freeze()
+                assert.same({}, overrides)
+                assert.equals("World frozen. Textures keep animating until the server restarts.", command("on"))
+                assert.same({}, overrides)
+                assert.equals("World running.", command("off"))
+            end)
         end)
 
         it("starts from the setting, then from the saved state", function()

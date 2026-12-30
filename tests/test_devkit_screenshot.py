@@ -1,0 +1,357 @@
+"""`devkit screenshot`, with the build and capture.py stubbed; no Luanti, Xvfb or Pillow.
+
+Run: python3 tests/test_devkit_screenshot.py
+"""
+
+import contextlib
+import io
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+import devkit  # noqa: E402
+import devkit_screenshot as ds  # noqa: E402
+
+# Behaves by the world's name, and records its command line.
+FAKE_CAPTURE = r'''
+import os, subprocess, sys, time
+world, games, out = sys.argv[1:4]
+name = os.path.basename(world)
+args = sys.argv[4:]
+log = args[args.index("--log") + 1]
+with open(os.environ["FAKE_SEEN"], "a") as f:
+    f.write("%s %s\n" % (name, " ".join(args)))
+game = os.path.join(games, name)
+if "elsewhere" in name:
+    game = "/usr/share/luanti/games/" + name
+with open(log, "w") as f:
+    f.write("2030-01-01: INFO[ServerStart]: - game:   %s\n" % game)
+if "hang" in name:
+    child = subprocess.Popen(["sleep", "60"])
+    with open(os.environ["FAKE_PIDS"] + ".tmp", "w") as f:
+        f.write("%d %d" % (os.getpid(), child.pid))
+    os.rename(os.environ["FAKE_PIDS"] + ".tmp", os.environ["FAKE_PIDS"])
+    time.sleep(60)
+if "leak" in name:
+    child = subprocess.Popen(["sleep", "60"])
+    with open(os.environ["FAKE_PIDS"], "w") as f:
+        f.write(str(child.pid))
+if "broken" in name:
+    print("capture: earlier line\ncapture: frame is one solid color", file=sys.stderr)
+    sys.exit(1)
+with open(out, "w") as f:
+    f.write("png of " + name)
+sys.exit(3 if "moving" in name else 0)
+'''
+
+# Replaces build(), capture.py and the tool checks in a child process.
+DRIVER = r'''
+import os, sys
+sys.path.insert(0, %(tests)r)
+import test_devkit_screenshot as t
+with t.stubs(os.environ["FAKE_CAPTURE"]):
+    sys.exit(t.devkit.main(sys.argv[1:]))
+'''
+
+
+def fake_build(game_repo, ref, into, binary, flag, center, timeout, exec_fn=None,
+               layout=None, options=(), magick=None, mapgen=None, name=None, **kw):
+    """Stand in for release build(): make the folders, or fail by ref name."""
+    fake_build.calls.append(dict(ref=ref, flag=flag, layout=layout, options=list(options), mapgen=mapgen,
+                                 name=name, compat=os.environ.get("DEVKIT_COMPAT")))
+    stage = os.path.join(into, ".devkit_release", name)
+    os.makedirs(stage)
+    if ref == "hangbuild":
+        code = ("import os, time; open(%r, 'w').write(str(os.getpid())); time.sleep(60)"
+                % os.environ["FAKE_PIDS"])
+        exec_fn([sys.executable, "-c", code], dict(os.environ), stage, 60, os.path.join(stage, "console.txt"))
+    if ref == "shadowed":
+        exec_fn([sys.executable, "-c", "print('- game:   /opt/luanti/games/toy_shadowed')"],
+                dict(os.environ), stage, 60, os.path.join(stage, "console.txt"))
+    if ref == "nobuild":
+        with open(os.path.join(stage, "build.log"), "w") as f:
+            f.write("ModError: boom\n")
+        return "FAIL no report, see %s\n  hint: try a shim" % os.path.join(stage, "build.log")
+    for sub in ("games", "worlds"):
+        os.makedirs(os.path.join(into, sub, "toy_" + name))
+    return "OK grid" + (" (with compat: x)" if os.environ.get("DEVKIT_COMPAT") else "")
+
+
+@contextlib.contextmanager
+def stubs(capture, missing=()):
+    tools = {"client": "/fake/client", "server": "/fake/server", "server_flag": ["--server"]}
+    fake_build.calls = []
+    with mock.patch.object(ds, "CAPTURE", capture), \
+            mock.patch.object(ds, "find_tools", lambda client: (tools, list(missing))), \
+            mock.patch.object(ds.devkit_release, "build", fake_build):
+        yield
+
+
+class Base(unittest.TestCase):
+    refs = ("moving", "broken", "nobuild", "elsewhere", "shadowed", "hang", "hangbuild", "leak",
+            "good", "a/b", "a_b")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.base = tempfile.mkdtemp(prefix="screenshot_test.")
+        cls.addClassCleanup(shutil.rmtree, cls.base)
+        cls.repo = os.path.join(cls.base, "game")
+        os.makedirs(cls.repo)
+        with open(os.path.join(cls.repo, "game.conf"), "w") as f:
+            f.write("name = toy\ntitle = Toy\n")
+        git = ["git", "-C", cls.repo, "-c", "user.name=t", "-c", "user.email=t@t"]
+        for argv in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "one"]):
+            subprocess.check_call(git + argv)
+        for ref in cls.refs:
+            subprocess.check_call(git + ["branch", ref])
+        for tag in ("v1.0", "v10.0"):
+            subprocess.check_call(git + ["tag", tag])
+        cls.capture = os.path.join(cls.base, "fake_capture.py")
+        with open(cls.capture, "w") as f:
+            f.write(FAKE_CAPTURE)
+
+    def setUp(self):
+        self.work = tempfile.mkdtemp(dir=self.base)
+        self.out = os.path.join(self.work, "new", "out")
+        self.tmp = os.path.join(self.work, "tmp")
+        os.makedirs(self.tmp)
+        self.seen = os.path.join(self.work, "seen")
+        self.pids = os.path.join(self.work, "pids")
+        env = {"FAKE_SEEN": self.seen, "FAKE_PIDS": self.pids, "TMPDIR": self.tmp}
+        patch = mock.patch.dict(os.environ, env)
+        patch.start()
+        self.addCleanup(patch.stop)
+        for name in ("DEVKIT_COMPAT", "LUANTI_CLIENT", "DEVKIT_PROJECT", "DEVKIT_GAME_REPO", "DEVKIT_ROOT"):
+            os.environ.pop(name, None)
+        tempfile.tempdir = None  # re-read TMPDIR
+        self.addCleanup(setattr, tempfile, "tempdir", None)
+
+    def call(self, *words, missing=()):
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["screenshot", "--game-repo", self.repo] + list(words)
+        with stubs(self.capture, missing), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = devkit.main(argv)
+        return rc, out.getvalue().splitlines(), err.getvalue()
+
+    def shoot(self, *words):
+        return self.call("--out", self.out, *words)
+
+    def read(self, *parts):
+        with open(os.path.join(*parts)) as f:
+            return f.read()
+
+    def assert_clean(self):
+        self.assertEqual(os.listdir(self.tmp), [])
+
+    def assert_gone(self, pids):
+        deadline = time.time() + 5
+        while any(ds.alive(p) for p in pids) and time.time() < deadline:
+            time.sleep(0.05)
+        self.assertEqual([p for p in pids if ds.alive(p)], [])
+
+
+class RunTest(Base):
+    def test_ok(self):
+        rc, out, err = self.shoot("good")
+        self.assertEqual((rc, err), (0, ""))
+        png = os.path.join(self.out, "toy_good.png")
+        self.assertEqual(out, ["good: OK " + png])
+        self.assertEqual(sorted(os.listdir(self.out)), ["toy_good.log", "toy_good.png"])
+        call = fake_build.calls[0]
+        self.assertEqual((call["layout"], call["options"], call["mapgen"]), ("diagonal", ["freeze"], None))
+        self.assertEqual(call["flag"], ["--server", "--info"])
+        seen = self.read(self.seen)
+        self.assertIn("--size 2160", seen)
+        self.assertNotIn("--sky", seen)
+        self.assert_clean()
+
+    def test_default_out_is_the_current_directory(self):
+        old = os.getcwd()
+        os.chdir(self.work)
+        self.addCleanup(os.chdir, old)
+        self.assertEqual(self.call("good")[0], 0)
+        self.assertTrue(os.path.isfile(os.path.join(self.work, "toy_good.png")))
+
+    def test_options_pass_through(self):
+        os.environ["DEVKIT_COMPAT"] = ""
+        shim = ds.devkit_compat.available()[0]
+        rc, out, _ = self.shoot("--size", "64", "--sky", "", "--mapgen", "v7", "--compat", shim, "good")
+        self.assertEqual(rc, 0)
+        self.assertTrue(out[0].endswith(" (with compat: x)"), out)
+        self.assertEqual((fake_build.calls[0]["mapgen"], fake_build.calls[0]["compat"]), ("v7", shim))
+        self.assertEqual(os.environ["DEVKIT_COMPAT"], "")
+        self.assertRegex(self.read(self.seen), r"--size 64 .*--sky=$")
+
+    def test_batch_goes_on_after_failures(self):
+        rc, out, _ = self.shoot("nobuild", "broken", "moving", "elsewhere", "shadowed", "good")
+        self.assertEqual(rc, 1)
+        self.assertEqual([ln.split()[:2] for ln in out],
+                         [["nobuild:", "FAIL"], ["broken:", "FAIL"], ["moving:", "UNSETTLED"],
+                          ["elsewhere:", "FAIL"], ["shadowed:", "FAIL"], ["good:", "OK"]])
+        log = os.path.join(self.out, "toy_nobuild.log")
+        self.assertEqual(out[0], "nobuild: FAIL no report, see %s; hint: try a shim" % log)
+        self.assertEqual(self.read(log), "ModError: boom\n")
+        self.assertIn("frame is one solid color, see ", out[1])
+        self.assertIn("/usr/share/luanti/games/toy_elsewhere instead of the ref", out[3])
+        self.assertIn("/opt/luanti/games/toy_shadowed instead of the ref", out[4])
+        pngs = sorted(n for n in os.listdir(self.out) if not n.endswith(".log"))
+        self.assertEqual(pngs, ["toy_good.png", "toy_moving.png"])
+        self.assert_clean()
+
+    def test_capture_status_is_not_the_exit_code(self):
+        # capture.py's 3 would read as devkit's missing_data.
+        for ref, word in (("moving", "UNSETTLED"), ("broken", "FAIL")):
+            rc, out, _ = self.shoot(ref)
+            self.assertEqual((rc, out[0].split()[1]), (1, word), ref)
+
+    def test_stale_outputs_do_not_survive_a_failure(self):
+        os.makedirs(self.out)
+        for name in ("toy_broken.png", "toy_broken.log.first", "other.png"):
+            open(os.path.join(self.out, name), "w").close()
+        self.shoot("broken")
+        self.assertEqual(sorted(os.listdir(self.out)), ["other.png", "toy_broken.log"])
+
+    def test_names_are_padded_as_release_pads(self):
+        rc, out, _ = self.shoot("v1.0", "v10.0")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("toy_01.0.png", os.listdir(self.out))
+        self.assertIn("toy_10.0.png", os.listdir(self.out))
+
+    def test_two_refs_with_one_name(self):
+        rc, out, _ = self.shoot("a/b", "a_b", "a/b")
+        self.assertEqual(rc, 1)
+        self.assertEqual(len(out), 2, out)
+        self.assertEqual(out[1], "a_b: FAIL same file names (toy_a_b) as a/b")
+
+    def test_leftover_child_of_capture_is_killed(self):
+        self.assertEqual(self.shoot("leak")[0], 0)
+        self.assert_gone([int(self.read(self.pids))])
+
+    def test_slow_capture_is_stopped(self):
+        with mock.patch.object(ds, "run_capture",
+                               lambda cmd, env, out, real=ds.run_capture: real(cmd, env, out, limit=1)):
+            rc, out, _ = self.shoot("hang")
+        self.assertEqual(rc, 1)
+        self.assertIn("capture took over", out[0])
+        self.assert_gone([int(p) for p in self.read(self.pids).split()])
+        self.assert_clean()
+
+
+class UsageTest(Base):
+    def test_usage_errors_build_nothing(self):
+        for words in ([], ["-x"], ["good", "no-such-ref"], ["--size", "0", "good"],
+                      ["--size", "big", "good"], ["--mapgen", "V 7", "good"],
+                      ["--compat", "nope", "good"], ["--out", "", "good"]):
+            rc, out, err = self.call(*words)
+            self.assertEqual((rc, out), (64, []), words)
+            self.assertIn("usage: devkit screenshot", err)
+            self.assertEqual(fake_build.calls, [], words)
+
+    def test_out_that_is_a_file(self):
+        path = os.path.join(self.work, "file")
+        open(path, "w").close()
+        self.assertEqual(self.call("--out", path, "good")[0], 64)
+
+    def test_missing_tool_is_reported_before_any_build(self):
+        rc, out, err = self.call("--out", self.out, "good", missing=["Xvfb is not on PATH"])
+        self.assertEqual((rc, out, fake_build.calls), (70, [], []))
+        self.assertIn("Xvfb is not on PATH", err)
+        self.assertFalse(os.path.exists(self.out))
+
+    def test_not_linux(self):
+        with mock.patch.object(ds.sys, "platform", "darwin"):
+            rc, _, err = self.shoot("good")
+        self.assertEqual(rc, 70)
+        self.assertIn("only Linux", err)
+
+
+class ToolsTest(Base):
+    def binary(self, name, help_text):
+        path = os.path.join(self.work, name)
+        with open(path, "w") as f:
+            f.write("#!/bin/sh\necho '%s'\n" % help_text)
+        os.chmod(path, 0o755)
+        return path
+
+    def find(self, client, xvfb="/usr/bin/Xvfb", pillow=True):
+        which = shutil.which
+        with mock.patch.object(ds.shutil, "which", lambda n: xvfb if n == "Xvfb" else which(n)), \
+                mock.patch.object(ds, "pillow_grabs", lambda: pillow):
+            return ds.find_tools(client)
+
+    def setUp(self):
+        super().setUp()
+        self.client = self.binary("client", "  --server  Behave as server")
+        self.server = self.binary("server", "  --world  World")
+        os.environ["LUANTI_BIN"] = self.server
+
+    def test_all_found(self):
+        tools, missing = self.find(self.client)
+        self.assertEqual(missing, [])
+        self.assertEqual(tools, {"client": self.client, "server": self.server, "server_flag": []})
+
+    def test_client_from_environment(self):
+        os.environ["LUANTI_CLIENT"] = self.client
+        self.assertEqual(self.find(None)[1], [])
+
+    def test_each_missing_tool(self):
+        for kwargs, text in ((dict(client=None), "no Luanti client"),
+                             (dict(client="/no/such"), "not found"),
+                             (dict(client=self.server), "server build cannot"),
+                             (dict(client=self.client, xvfb=None), "Xvfb"),
+                             (dict(client=self.client, pillow=False), "Pillow")):
+            missing = self.find(**kwargs)[1]
+            self.assertEqual(len(missing), 1, missing)
+            self.assertIn(text, missing[0])
+        os.environ["LUANTI_BIN"] = "/no/such"
+        self.assertIn("no Luanti server", self.find(self.client)[1][0])
+
+    def test_private_env_keeps_user_folders_out(self):
+        env = ds.private_env({"HOME": "/home/u", "MINETEST_USER_PATH": "/u", "XDG_CACHE_HOME": "/c"}, self.tmp)
+        self.assertNotIn("MINETEST_USER_PATH", env)
+        for name in ("HOME", "LUANTI_USER_PATH", "XDG_CACHE_HOME", "TMPDIR"):
+            self.assertTrue(env[name].startswith(self.tmp), name)
+
+
+class InterruptTest(Base):
+    def interrupt(self, ref, sig):
+        driver = DRIVER % {"tests": os.path.dirname(os.path.abspath(__file__))}
+        env = dict(os.environ, FAKE_CAPTURE=self.capture)
+        proc = subprocess.Popen(
+            [sys.executable, "-c", driver, "screenshot", "--game-repo", self.repo, "--out", self.out,
+             ref, "good"],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.addCleanup(proc.kill)
+        deadline = time.time() + 30
+        while not (os.path.isfile(self.pids) and self.read(self.pids)):
+            self.assertLess(time.time(), deadline, "never started")
+            self.assertIsNone(proc.poll())
+            time.sleep(0.05)
+        proc.send_signal(sig)
+        out, err = proc.communicate(timeout=30)
+        self.assertEqual((proc.returncode, out), (130, ""), err)
+        self.assertIn("interrupted", err)
+        self.assert_gone([int(p) for p in self.read(self.pids).split()])
+        self.assert_clean()
+        self.assertEqual([n for n in os.listdir(self.out) if ".png" in n], [])
+
+    def test_sigterm_during_capture(self):
+        self.interrupt("hang", signal.SIGTERM)
+
+    def test_sigint_during_capture(self):
+        self.interrupt("hang", signal.SIGINT)
+
+    def test_sigterm_during_build(self):
+        self.interrupt("hangbuild", signal.SIGTERM)
+
+
+if __name__ == "__main__":
+    unittest.main()
