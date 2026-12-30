@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import devkit  # noqa: E402
 import paths  # noqa: E402
 
-# Every option each help topic must describe, besides -h, --help and --root.
+# Every option each help topic must describe, besides -h, --help and --game-repo.
 OPTIONS = {
     "run": ("--timeout", "--out", "--keep-world", "--from-world", "--compat"),
     "suites": ("--all",),
@@ -36,23 +36,23 @@ OPTIONS = {
 
 
 def call(argv):
-    """Return (exit code, stdout, stderr) of devkit.main with a ROOT that is no repo."""
+    """Return (exit code, stdout, stderr) of devkit.main with a GAME_REPO that is no repo."""
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch.dict(os.environ, {paths.ROOT_ENV: "/nonexistent", "COLUMNS": "80"}), \
+    with mock.patch.dict(os.environ, {paths.GAME_REPO_ENV: "/nonexistent", "COLUMNS": "80"}), \
             contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         rc = devkit.main(argv)
     return rc, out.getvalue(), err.getvalue()
 
 
 class HelpTest(unittest.TestCase):
-    def test_overview_describes_every_command_and_root(self):
+    def test_overview_describes_every_command_and_game_repo(self):
         rc, out, err = call(["help"])
         self.assertEqual((rc, err), (0, ""))
         for argv in (["--help"], ["-h"], ["help", "help"], ["help", "--help"]):
             self.assertEqual(call(argv), (0, out, ""), argv)
         for name, text in devkit.DESCRIPTIONS:
             self.assertIn("  %-11s %s\n" % (name, text), out)
-        for text in ("--root DIR", "$DEVKIT_ROOT", "$DEVKIT_PROJECT"):
+        for text in ("--game-repo DIR", "$DEVKIT_GAME_REPO", "$DEVKIT_PROJECT"):
             self.assertIn(text, out)
 
     def test_every_command_is_listed_and_covered(self):
@@ -65,7 +65,7 @@ class HelpTest(unittest.TestCase):
             words = topic.split()
             rc, out, err = call(["help"] + words)
             self.assertEqual((rc, err), (0, ""), topic)
-            self.assertIn("usage: devkit %s [--root DIR]" % topic, out)
+            self.assertIn("usage: devkit %s [--game-repo DIR]" % topic, out)
             for flag in ("-h", "--help"):
                 self.assertEqual(call(words + [flag]), (0, out, ""), topic)
             # Look below the description, so the usage line alone does not count.
@@ -73,12 +73,12 @@ class HelpTest(unittest.TestCase):
             for option in options:
                 self.assertRegex(listing, r"(?m)^  %s\b" % option, topic)
             self.assertIn("game selection:\n", listing)
-            self.assertIn("--root=DIR", listing)
+            self.assertIn("--game-repo=DIR", listing)
 
     def test_migration_dump_help(self):
         rc, out, err = call(["help", "migration", "dump"])
         self.assertEqual((rc, err), (0, ""))
-        self.assertIn("usage: devkit migration dump [--root DIR]", out)
+        self.assertIn("usage: devkit migration dump [--game-repo DIR]", out)
         listing = out.split("options:\n", 1)[1]
         for option in ("--timeout", "--compat", "--out"):
             self.assertRegex(listing, r"(?m)^  %s\b" % option)

@@ -233,8 +233,8 @@ def analyze(text, allowed):
 # ---------------------------------------------------------------- code calls
 
 
-def lua_files(root):
-    base = os.path.join(root, "mods")
+def lua_files(game_repo):
+    base = os.path.join(game_repo, "mods")
     for dirpath, dirs, files in os.walk(base):
         dirs[:] = manifest.skip_dirs(dirpath, dirs, extra=("spec",))
         for f in sorted(files):
@@ -264,7 +264,7 @@ def inline_converters(text):
 # ---------------------------------------------------------------- driver
 
 
-def lint(root, rc_path=None):
+def lint(game_repo, rc_path=None):
     """Return a list of dicts: severity, where, code, msg."""
     allowed = allow_list(rc_path)
     found = []
@@ -273,10 +273,10 @@ def lint(root, rc_path=None):
         found.append({"severity": SEVERITY[code], "where": where, "code": code, "msg": msg})
 
     infos = {}
-    manifests = manifest.find_manifests(root)
+    manifests = manifest.find_manifests(game_repo)
     for mf in manifests:
         d = os.path.dirname(mf.source)
-        path = os.path.join(root, d, CODE_FILE)
+        path = os.path.join(game_repo, d, CODE_FILE)
         if not os.path.isfile(path):
             continue
         with open(path, encoding="utf-8") as f:
@@ -294,12 +294,12 @@ def lint(root, rc_path=None):
             ln, idem = infos.get(d, {}).get(cid, (None, False))
             if ln is not None and not idem:
                 add(e.where(), "converter_unguarded", "%s: `%s` has no `guard` and is not marked `-- idempotent`" % (e.label, cid))
-    for path in lua_files(root):
+    for path in lua_files(game_repo):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         if "migrate" not in text:
             continue
-        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        rel = os.path.relpath(path, game_repo).replace(os.sep, "/")
         for line, what in inline_converters(text):
             add("%s:%d" % (rel, line), "unbakeable_inline_function", "`convert = %s` cannot be baked; name an id from %s" % (what, CODE_FILE))
     found.sort(key=lambda r: (r["where"], r["code"]))
@@ -317,14 +317,14 @@ def render(found):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", default=None, help="repo root holding mods/ (default .)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo holding mods/ (default .)")
     ap.add_argument("--strict", action="store_true", help="warnings fail the run too")
     args = ap.parse_args(argv)
-    root = paths.resolve_root(args.root)
-    if not os.path.isdir(os.path.join(root, "mods")):
-        sys.stderr.write("converter_lint: no mods/ directory under %s\n" % root)
+    game_repo = paths.resolve_game_repo(args.game_repo)
+    if not os.path.isdir(os.path.join(game_repo, "mods")):
+        sys.stderr.write("converter_lint: no mods/ directory under %s\n" % game_repo)
         return 2
-    found = lint(root)
+    found = lint(game_repo)
     sys.stdout.write(render(found))
     bad = [r for r in found if r["severity"] == "error" or args.strict]
     return 1 if bad else 0

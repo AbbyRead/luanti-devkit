@@ -110,7 +110,7 @@ class Run:
             raise OutOfTime()
 
     def normalize(self, text):
-        text = text.replace(self.game, "<ROOT>").replace(self.work, "<WORK>").replace(DEVKIT, "<DEVKIT>")
+        text = text.replace(self.game, "<GAME_REPO>").replace(self.work, "<WORK>").replace(DEVKIT, "<DEVKIT>")
         text = re.sub(r"\bin \d+\.\d+s\b", "in <T>s", text)
         # Server log lines quoted as evidence carry the clock and the job's port.
         text = re.sub(r"\b\d\d:\d\d:\d\d: (?=[A-Z]+\[)", "<TIME>: ", text)
@@ -147,7 +147,7 @@ class Run:
         return "\n".join(out)
 
     def devkit(self, *words):
-        argv = [sys.executable, self.path(DEVKIT, "devkit.py"), "migration", "--root", self.game]
+        argv = [sys.executable, self.path(DEVKIT, "devkit.py"), "migration", "--game-repo", self.game]
         return self.transcript(argv + list(words), "devkit migration " + " ".join(words))
 
     def tool(self, name, *words):
@@ -170,7 +170,7 @@ class Run:
             ],
             "history_names.txt": lambda: [
                 self.devkit("manifest", "--history"),
-                self.tool("dead_names", "--root", ".", "--dumps", "util/migration/dumps", "--stdout"),
+                self.tool("dead_names", "--game-repo", ".", "--dumps", "util/migration/dumps", "--stdout"),
             ],
             "lint.txt": lambda: [
                 self.devkit("lint", word) for word in ("aliases", "leftovers", "converters", "compat", "reports")
@@ -208,7 +208,7 @@ class Run:
         if os.path.isfile(mark):
             return
         self.need(90)
-        argv = [sys.executable, self.path(DEVKIT, "devkit.py"), "--root", self.game,
+        argv = [sys.executable, self.path(DEVKIT, "devkit.py"), "--game-repo", self.game,
                 "fixture", "--all-tags", "--jobs", "2"]
         if self.budget is not None:
             argv += ["--budget", str(int(self.left() - 60))]

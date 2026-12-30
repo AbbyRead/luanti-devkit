@@ -1,4 +1,4 @@
-$ compat_inventory --root .
+$ compat_inventory --game-repo .
 exit 1
 --- stdout
 # Compat inventory
@@ -66,7 +66,7 @@ No active manifest entries (none found, gated off, or --no-manifests).
 - Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
 - Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
 
-$ compat_inventory dumps/registry_old.json dumps/registry_new.json --root . --keep-order
+$ compat_inventory dumps/registry_old.json dumps/registry_new.json --game-repo . --keep-order
 exit 1
 --- stdout
 # Compat inventory
@@ -152,7 +152,7 @@ No active manifest entries (none found, gated off, or --no-manifests).
 - Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
 - Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
 
-$ compat_inventory dumps/registry_old.json dumps/registry_new.json --root . --keep-order --include-tests
+$ compat_inventory dumps/registry_old.json dumps/registry_new.json --game-repo . --keep-order --include-tests
 exit 1
 --- stdout
 # Compat inventory
@@ -239,7 +239,7 @@ No active manifest entries (none found, gated off, or --no-manifests).
 - Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
 - Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
 
-$ compat_inventory dumps/registry_old.json dumps/registry_new.json --root . --keep-order --strict-physical
+$ compat_inventory dumps/registry_old.json dumps/registry_new.json --game-repo . --keep-order --strict-physical
 exit 1
 --- stdout
 # Compat inventory
@@ -325,7 +325,7 @@ No active manifest entries (none found, gated off, or --no-manifests).
 - Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
 - Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
 
-$ registry_diff dumps/registry_old.json dumps/registry_new.json --root . --keep-order
+$ registry_diff dumps/registry_old.json dumps/registry_new.json --game-repo . --keep-order
 exit 0
 --- stdout
 # Registry diff: old -> new
@@ -353,7 +353,7 @@ Not compared: no `crafts` list in old, new (newer dumps carry it).
 
 Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
 
-$ alias_lint --root .
+$ alias_lint --game-repo .
 exit 0
 --- stdout
 # Alias lint

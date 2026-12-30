@@ -28,18 +28,18 @@ class Base:
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.root = self._tmp.name
-        modsrc.install(self.root)
-        self.mod = os.path.join(self.root, "mods", "i")
+        self.game_repo = self._tmp.name
+        modsrc.install(self.game_repo)
+        self.mod = os.path.join(self.game_repo, "mods", "i")
         os.makedirs(self.mod)
         shutil.copy(os.path.join(FIX, "bake_item_manifest.lua"), os.path.join(self.mod, "migrations.lua"))
         shutil.copy(os.path.join(FIX, "bake_item_code.lua"), os.path.join(self.mod, "migrations_code.lua"))
-        self.dest = os.path.join(self.root, "mods", "legacy_content")
-        self.ledger = os.path.join(self.root, "ledger.txt")
+        self.dest = os.path.join(self.game_repo, "mods", "legacy_content")
+        self.ledger = os.path.join(self.game_repo, "ledger.txt")
 
     def bake(self, **kw):
         kw.setdefault("glue", GLUE)
-        return bake.bake(self.root, self.dest, 50, **kw)
+        return bake.bake(self.game_repo, self.dest, 50, **kw)
 
     def edit(self, name, fn):
         path = os.path.join(self.mod, name)
@@ -77,39 +77,39 @@ class Base:
     @modsrc.needs_mod
     def test_marker_lists_lbms_names_and_converters(self):
         self.bake()
-        marker = bake.read(self.root).marker
+        marker = bake.read(self.game_repo).marker
         self.assertEqual(marker["lbms"], ["migrate:i_fix2_v1", "migrate:i_fix_gem_v2", "migrate:i_to_dust_v1"])
         self.assertEqual(marker["names"], ["i:old_dust", "i:old_dust2", "i:old_gem", "i:old_lone"])
         self.assertEqual(sorted(marker["converters"]), ["i/fix2", "i/fix_gem", "i/to_dust"])
-        self.assertEqual(bake.staleness(self.root), [])
+        self.assertEqual(bake.staleness(self.game_repo), [])
 
     @modsrc.needs_mod
     def test_lbm_names_equal_live_names(self):
         lua = os.path.join(modsrc.PATH, "sweep.lua")
         with open(lua, encoding="utf-8") as f:
             self.assertIn('LBM_PREFIX .. entry.mod .. "_" .. entry.key .. "_v" .. entry.rev', f.read())
-        mfs = manifest.find_manifests(self.root)
-        self.assertEqual(sorted(manifest.ledger_names(mfs)), sorted(bake.plan(self.root, mfs, GLUE)["lbms"]))
+        mfs = manifest.find_manifests(self.game_repo)
+        self.assertEqual(sorted(manifest.ledger_names(mfs)), sorted(bake.plan(self.game_repo, mfs, GLUE)["lbms"]))
 
     @modsrc.needs_mod
     def test_without_container_group_only_explicit_containers_get_an_lbm(self):
         self.bake(glue={})
-        marker = bake.read(self.root).marker
+        marker = bake.read(self.game_repo).marker
         self.assertEqual(marker["lbms"], ["migrate:i_fix_gem_v2"])
-        self.assertIn('{ "i:chest" }', bake.render_init(bake.plan(self.root, glue={}), True, {}))
+        self.assertIn('{ "i:chest" }', bake.render_init(bake.plan(self.game_repo, glue={}), True, {}))
 
     @modsrc.needs_mod
     def test_changed_sweep_source_makes_the_bake_stale(self):
         self.bake()
-        alt = os.path.join(self.root, "sweep_alt.lua")
+        alt = os.path.join(self.game_repo, "sweep_alt.lua")
         with open(os.path.join(modsrc.PATH, "sweep.lua"), encoding="utf-8") as f:
             text = f.read()
         with open(alt, "w", encoding="utf-8") as f:
             f.write(text.replace("M.STAMP_KEY = ", "M.STAMP_KEY2 = 1\nM.STAMP_KEY = "))
         old = bake.sweep_path
-        bake.sweep_path = lambda root: alt
+        bake.sweep_path = lambda game_repo: alt
         self.addCleanup(setattr, bake, "sweep_path", old)
-        why = " ".join(bake.staleness(self.root))
+        why = " ".join(bake.staleness(self.game_repo))
         self.assertIn("source_hash differs", why)
         self.assertIn("sweep.lua of the bake differs", why)
 
@@ -121,11 +121,11 @@ class Base:
         with open(os.path.join(self.mod, "migrations.lua"), encoding="utf-8") as f:
             text = f.read()
         self.assertNotIn("convert", text)
-        before = bake.compute(self.root)[0]
+        before = bake.compute(self.game_repo)[0]
         old = bake.sweep_path
-        bake.sweep_path = lambda root: "/nonexistent"
+        bake.sweep_path = lambda game_repo: "/nonexistent"
         self.addCleanup(setattr, bake, "sweep_path", old)
-        self.assertEqual(bake.compute(self.root)[0], before)
+        self.assertEqual(bake.compute(self.game_repo)[0], before)
 
     def test_gated_item_converter_is_not_bakeable(self):
         self.edit("migrations.lua", lambda t: t.replace("schema = 2,", 'schema = 2,\n    when_setting = "ported",'))
@@ -186,8 +186,8 @@ class Base:
         self.assertIsNone(manifest.read_ledger_hashes(self.ledger)["migrate:i_fix2_v1"])
 
     def test_ledger_write_records_hashes_and_keeps_old_ones(self):
-        mfs = manifest.find_manifests(self.root)
-        hashes = bake.lbm_hashes(self.root, mfs)
+        mfs = manifest.find_manifests(self.game_repo)
+        hashes = bake.lbm_hashes(self.game_repo, mfs)
         self.write_ledger("migrate:i_to_dust_v1 sha256:keep")
         added = manifest.ledger_write(mfs, self.ledger, hashes)
         self.assertEqual(added, ["migrate:i_fix2_v1", "migrate:i_fix_gem_v2"])
@@ -198,37 +198,37 @@ class Base:
     # ---- converter_changed_same_rev
 
     def test_same_rev_warning_from_the_ledger(self):
-        mfs = manifest.find_manifests(self.root)
-        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.root, mfs))
-        self.assertEqual(bake.same_rev_warnings(self.root, None, self.ledger), [])
+        mfs = manifest.find_manifests(self.game_repo)
+        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.game_repo, mfs))
+        self.assertEqual(bake.same_rev_warnings(self.game_repo, None, self.ledger), [])
         self.edit("migrations_code.lua", lambda t: t.replace('stack:set_name("i:gem")', 'stack:set_name("i:gem2")'))
-        warns = bake.same_rev_warnings(self.root, None, self.ledger)
+        warns = bake.same_rev_warnings(self.game_repo, None, self.ledger)
         self.assertEqual(len(warns), 2)  # fix_gem and fix2 bodies both changed
         self.assertTrue(all(w.startswith("converter_changed_same_rev:") for w in warns))
         self.assertIn("migrate:i_fix_gem_v2", warns[0])
         self.assertIn("ledger", warns[0])
 
     def test_bumping_rev_ends_the_warning(self):
-        mfs = manifest.find_manifests(self.root)
-        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.root, mfs))
+        mfs = manifest.find_manifests(self.game_repo)
+        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.game_repo, mfs))
         self.edit("migrations_code.lua", lambda t: t.replace('stack:set_name("i:gem")', 'stack:set_name("i:gem2")'))
         self.edit("migrations.lua", lambda t: t.replace("rev = 2", "rev = 3").replace('since = 3 }', "since = 3, rev = 2 }"))
-        self.assertEqual(bake.same_rev_warnings(self.root, None, self.ledger), [])
+        self.assertEqual(bake.same_rev_warnings(self.game_repo, None, self.ledger), [])
 
     @modsrc.needs_mod
     def test_same_rev_warning_from_the_marker(self):
         self.bake()
-        self.assertEqual(bake.same_rev_warnings(self.root, None, None, bake.read(self.root)), [])
+        self.assertEqual(bake.same_rev_warnings(self.game_repo, None, None, bake.read(self.game_repo)), [])
         self.edit("migrations_code.lua", lambda t: t.replace("DUST .. ", "DUST .. '' .. "))
-        warns = bake.same_rev_warnings(self.root, None, None, bake.read(self.root))
+        warns = bake.same_rev_warnings(self.game_repo, None, None, bake.read(self.game_repo))
         self.assertEqual(len(warns), 1)
         self.assertIn("migrate:i_to_dust_v1", warns[0])
         self.assertIn("bake marker", warns[0])
 
     @modsrc.needs_mod
     def test_bake_collects_same_rev_warnings_and_still_bakes(self):
-        mfs = manifest.find_manifests(self.root)
-        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.root, mfs))
+        mfs = manifest.find_manifests(self.game_repo)
+        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.game_repo, mfs))
         self.edit("migrations_code.lua", lambda t: t.replace("DUST .. ", "DUST .. '' .. "))
         warns = []
         files = self.bake(ledger_path=self.ledger, warnings=warns)
@@ -236,11 +236,11 @@ class Base:
         self.assertIn("init.lua", files)
 
     def test_ledger_check_reports_the_warning_and_exits_zero(self):
-        mfs = manifest.find_manifests(self.root)
-        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.root, mfs))
+        mfs = manifest.find_manifests(self.game_repo)
+        manifest.ledger_write(mfs, self.ledger, bake.lbm_hashes(self.game_repo, mfs))
         self.edit("migrations_code.lua", lambda t: t.replace("DUST .. ", "DUST .. '' .. "))
-        mfs = manifest.find_manifests(self.root)
-        code, text = manifest.ledger_check(mfs, self.ledger, "ledger.txt", bake.lbm_hashes(self.root, mfs))
+        mfs = manifest.find_manifests(self.game_repo)
+        code, text = manifest.ledger_check(mfs, self.ledger, "ledger.txt", bake.lbm_hashes(self.game_repo, mfs))
         self.assertEqual(code, 0)
         self.assertIn("converter_changed_same_rev", text)
 
@@ -285,7 +285,7 @@ LUAJIT = shutil.which("luajit")
 @modsrc.needs_mod
 class Equivalence(Base, unittest.TestCase):
     def run_harness(self, init, *extra):
-        cmd = [LUAJIT, os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", modsrc.PATH, "--root", self.root, "--init", init, "--mods", "i", "--items", "1", *extra]
+        cmd = [LUAJIT, os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", modsrc.PATH, "--game-repo", self.game_repo, "--init", init, "--mods", "i", "--items", "1", *extra]
         res = subprocess.run(cmd, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         return res.stdout

@@ -18,14 +18,14 @@ import paths  # noqa: E402
 SUPPORTED_API = (1,)
 
 
-def mod_dir(root=None):
-    """The mod in the game at ROOT: <mods_dir>/migrate."""
-    return os.path.join(paths.load(root=root).mods_dir, "migrate")
+def mod_dir(game_repo=None):
+    """The mod in the game at GAME_REPO: <mods_dir>/migrate."""
+    return os.path.join(paths.load(game_repo=game_repo).mods_dir, "migrate")
 
 
-def api_problem(root=None):
-    """Why devkit cannot work with the mod installed at ROOT, or None."""
-    folder = mod_dir(root)
+def api_problem(game_repo=None):
+    """Why devkit cannot work with the mod installed at GAME_REPO, or None."""
+    folder = mod_dir(game_repo)
     want = ", ".join(str(v) for v in SUPPORTED_API)
     try:
         with open(os.path.join(folder, "api.lua"), encoding="utf-8") as f:
@@ -40,10 +40,10 @@ def api_problem(root=None):
     return None
 
 
-def mod_source(root=None):
+def mod_source(game_repo=None):
     """mod_dir(), or $MIGRATE_SRC for runs that build their own game."""
     given = os.environ.get("MIGRATE_SRC")
-    return os.path.abspath(given) if given else mod_dir(root)
+    return os.path.abspath(given) if given else mod_dir(game_repo)
 
 
 if __name__ == "__main__":

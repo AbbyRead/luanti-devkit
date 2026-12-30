@@ -5,7 +5,7 @@ Reads one or more /dump_registry files and scans mods/**/*.lua. Dumps are
 identified by `meta.label` (file name stem when absent), never `game_version`,
 and ordered by version (1 < 2 < 2.1 < 10, HEAD last; see dumplib.py). The
 order given is kept with --keep-order or when a label is not a version. The last
-dump must be the version checked out in --root. Lists:
+dump must be the version checked out in --game-repo. Lists:
   LBMs             name, targets, run_at_every_load, idempotent-looking
   stub entities    removed-on-activate stubs and legacy-namespace entities
   join sweeps      on_joinplayer handlers that rewrite inventories
@@ -315,11 +315,11 @@ def prop_value(src, fields, key):
 
 # ----------------------------------------------------------------- scanning
 
-def lua_file_list(root):
+def lua_file_list(game_repo):
     """Return (list of repo-relative paths under mods/, how)."""
     try:
         res = subprocess.run(
-            ["git", "-C", root, "ls-files", "-z", "--", "mods"],
+            ["git", "-C", game_repo, "ls-files", "-z", "--", "mods"],
             capture_output=True, text=True, check=False,
         )
         if res.returncode == 0 and res.stdout and not res.stderr:
@@ -327,23 +327,23 @@ def lua_file_list(root):
     except OSError:
         pass
     out = []
-    base_dir = os.path.join(root, "mods")
+    base_dir = os.path.join(game_repo, "mods")
     for base, dirs, files in os.walk(base_dir):
         dirs[:] = sorted(d for d in dirs if d != ".git" and not (d == "tools" and os.path.basename(base) == "migrate"))
         for fn in sorted(files):
             if fn.endswith(".lua"):
-                out.append(os.path.relpath(os.path.join(base, fn), root).replace(os.sep, "/"))
+                out.append(os.path.relpath(os.path.join(base, fn), game_repo).replace(os.sep, "/"))
     return out, "file scan (no git repo)"
 
 
-def load_sources(root, skip_dirs):
-    paths, how = lua_file_list(root)
+def load_sources(game_repo, skip_dirs):
+    paths, how = lua_file_list(game_repo)
     srcs = []
     for rel in paths:
         if any(part in skip_dirs for part in rel.split("/")[:-1]):
             continue
         try:
-            with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+            with open(os.path.join(game_repo, rel), encoding="utf-8", errors="replace") as f:
                 srcs.append(Source(rel, f.read()))
         except OSError:
             continue
@@ -600,7 +600,7 @@ def migrate_checks(dump, manifests, entries, gates_on):
     """Summarize and cross-check the dump's `migrate` section.
 
     Returns (summary lines, check rows [(check, result)], flags). `manifests` is every manifest
-    found under --root (or None with --no-manifests). A manifest counts as active in the dump
+    found under --game-repo (or None with --no-manifests). A manifest counts as active in the dump
     when it has no gate or the dump's own `gates` list says the gate was on; a dump without a
     `gates` list falls back to --gates-on.
     """
@@ -1007,10 +1007,10 @@ def main(argv=None):
         "compat_inventory.py dumps/registry_OLD.json dumps/registry_HEAD.json",
     )
     ap.add_argument("dumps", nargs="*", help="registry_<label>.json files or a directory of them; ordered by label "
-                    "(HEAD last), which must match --root")
+                    "(HEAD last), which must match --game-repo")
     ap.add_argument("--keep-order", action="store_true",
                     help="keep the given order instead of sorting by label (also kept when a label is not a version)")
-    ap.add_argument("--root", default=None, help="repo root holding mods/ (default: .)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo holding mods/ (default: .)")
     ap.add_argument("--exclude", action="append", default=[], metavar="DIR",
                     help="extra directory name to skip while scanning (repeatable)")
     ap.add_argument("--include-tests", action="store_true",
@@ -1019,18 +1019,18 @@ def main(argv=None):
     ap.add_argument("--strict-physical", action="store_true",
                     help="flag stubs that do not set physical = false explicitly")
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
 
-    if not os.path.isdir(os.path.join(args.root, "mods")):
-        die("no mods/ directory under %s (run from the repo root or use --root)" % args.root)
+    if not os.path.isdir(os.path.join(args.game_repo, "mods")):
+        die("no mods/ directory under %s (run from the game repo or use --game-repo)" % args.game_repo)
     args.skip = set(SKIP_DIRS) | set(args.exclude)
     if args.include_tests:
         args.skip -= {"tests", "test", "spec", "lua_ls"}
     dumps, args.order_note = load_dumps(args.dumps, args.keep_order)
-    args.manifests = None if args.no_manifests else manifest.find_manifests(args.root)
-    args.entries = [] if args.no_manifests else bake.with_managed(args.root, manifest.active(args.manifests, args.gates_on))
+    args.manifests = None if args.no_manifests else manifest.find_manifests(args.game_repo)
+    args.entries = [] if args.no_manifests else bake.with_managed(args.game_repo, manifest.active(args.manifests, args.gates_on))
 
-    srcs, how = load_sources(args.root, args.skip)
+    srcs, how = load_sources(args.game_repo, args.skip)
     sweeps, other = scan_joins(srcs)
     text, total = render(args, dumps, how, len(srcs), scan_lbms(srcs), scan_entities(srcs), sweeps, other)
     sys.stdout.write(text)

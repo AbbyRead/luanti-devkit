@@ -30,28 +30,28 @@ class Cli(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = tmp.name
-        subprocess.run(["git", "init", "-q", self.root], check=True)
+        self.game_repo = tmp.name
+        subprocess.run(["git", "init", "-q", self.game_repo], check=True)
         self.put("mods/a/migrations.lua", MANIFEST)
-        modsrc.install_api(self.root)
+        modsrc.install_api(self.game_repo)
 
     def put(self, rel, text):
-        path = os.path.join(self.root, rel)
+        path = os.path.join(self.game_repo, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
 
     def read(self, rel):
-        with open(os.path.join(self.root, rel), encoding="utf-8") as f:
+        with open(os.path.join(self.game_repo, rel), encoding="utf-8") as f:
             return f.read()
 
     def has(self, rel):
-        return os.path.exists(os.path.join(self.root, rel))
+        return os.path.exists(os.path.join(self.game_repo, rel))
 
     def run_cli(self, *args):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("MIGRATE_", "DEVKIT_"))}
-        cmd = [sys.executable, os.path.join(DEVKIT, "devkit.py"), "migration", "manifest", "--root", self.root]
-        return subprocess.run(cmd + list(args), capture_output=True, text=True, env=env, cwd=self.root)
+        cmd = [sys.executable, os.path.join(DEVKIT, "devkit.py"), "migration", "manifest", "--game-repo", self.game_repo]
+        return subprocess.run(cmd + list(args), capture_output=True, text=True, env=env, cwd=self.game_repo)
 
     def ok(self, *args):
         res = self.run_cli(*args)
@@ -100,15 +100,15 @@ class Cli(unittest.TestCase):
             self.assertFalse(self.has(BAKED))
 
     def test_refuses_unsupported_api(self):
-        modsrc.install_api(self.root, "local M = {}\nM.api_version = 2\nreturn M\n")
+        modsrc.install_api(self.game_repo, "local M = {}\nM.api_version = 2\nreturn M\n")
         self.assert_refused("api_version 2", "supports 1")
 
     def test_refuses_missing_api_version(self):
-        modsrc.install_api(self.root, "local M = {}\n-- M.api_version = 1\nreturn M\n")
+        modsrc.install_api(self.game_repo, "local M = {}\n-- M.api_version = 1\nreturn M\n")
         self.assert_refused("declares no api_version")
 
     def test_refuses_without_the_mod(self):
-        os.remove(os.path.join(self.root, "mods", "migrate", "api.lua"))
+        os.remove(os.path.join(self.game_repo, "mods", "migrate", "api.lua"))
         self.assert_refused("no migrate mod", "install migrate")
 
     def test_mode_conflicts_are_usage_errors(self):
@@ -119,7 +119,7 @@ class Cli(unittest.TestCase):
     @modsrc.needs_mod
     def test_installed_mod_is_supported(self):
         with open(os.path.join(modsrc.SRC, "api.lua"), encoding="utf-8") as f:
-            modsrc.install_api(self.root, f.read())
+            modsrc.install_api(self.game_repo, f.read())
         self.ok("--bake", "--dry-run", "--game-version", "3")
 
 

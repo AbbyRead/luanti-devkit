@@ -24,19 +24,19 @@ class T15(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.root = self._tmp.name
-        self.mod = os.path.join(self.root, "mods", "c")
+        self.game_repo = self._tmp.name
+        self.mod = os.path.join(self.game_repo, "mods", "c")
         os.makedirs(self.mod)
         shutil.copy(os.path.join(FIX, "bake_converter_stub.lua"), os.path.join(self.mod, "migrations.lua"))
         shutil.copy(os.path.join(FIX, "bake_converter_code.lua"), os.path.join(self.mod, "migrations_code.lua"))
-        self.dest = os.path.join(self.root, "mods", "legacy_content")
+        self.dest = os.path.join(self.game_repo, "mods", "legacy_content")
 
     def read_code(self):
         with open(os.path.join(self.mod, "migrations_code.lua"), encoding="utf-8") as f:
             return f.read()
 
     def bake(self, **kw):
-        return bake.bake(self.root, self.dest, 50, **kw)
+        return bake.bake(self.game_repo, self.dest, 50, **kw)
 
     def write_code(self, text):
         with open(os.path.join(self.mod, "migrations_code.lua"), "w", encoding="utf-8") as f:
@@ -60,22 +60,22 @@ class T15(unittest.TestCase):
 
     def test_marker_hash_matches_and_is_fresh(self):
         self.bake()
-        marker = bake.read(self.root).marker
-        _, conv = bake.compute(self.root)
+        marker = bake.read(self.game_repo).marker
+        _, conv = bake.compute(self.game_repo)
         self.assertEqual(marker["converters"], {"c/fix_data": conv["c/fix_data"]})
-        self.assertEqual(bake.staleness(self.root), [])
+        self.assertEqual(bake.staleness(self.game_repo), [])
 
     def test_changed_converter_is_stale_and_named(self):
         self.bake()
         self.write_code(self.read_code().replace("return staticdata end", "return staticdata .. 'x' end"))
-        why = " ".join(bake.staleness(self.root))
+        why = " ".join(bake.staleness(self.game_repo))
         self.assertIn("source_hash differs", why)
         self.assertIn("changed converters: c/fix_data", why)
 
     def test_only_used_converters_in_marker(self):
         self.write_code(self.read_code().replace("\n}", "\n    unused = function() return nil end,\n}"))
         self.bake()
-        self.assertEqual(list(bake.read(self.root).marker["converters"]), ["c/fix_data"])
+        self.assertEqual(list(bake.read(self.game_repo).marker["converters"]), ["c/fix_data"])
 
     def test_no_guard_has_no_migrate_reference(self):
         files = self.bake(guard=False)
@@ -123,7 +123,7 @@ class T15(unittest.TestCase):
             self.bake()
 
     def test_ledger_name_must_survive(self):
-        ledger = os.path.join(self.root, "ledger.txt")
+        ledger = os.path.join(self.game_repo, "ledger.txt")
         with open(ledger, "w") as f:
             f.write("# head\nmigrate:c_fix_wear_v1\n")
         with self.assertRaises(bake.BakeError) as cm:
@@ -132,13 +132,13 @@ class T15(unittest.TestCase):
 
     def test_ledger_ok_when_covered_or_higher_rev(self):
         self.assertEqual(bake.ledger_problems(None, []), [])
-        ledger = os.path.join(self.root, "ledger.txt")
+        ledger = os.path.join(self.game_repo, "ledger.txt")
         with open(ledger, "w") as f:
             f.write("migrate:c_x_v1\n")
         self.assertEqual(bake.ledger_problems(ledger, ["migrate:c_x_v2"]), [])
         self.assertEqual(bake.ledger_problems(ledger, ["migrate:c_x_v1"]), [])
         self.assertEqual(len(bake.ledger_problems(ledger, [])), 1)
-        self.assertEqual(bake.ledger_problems(os.path.join(self.root, "none.txt"), []), [])
+        self.assertEqual(bake.ledger_problems(os.path.join(self.game_repo, "none.txt"), []), [])
 
     def test_stale_converter_file_is_removed_on_rebake(self):
         self.bake()
@@ -163,7 +163,7 @@ class AsteroidTypes(unittest.TestCase):
     """The converter copies the type list (it may not reach sbz_asteroids); keep them equal."""
 
     def test_converter_types_match_asteroid_types(self):
-        base = os.path.join(hostgame.ROOT, "mods", "sbz_asteroids")
+        base = os.path.join(hostgame.GAME_REPO, "mods", "sbz_asteroids")
         with open(os.path.join(base, "asteroid_types.lua"), encoding="utf-8") as f:
             types = f.read()
         with open(os.path.join(base, "migrations_code.lua"), encoding="utf-8") as f:

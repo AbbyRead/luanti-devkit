@@ -9,8 +9,8 @@ TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
 . "$HERE/lib.sh"
 P() { "$PY" "$TOOLS/../paths.py" --get "$@"; }
-ROOT=$(P root) || { echo "legacy_tips.sh: cannot resolve the project root" >&2; exit 2; }
-GAME=${1:-$ROOT}
+GAME_REPO=$(P game_repo) || { echo "legacy_tips.sh: cannot resolve the game repo" >&2; exit 2; }
+GAME=${1:-$GAME_REPO}
 OUT=$(mktemp -d "${TMPDIR:-/tmp}/migrate_legacy_tips.XXXXXX") || exit 2
 RUN=
 trap 'rm -rf "$OUT" ${RUN:+"$RUN"}' EXIT

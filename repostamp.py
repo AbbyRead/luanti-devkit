@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import paths  # noqa: E402
 
-DEFAULT_REPO = paths.resolve_root()
+DEFAULT_REPO = paths.resolve_game_repo()
 HASH_RE = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 UNAVAILABLE = "unavailable"
 

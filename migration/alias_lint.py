@@ -59,24 +59,24 @@ def load(path):
     return data
 
 
-def lua_files(root):
-    for base, dirs, files in os.walk(os.path.join(root, "mods")):
+def lua_files(game_repo):
+    for base, dirs, files in os.walk(os.path.join(game_repo, "mods")):
         dirs[:] = [d for d in dirs if d != ".git"]
         for fn in sorted(files):
             if not fn.endswith(".lua"):
                 continue
             path = os.path.join(base, fn)
-            rel = os.path.relpath(path, root).replace(os.sep, "/")
+            rel = os.path.relpath(path, game_repo).replace(os.sep, "/")
             if not rel.startswith(SKIP_PREFIX):
                 yield path
 
 
-def grep_force(root):
+def grep_force(game_repo):
     """Return [(path, lineno, text)] for register_alias_force in mods/."""
     out = []
     try:
         res = subprocess.run(
-            ["git", "-C", root, "grep", "-n", "-E", FORCE_RE, "--", "mods/*.lua"],
+            ["git", "-C", game_repo, "grep", "-n", "-E", FORCE_RE, "--", "mods/*.lua"],
             capture_output=True, text=True, check=False,
         )
         if res.returncode in (0, 1) and not res.stderr:
@@ -86,11 +86,11 @@ def grep_force(root):
             return out, "git grep"
     except OSError:
         pass
-    for path in lua_files(root):
+    for path in lua_files(game_repo):
         with open(path, encoding="utf-8", errors="replace") as f:
             for no, text in enumerate(f, 1):
                 if re.search(FORCE_RE, text):
-                    out.append((os.path.relpath(path, root).replace(os.sep, "/"), no, text.strip()))
+                    out.append((os.path.relpath(path, game_repo).replace(os.sep, "/"), no, text.strip()))
     return out, "file scan (no git repo)"
 
 
@@ -183,11 +183,11 @@ def check_dump(dump, entries=()):
     return findings, len(aliases)
 
 
-def scan_static(root):
+def scan_static(game_repo):
     """Return (literal alias list, non-literal call sites, literal registrations)."""
     lits, dynamic, regs = [], [], {}
-    for path in lua_files(root):
-        rel = os.path.relpath(path, root).replace(os.sep, "/")
+    for path in lua_files(game_repo):
+        rel = os.path.relpath(path, game_repo).replace(os.sep, "/")
         with open(path, encoding="utf-8", errors="replace") as f:
             text = f.read()
         # Blank out line comments so commented-out calls are ignored.
@@ -218,8 +218,8 @@ def manifest_aliases(entries):
     return out
 
 
-def check_static(root, entries=()):
-    lits, dynamic, regs = scan_static(root)
+def check_static(game_repo, entries=()):
+    lits, dynamic, regs = scan_static(game_repo)
     lits = lits + manifest_aliases(entries)
     aliases, where, conflicts = {}, {}, []
     for old, new, loc in lits:
@@ -305,22 +305,22 @@ def main(argv=None):
         epilog="example: alias_lint.py util/migration/dumps/registry_48.json",
     )
     ap.add_argument("dump", nargs="?", help="registry_<label>.json; omit for static mode")
-    ap.add_argument("--root", default=None, help="repo root holding mods/ (default: .)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo holding mods/ (default: .)")
     manifest.add_manifest_args(ap)
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
 
-    if not os.path.isdir(os.path.join(args.root, "mods")):
-        sys.exit("alias_lint: no mods/ directory under %s (run from the repo root or use --root)" % args.root)
+    if not os.path.isdir(os.path.join(args.game_repo, "mods")):
+        sys.exit("alias_lint: no mods/ directory under %s (run from the game repo or use --game-repo)" % args.game_repo)
 
-    entries = [] if args.no_manifests else bake.with_managed(args.root, manifest.active(manifest.find_manifests(args.root), args.gates_on))
-    hits, force_how = grep_force(args.root)
+    entries = [] if args.no_manifests else bake.with_managed(args.game_repo, manifest.active(manifest.find_manifests(args.game_repo), args.gates_on))
+    hits, force_how = grep_force(args.game_repo)
     force = real_force_uses(hits)
     if args.dump:
         findings, count = check_dump(load(args.dump), entries)
         text, total = render("dump (%s)" % os.path.basename(args.dump), count, findings, None, force, force_how)
     else:
-        findings, count, dynamic = check_static(args.root, entries)
+        findings, count, dynamic = check_static(args.game_repo, entries)
         text, total = render("static (no dump)", count, findings, dynamic, force, force_how)
     sys.stdout.write(text)
     return 1 if total else 0

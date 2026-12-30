@@ -59,7 +59,7 @@ class MaskTest(unittest.TestCase):
 
 class TwoDumpsTest(unittest.TestCase):
     def setUp(self):
-        self.code, self.out = run(OLD, NEW, "--root", REPO)
+        self.code, self.out = run(OLD, NEW, "--game-repo", REPO)
         self.lbms = section(self.out, "LBMs")
         self.ents = section(self.out, "Stub and legacy-namespace entities")
 
@@ -146,34 +146,34 @@ class TwoDumpsTest(unittest.TestCase):
 
 class OtherModesTest(unittest.TestCase):
     def test_one_dump_marks_once_lbms(self):
-        _, out = run(NEW, "--root", REPO)
+        _, out = run(NEW, "--game-repo", REPO)
         lbms = section(out, "LBMs")
         self.assertIn("ONCE?", row(lbms, "m:fix_state"))
         self.assertNotIn("ONCE?", row(lbms, "m:give_items"))
         self.assertIn("Needs two or more dumps", section(out, "LBM names that changed between dumps"))
 
     def test_static_mode(self):
-        code, out = run("--root", REPO)
+        code, out = run("--game-repo", REPO)
         self.assertEqual(code, 1)
         self.assertIn("Dumps: none", out)
         self.assertIn("| m:fix_state | m_lbm |", section(out, "LBMs"))
         self.assertIn("| m:stub_clean | stub |", section(out, "Stub and legacy-namespace entities"))
 
     def test_include_tests(self):
-        _, out = run("--root", REPO, "--include-tests")
+        _, out = run("--game-repo", REPO, "--include-tests")
         self.assertIn("m:test_only", out)
 
     def test_strict_physical(self):
-        _, out = run(OLD, NEW, "--root", REPO, "--strict-physical")
+        _, out = run(OLD, NEW, "--game-repo", REPO, "--strict-physical")
         self.assertIn("physical!=false (unset", row(section(out, "Stub and legacy-namespace entities"), "m:const_stub"))
 
     def test_bad_input(self):
         with self.assertRaises(SystemExit):
             with contextlib.redirect_stderr(io.StringIO()):
-                run(os.path.join(HERE, "nope.json"), "--root", REPO)
+                run(os.path.join(HERE, "nope.json"), "--game-repo", REPO)
         with self.assertRaises(SystemExit):
             with contextlib.redirect_stderr(io.StringIO()):
-                run("--root", HERE)
+                run("--game-repo", HERE)
 
 
 def lbm(name, targets, every=False, mod="m"):
@@ -195,22 +195,22 @@ def dump(label, nodes=(), lbms=(), entities=None, aliases=None, game_version=1, 
 class TmpCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.root = self._tmp.name
+        self.game_repo = self._tmp.name
         self.addCleanup(self._tmp.cleanup)
-        os.makedirs(os.path.join(self.root, "mods", "m"))
+        os.makedirs(os.path.join(self.game_repo, "mods", "m"))
 
     def put(self, d, name=None):
-        path = os.path.join(self.root, name or "registry_%s.json" % d["meta"]["label"])
+        path = os.path.join(self.game_repo, name or "registry_%s.json" % d["meta"]["label"])
         with open(path, "w") as f:
             json.dump(d, f)
         return path
 
     def manifest(self, body, gate=None):
-        with open(os.path.join(self.root, "mods", "m", "migrations.lua"), "w") as f:
+        with open(os.path.join(self.game_repo, "mods", "m", "migrations.lua"), "w") as f:
             f.write("return { schema = 2,%s migrations = { %s } }\n" % (' when_setting = "%s",' % gate if gate else "", body))
 
     def inv(self, *args):
-        return run(*args, "--root", self.root)
+        return run(*args, "--game-repo", self.game_repo)
 
 
 class LabelOrderTest(TmpCase):
@@ -224,15 +224,15 @@ class LabelOrderTest(TmpCase):
     def test_directory_and_keep_order(self):
         for l in ("3", "1", "2"):
             self.put(dump(l))
-        _, out = self.inv(self.root)
+        _, out = self.inv(self.game_repo)
         self.assertIn("1, 2, 3.", out)
-        p = lambda l: os.path.join(self.root, "registry_%s.json" % l)
+        p = lambda l: os.path.join(self.game_repo, "registry_%s.json" % l)
         _, out = self.inv(p("3"), p("1"), "--keep-order")
         self.assertIn("3, 1.", out)
         self.assertIn("Dump order kept as given (--keep-order)", out)
 
     def test_fixture_labels_keep_cli_order(self):
-        _, out = run(NEW, OLD, "--root", REPO)
+        _, out = run(NEW, OLD, "--game-repo", REPO)
         self.assertIn("Dumps (oldest first, last = current): new, old.", out)
         self.assertIn("Dump order kept as given (non-versioned label", out)
 
@@ -341,7 +341,7 @@ class DumpPropertiesTest(TmpCase):
             d["entities"][name].update(props)
         d["meta"]["label"] = "new"
         path = self.put(d, "new.json")
-        _, out = run(OLD, path, "--root", REPO)
+        _, out = run(OLD, path, "--game-repo", REPO)
         return section(out, "Stub and legacy-namespace entities")
 
     ALL_FALSE = {"physical": False, "pointable": False, "is_visible": False}

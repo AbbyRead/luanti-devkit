@@ -1,4 +1,4 @@
-$ devkit migration verify probe --refs 1,45,51 <ROOT> <TMP>/probe
+$ devkit migration verify probe --refs 1,45,51 <GAME_REPO> <TMP>/probe
 exit 0
 --- file util/migration/reports/engine_probes.md
 # Engine probes (suite `probe`)

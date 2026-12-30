@@ -385,7 +385,7 @@ Registered names (any kind) added and no longer registered compared with the pre
 | 51 | 2590 | 0 | 24 | 98 |
 | HEAD | 2641 | 51 | 0 | 142 |
 
-$ dead_names --root . --dumps util/migration/dumps --stdout
+$ dead_names --game-repo . --dumps util/migration/dumps --stdout
 exit 0
 --- stdout
 # Dead names

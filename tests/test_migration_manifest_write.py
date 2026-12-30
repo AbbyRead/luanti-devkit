@@ -33,11 +33,11 @@ class Base(unittest.TestCase):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
         self.tmp = tmp
-        self.root = os.path.join(tmp, "game")
-        shutil.copytree(os.path.join(FIXTURES, self.repo), self.root)
+        self.game_repo = os.path.join(tmp, "game")
+        shutil.copytree(os.path.join(FIXTURES, self.repo), self.game_repo)
 
     def path(self, rel):
-        return os.path.join(self.root, rel)
+        return os.path.join(self.game_repo, rel)
 
     def read(self, rel):
         with open(self.path(rel), encoding="utf-8") as f:
@@ -45,17 +45,17 @@ class Base(unittest.TestCase):
 
     def files(self):
         out = {}
-        for folder, dirs, names in os.walk(self.root):
+        for folder, dirs, names in os.walk(self.game_repo):
             dirs[:] = [d for d in dirs if d != ".git"]
             for name in names:
                 with open(os.path.join(folder, name), "rb") as f:
-                    out[os.path.relpath(os.path.join(folder, name), self.root)] = f.read()
+                    out[os.path.relpath(os.path.join(folder, name), self.game_repo)] = f.read()
         return out
 
     def run_cmd(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = manifest_cmd.main(list(argv), root=self.root)
+            code = manifest_cmd.main(list(argv), game_repo=self.game_repo)
         return code, out.getvalue(), err.getvalue()
 
     def assert_unwritten(self, code, *argv):
@@ -120,7 +120,7 @@ class IndexTest(Base):
             with open(self.path("migration/dumps/registry_%s.json" % label), "w") as f:
                 json.dump(data, f)
         for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "one"]):
-            subprocess.run(["git", "-C", self.root] + args, env=GIT_ENV, check=True)
+            subprocess.run(["git", "-C", self.game_repo] + args, env=GIT_ENV, check=True)
 
     def test_index(self):
         out, _ = self.assert_unwritten(1, "--index", "--check")

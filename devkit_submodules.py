@@ -5,7 +5,7 @@ pinned commits instead of running `git submodule update`: that would fetch over
 the network for every run.
 
 Clones are looked up in the repo first, then in devkit's cache, which
-`devkit fetch` fills. The cache keeps one bare repo per submodule URL, so ROOT
+`devkit fetch` fills. The cache keeps one bare repo per submodule URL, so GAME_REPO
 is never written and any commit, tag or branch of any game can share it.
 """
 
@@ -71,10 +71,10 @@ def resolve_url(base, url):
     return "%s://%s/%s" % (head, host, posixpath.normpath(posixpath.join(path, url)).lstrip("/"))
 
 
-def root_url(root):
-    """The URL that ROOT's relative submodule URLs are relative to."""
-    rc, out = _git(root, ["config", "--get", "remote.origin.url"])
-    return out.strip() if rc == 0 and out.strip() else os.path.abspath(root)
+def game_repo_url(game_repo):
+    """The URL that GAME_REPO's relative submodule URLs are relative to."""
+    rc, out = _git(game_repo, ["config", "--get", "remote.origin.url"])
+    return out.strip() if rc == 0 and out.strip() else os.path.abspath(game_repo)
 
 
 def store_path(url):
@@ -145,17 +145,17 @@ def _nested(repo, path, git_dir):
     return checkout if os.path.exists(os.path.join(checkout, ".git")) else git_dir
 
 
-def populate(root, commit, game):
-    """Fill GAME's submodules for COMMIT of the repo at ROOT.
+def populate(game_repo, commit, game):
+    """Fill GAME's submodules for COMMIT of the repo at GAME_REPO.
 
     Return the sorted paths that could not be filled; empty means complete.
     """
     missing = []
     # (source repo dir or git dir, its URL, commit, destination, path prefix)
-    todo = [(root, None, commit, game, "")]
+    todo = [(game_repo, None, commit, game, "")]
     while todo:
         repo, base, rev, dest, prefix = todo.pop()
-        base = root_url(root) if base is None else base
+        base = game_repo_url(game_repo) if base is None else base
         for path, sha, name, url in _links(repo, rev, base):
             git_dir = _find_clone(repo, path, name, sha, url)
             target = os.path.join(dest, path)
@@ -166,20 +166,20 @@ def populate(root, commit, game):
     return sorted(missing)
 
 
-def missing_text(root, ref, missing):
+def missing_text(game_repo, ref, missing):
     """The reason to report when populate() could not fill everything."""
     shown = ", ".join(missing[:5]) + (" (+%d more)" % (len(missing) - 5) if len(missing) > 5 else "")
-    return ("%d submodule(s) not available locally: %s; run `devkit fetch --root %s %s` (uses the network)"
-            % (len(missing), shown, root, ref))
+    return ("%d submodule(s) not available locally: %s; run `devkit fetch --game-repo %s %s` (uses the network)"
+            % (len(missing), shown, game_repo, ref))
 
 
-def changed(root, commit, game):
+def changed(game_repo, commit, game):
     """Return the filled submodule paths of GAME that no longer match COMMIT's pins."""
     found = []
-    todo = [(root, None, commit, game, "")]
+    todo = [(game_repo, None, commit, game, "")]
     while todo:
         repo, base, rev, dest, prefix = todo.pop()
-        base = root_url(root) if base is None else base
+        base = game_repo_url(game_repo) if base is None else base
         for path, sha, name, url in _links(repo, rev, base):
             target = os.path.join(dest, path)
             if not os.path.isdir(target) or not os.listdir(target):
@@ -241,14 +241,14 @@ def _fetch_into(url, shas):
     return len(wanted) - len(left), (errors or ["commit not found at the URL"])[-1] if left else ""
 
 
-def fetch(root, commits, jobs=8, report=print):
-    """Cache every submodule commit that COMMITS of ROOT need and ROOT lacks.
+def fetch(game_repo, commits, jobs=8, report=print):
+    """Cache every submodule commit that COMMITS of GAME_REPO need and GAME_REPO lacks.
 
     Return (needed, local, fetched, failures); failures are "url sha: why" lines.
     Nested submodules are found level by level.
     """
-    base = root_url(root)
-    level = [(root, base, c) for c in commits]
+    base = game_repo_url(game_repo)
+    level = [(game_repo, base, c) for c in commits]
     seen, walked, local, fetched, failures = set(), set(), 0, 0, []
     while level:
         wanted, links = {}, []

@@ -32,7 +32,7 @@ def run(cmd, cwd, env=None):
     e = dict(os.environ)
     e.pop("DEVKIT_PROJECT", None)
     e.pop("MIGRATE_PROJECT", None)
-    e.pop("DEVKIT_ROOT", None)
+    e.pop("DEVKIT_GAME_REPO", None)
     e.update(env or {})
     return subprocess.run(cmd, cwd=cwd, env=e, capture_output=True, text=True)
 
@@ -41,12 +41,12 @@ class ProjectTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = os.path.realpath(tmp.name)
-        with open(os.path.join(self.root, "devkit_project.json"), "w") as f:
+        self.game_repo = os.path.realpath(tmp.name)
+        with open(os.path.join(self.game_repo, "devkit_project.json"), "w") as f:
             json.dump(LAYOUT, f)
-        self.sub = os.path.join(self.root, "a", "b")
+        self.sub = os.path.join(self.game_repo, "a", "b")
         os.makedirs(self.sub)
-        os.makedirs(os.path.join(self.root, LAYOUT["dumps"]))
+        os.makedirs(os.path.join(self.game_repo, LAYOUT["dumps"]))
 
     def get(self, key, *extra, cwd=None, env=None):
         return run([sys.executable, os.path.join(TOOLS_DIR, "paths.py"), "--get", key, *extra], cwd or self.sub, env)
@@ -57,13 +57,13 @@ class PathsCliTest(ProjectTest):
         for key, rel in LAYOUT.items():
             r = self.get(key)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout.strip(), os.path.join(self.root, rel), key)
+            self.assertEqual(r.stdout.strip(), os.path.join(self.game_repo, rel), key)
 
     def test_rel_root_tools_config(self):
         self.assertEqual(self.get("reports", "--rel").stdout.strip(), "out/reports")
-        self.assertEqual(self.get("root").stdout.strip(), self.root)
+        self.assertEqual(self.get("game_repo").stdout.strip(), self.game_repo)
         self.assertEqual(self.get("tools").stdout.strip(), TOOLS_DIR)
-        self.assertEqual(self.get("config").stdout.strip(), os.path.join(self.root, "devkit_project.json"))
+        self.assertEqual(self.get("config").stdout.strip(), os.path.join(self.game_repo, "devkit_project.json"))
 
     def test_unknown_key_fails(self):
         r = self.get("nope")
@@ -73,34 +73,34 @@ class PathsCliTest(ProjectTest):
     def test_env_overrides_cwd(self):
         other = tempfile.TemporaryDirectory()
         self.addCleanup(other.cleanup)
-        r = self.get("dumps", cwd=other.name, env={"DEVKIT_PROJECT": os.path.join(self.root, "devkit_project.json")})
-        self.assertEqual(r.stdout.strip(), os.path.join(self.root, LAYOUT["dumps"]))
+        r = self.get("dumps", cwd=other.name, env={"DEVKIT_PROJECT": os.path.join(self.game_repo, "devkit_project.json")})
+        self.assertEqual(r.stdout.strip(), os.path.join(self.game_repo, LAYOUT["dumps"]))
 
     def test_bad_config_key_fails(self):
-        with open(os.path.join(self.root, "devkit_project.json"), "w") as f:
+        with open(os.path.join(self.game_repo, "devkit_project.json"), "w") as f:
             json.dump({"dumpz": "x"}, f)
         r = self.get("dumps")
         self.assertEqual(r.returncode, 2)
         self.assertIn("unknown keys", r.stderr)
 
     def test_devkit_location_key_is_ignored(self):
-        with open(os.path.join(self.root, "devkit_project.json"), "w") as f:
+        with open(os.path.join(self.game_repo, "devkit_project.json"), "w") as f:
             json.dump(dict(LAYOUT, devkit_dir="../elsewhere"), f)
         r = self.get("dumps")
         self.assertEqual((r.returncode, r.stderr), (0, ""))
-        self.assertEqual(r.stdout.strip(), os.path.join(self.root, LAYOUT["dumps"]))
+        self.assertEqual(r.stdout.strip(), os.path.join(self.game_repo, LAYOUT["dumps"]))
 
     def test_defaults_without_config(self):
-        os.remove(os.path.join(self.root, "devkit_project.json"))
-        os.makedirs(os.path.join(self.root, "mods"))
-        os.makedirs(os.path.join(self.root, ".git"))
+        os.remove(os.path.join(self.game_repo, "devkit_project.json"))
+        os.makedirs(os.path.join(self.game_repo, "mods"))
+        os.makedirs(os.path.join(self.game_repo, ".git"))
         r = self.get("reports", "--rel")
         self.assertEqual(r.stdout.strip(), "migration/reports")
         self.assertEqual(self.get("config").returncode, 1)
 
     def test_load_api(self):
-        p = paths.load(root=self.root)
-        self.assertEqual(p.mods_dir, os.path.join(self.root, "content", "mods"))
+        p = paths.load(game_repo=self.game_repo)
+        self.assertEqual(p.mods_dir, os.path.join(self.game_repo, "content", "mods"))
         self.assertEqual(p.rel(p.index_dir), "manual")
 
 
@@ -109,10 +109,10 @@ class HeadlessDefaultsTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = os.path.realpath(tmp.name)
+        self.game_repo = os.path.realpath(tmp.name)
 
     def mk(self, rel):
-        path = os.path.join(self.root, rel)
+        path = os.path.join(self.game_repo, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         open(path, "a").close()
 
@@ -121,7 +121,7 @@ class HeadlessDefaultsTest(unittest.TestCase):
         with mock.patch.object(sys, "stderr", err), mock.patch.dict(os.environ):
             os.environ.pop("DEVKIT_PROJECT", None)
             os.environ.pop("MIGRATE_PROJECT", None)
-            project = paths.load(root=self.root)
+            project = paths.load(game_repo=self.game_repo)
         return project, err.getvalue()
 
     def got(self):
@@ -140,7 +140,7 @@ class HeadlessDefaultsTest(unittest.TestCase):
                 self.mk(base + "/x")
                 self.assertEqual(self.got(), self.under(*[base] * 4))
                 self.assertEqual(self.load()[1], "")
-                shutil.rmtree(os.path.join(self.root, base.split("/")[0]))
+                shutil.rmtree(os.path.join(self.game_repo, base.split("/")[0]))
 
     def test_split_layout_keeps_every_file(self):
         for rel in ("util_headless/suites/a.lua", "migration/headless/adapter.lua",
@@ -159,20 +159,20 @@ class HeadlessDefaultsTest(unittest.TestCase):
 class ShellTest(ProjectTest):
     def test_fixture_sh_needs_a_names_file(self):
         hl = os.path.join(TOOLS_DIR, "headless")
-        r = run(["bash", os.path.join(hl, "fixture.sh"), "T1", self.root, os.path.join(self.root, "out")], self.sub)
+        r = run(["bash", os.path.join(hl, "fixture.sh"), "T1", self.game_repo, os.path.join(self.game_repo, "out")], self.sub)
         self.assertEqual(r.returncode, 3)  # missing data
         self.assertIn("DEVKIT_FIXTURE_NAMES unset", r.stderr)
 
     def test_legacy_config_name_and_env(self):
-        old = os.path.join(self.root, "migrate_project.json")
-        os.rename(os.path.join(self.root, "devkit_project.json"), old)
+        old = os.path.join(self.game_repo, "migrate_project.json")
+        os.rename(os.path.join(self.game_repo, "devkit_project.json"), old)
         self.assertEqual(self.get("config").stdout.strip(), old)
         with tempfile.TemporaryDirectory() as other:
             r = self.get("config", cwd=other, env={"MIGRATE_PROJECT": old})
             self.assertEqual(r.stdout.strip(), old)
 
     def test_new_config_name_wins(self):
-        with open(os.path.join(self.root, "migrate_project.json"), "w") as f:
+        with open(os.path.join(self.game_repo, "migrate_project.json"), "w") as f:
             f.write("{}")
         self.assertTrue(self.get("config").stdout.strip().endswith("devkit_project.json"))
 

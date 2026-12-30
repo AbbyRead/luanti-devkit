@@ -22,7 +22,7 @@ class Base(unittest.TestCase):
         patch = mock.patch.dict(os.environ)
         patch.start()
         self.addCleanup(patch.stop)
-        for key in ("MIGRATE_SRC", "MIGRATE_PROJECT", "DEVKIT_ROOT", "DEVKIT_PROJECT"):
+        for key in ("MIGRATE_SRC", "MIGRATE_PROJECT", "DEVKIT_GAME_REPO", "DEVKIT_ROOT", "DEVKIT_PROJECT"):
             os.environ.pop(key, None)
 
 
@@ -47,17 +47,23 @@ class RunnerTest(Base):
             pass
         os.chmod(server, 0o755)
         env = runner.runner_env({}, self.game)
-        self.assertEqual((env["DEVKIT_ROOT"], env["LUANTI_BIN"]), (self.game, server))
+        self.assertEqual((env["DEVKIT_GAME_REPO"], env["LUANTI_BIN"]), (self.game, server))
 
     def test_env_keeps_callers_values_and_merges_conf(self):
-        env = runner.runner_env({"DEVKIT_ROOT": "/a", "LUANTI_BIN": "/b", "DEVKIT_HEADLESS_CONF": "x = 1",
+        env = runner.runner_env({"DEVKIT_GAME_REPO": "/a", "LUANTI_BIN": "/b", "DEVKIT_HEADLESS_CONF": "x = 1",
                                  "MIGRATE_HEADLESS_CONF": "y = 2"}, "/other")
-        self.assertEqual((env["DEVKIT_ROOT"], env["LUANTI_BIN"]), ("/a", "/b"))
+        self.assertEqual((env["DEVKIT_GAME_REPO"], env["LUANTI_BIN"]), ("/a", "/b"))
         self.assertEqual(env["DEVKIT_HEADLESS_CONF"], "x = 1\ny = 2")
+
+    def test_old_variable_still_names_the_game_repo(self):
+        env = runner.runner_env({"DEVKIT_ROOT": "/old", "LUANTI_BIN": "/b"}, self.game)
+        self.assertEqual((env["DEVKIT_GAME_REPO"], env["DEVKIT_ROOT"]), ("/old", "/old"))
+        env = runner.runner_env({"DEVKIT_ROOT": "/old", "DEVKIT_GAME_REPO": "/new", "LUANTI_BIN": "/b"}, self.game)
+        self.assertEqual((env["DEVKIT_GAME_REPO"], env["DEVKIT_ROOT"]), ("/new", "/new"))
 
     def test_exports_quote_what_run_sh_needs(self):
         text = runner.exports({"LUANTI_BIN": "/a b/server"}, "/r")
-        self.assertEqual(text, "export DEVKIT_ROOT=/r\nexport LUANTI_BIN='/a b/server'\n")
+        self.assertEqual(text, "export DEVKIT_GAME_REPO=/r\nexport DEVKIT_ROOT=/r\nexport LUANTI_BIN='/a b/server'\n")
 
 
 

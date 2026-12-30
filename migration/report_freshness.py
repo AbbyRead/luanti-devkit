@@ -103,7 +103,7 @@ def scan(repo=None, reports_dir=None, exact=False):
     recorded (hash or None).
     """
     repo = os.path.realpath(repo or repostamp.DEFAULT_REPO)
-    reports_dir = os.path.realpath(reports_dir or paths.load(root=repo).reports)
+    reports_dir = os.path.realpath(reports_dir or paths.load(game_repo=repo).reports)
     res = {"head": repostamp.head(repo), "entries": [], "skipped": [], "reports_dir": reports_dir}
     if res["head"] is None or not os.path.isdir(reports_dir):
         return res

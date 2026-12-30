@@ -5,10 +5,10 @@
     runner.py --parse RESULT.json|WORLD_DIR [--suite NAME] [--json]
     runner.py --env
 
-The first form is devkit's headless/run.sh with DEVKIT_ROOT (the project found
-from here) and LUANTI_BIN (the server in $LUANTI_ROOT/bin, else bin/luantiserver
+The first form is devkit's headless/run.sh with DEVKIT_GAME_REPO (the game repo found
+from here; DEVKIT_ROOT is set too) and LUANTI_BIN (the server in $LUANTI_ROOT/bin, else bin/luantiserver
 above the mod), unless already set;
---env prints those two as shell exports. --parse is devkit's
+--env prints those as shell exports. --parse is devkit's
 headless/parse_result.py plus the `migrate` summary line.
 """
 import importlib.util
@@ -39,14 +39,15 @@ def _find_luanti(start):
         d = parent
 
 
-def runner_env(environ, root):
-    """The environment for run.sh: game ROOT and server binary."""
+def runner_env(environ, game_repo):
+    """The environment for run.sh: game repo and server binary."""
     env = dict(environ)
     # run.sh would search from its own folder, not ours.
-    if root and not env.get("DEVKIT_ROOT"):
-        env["DEVKIT_ROOT"] = root
+    named = paths.env_game_repo(env) or game_repo
+    if named:
+        env.update(paths.game_repo_vars(named))
     if not env.get("LUANTI_BIN"):
-        found = paths.luanti_server(env) or _find_luanti(devroot.mod_dir(root))
+        found = paths.luanti_server(env) or _find_luanti(devroot.mod_dir(game_repo))
         if found:
             env["LUANTI_BIN"] = found
     # devkit reads only one of the two; our scripts set the old name.
@@ -88,15 +89,15 @@ def _start(cmd, env, replace):
 
 def run_sh(words):
     """Replace this process with devkit's headless/run.sh WORDS."""
-    env = runner_env(os.environ, paths.find_root())
+    env = runner_env(os.environ, paths.find_game_repo())
     return _start(["bash", RUN_SH] + list(words), env, True)
 
 
-def exports(environ, root):
+def exports(environ, game_repo):
     """Shell lines that set what runner_env adds for run.sh."""
-    env = runner_env(environ, root)
+    env = runner_env(environ, game_repo)
     return "".join("export %s=%s\n" % (name, shlex.quote(env[name]))
-                   for name in ("DEVKIT_ROOT", "LUANTI_BIN") if env.get(name))
+                   for name in paths.GAME_REPO_ENVS + ("LUANTI_BIN",) if env.get(name))
 
 
 def with_migrate(summary):
@@ -126,6 +127,6 @@ if __name__ == "__main__":
     if args[:1] == ["--parse"]:
         parse(args[1:])
     elif args == ["--env"]:
-        print(exports(os.environ, paths.find_root()), end="")
+        print(exports(os.environ, paths.find_game_repo()), end="")
     else:
         raise SystemExit(run_sh(args))

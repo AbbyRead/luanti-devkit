@@ -132,7 +132,7 @@ def norm_verify(res):
 
 
 def run_suite(game, world, suite, timeout, tmp):
-    env = runner.runner_env(dict(os.environ, TMPDIR=tmp), paths.find_root())
+    env = runner.runner_env(dict(os.environ, TMPDIR=tmp), paths.find_game_repo())
     cmd = ["bash", runner.RUN_SH, game, world, suite, str(timeout)]
     out = subprocess.run(cmd, env=env, capture_output=True, text=True).stdout
     m = re.search(r"^run dir: (.*)$", out, re.M)
@@ -159,16 +159,16 @@ def main(argv=None):
     ap.add_argument("--glue", default="game_migrate", help="comma list of game glue mods cut with migrate in `baked`")
     ap.add_argument("--timeout", type=int, default=100)
     a = ap.parse_args(argv)
-    proj = paths.load(root=a.game)
+    proj = paths.load(game_repo=a.game)
     baked_mod = os.path.basename(proj.baked_mod)
     group = proj.baked_glue.get("container_group")
     init = os.path.join(a.game, "mods", baked_mod, "init.lua")
     with open(init, encoding="utf-8") as f:
         baked_init = f.read()
     # Releases are tags of a repo; a copy of the game without .git takes the found one.
-    root = a.game if os.path.exists(os.path.join(a.game, ".git")) else paths.find_root() or a.game
+    game_repo = a.game if os.path.exists(os.path.join(a.game, ".git")) else paths.find_game_repo() or a.game
     try:
-        worlds, skipped, failed = world_lib.resolve(os.path.abspath(root), a.refs, a.worlds, a.jobs, a.budget)
+        worlds, skipped, failed = world_lib.resolve(os.path.abspath(game_repo), a.refs, a.worlds, a.jobs, a.budget)
     except (world_lib.WorldsError, dumplib.DumpError, OSError, ValueError) as err:
         print(f"setup failed: {err}")
         return 2

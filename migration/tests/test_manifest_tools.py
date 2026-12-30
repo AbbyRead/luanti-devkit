@@ -224,28 +224,28 @@ class ImportTest(unittest.TestCase):
         write(os.path.join(dumps, "registry_HEAD.json"), json.dumps(mk_dump()))
         write(os.path.join(dumps, "history", "2.json"), json.dumps({
             "meta": {"label": "2", "commit": ""}, "names": [["m:new_node", "node", "m"]], "aliases": {"old:node": "m:new_node"}}))
-        code, out, err = run(["--root", self.repo.dir, "--import", "m", "--dumps", dumps])
+        code, out, err = run(["--game-repo", self.repo.dir, "--import", "m", "--dumps", dumps])
         self.assertEqual(code, 0, err)
         self.assertIn('swap = "old:node"', out)
         self.assertIn("manifest: m:", err)
-        code, _, err = run(["--root", self.repo.dir, "--import", "nosuch", "--dumps", dumps])
+        code, _, err = run(["--game-repo", self.repo.dir, "--import", "nosuch", "--dumps", dumps])
         self.assertNotEqual(code, 0)
         self.assertIn("no mod directory named 'nosuch'", err)
 
 
 class LedgerTest(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.root, True)
-        layout.write_config(self.root)
-        self.path = os.path.join(self.root, "util", "migration", "lbm_ledger.txt")
+        self.game_repo = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.game_repo, True)
+        layout.write_config(self.game_repo)
+        self.path = os.path.join(self.game_repo, "util", "migration", "lbm_ledger.txt")
         os.makedirs(os.path.dirname(self.path))
 
     def manifests(self, *entries):
         body = ",".join('{ as = "item", since = 1, swap = "m:t_%s", convert = "%s"%s }' % (i, i, ", rev = %d" % r if r else "")
                         for i, r in entries)
-        write(os.path.join(self.root, "mods", "m", "migrations.lua"), "return { schema = 2, migrations = { %s } }" % body)
-        return manifest.find_manifests(self.root)
+        write(os.path.join(self.game_repo, "mods", "m", "migrations.lua"), "return { schema = 2, migrations = { %s } }" % body)
+        return manifest.find_manifests(self.game_repo)
 
     def test_names(self):
         self.assertEqual(manifest.ledger_names(self.manifests(("a", None), ("b", 3))), {"migrate:m_a_v1", "migrate:m_b_v3"})
@@ -284,24 +284,24 @@ class LedgerTest(unittest.TestCase):
 
     def test_cli(self):
         self.manifests(("a", None))
-        self.assertEqual(run(["--root", self.root, "--ledger"])[0], 2)
-        code, out, _ = run(["--root", self.root, "--ledger", "write"])
+        self.assertEqual(run(["--game-repo", self.game_repo, "--ledger"])[0], 2)
+        code, out, _ = run(["--game-repo", self.game_repo, "--ledger", "write"])
         self.assertEqual(code, 0)
         self.assertIn("1 names added", out)
-        code, out, _ = run(["--root", self.root, "--ledger", "check"])
+        code, out, _ = run(["--game-repo", self.game_repo, "--ledger", "check"])
         self.assertEqual((code, "No changes." in out), (0, True))
         self.manifests()
-        self.assertEqual(run(["--root", self.root, "--ledger"])[0], 1)
+        self.assertEqual(run(["--game-repo", self.game_repo, "--ledger"])[0], 1)
 
     def test_cli_refuses_a_broken_manifest(self):
-        write(os.path.join(self.root, "mods", "m", "migrations.lua"), "return { oops }")
-        self.assertEqual(run(["--root", self.root, "--ledger", "write"])[0], 2)
+        write(os.path.join(self.game_repo, "mods", "m", "migrations.lua"), "return { oops }")
+        self.assertEqual(run(["--game-repo", self.game_repo, "--ledger", "write"])[0], 2)
 
     @hostgame.needs_host
     def test_the_committed_ledger_matches_the_repo(self):
-        path = paths.load(root=hostgame.ROOT).lbm_ledger
+        path = paths.load(game_repo=hostgame.GAME_REPO).lbm_ledger
         self.assertTrue(os.path.isfile(path), path)
-        code, text = manifest.ledger_check(manifest.find_manifests(hostgame.ROOT), path)
+        code, text = manifest.ledger_check(manifest.find_manifests(hostgame.GAME_REPO), path)
         self.assertEqual(code, 0, text)
 
 

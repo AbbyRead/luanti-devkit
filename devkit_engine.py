@@ -41,7 +41,7 @@ import devkit_run as dr  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
-USAGE = "devkit engine [--root DIR] [options] REF"
+USAGE = "devkit engine [--game-repo DIR] [options] REF"
 REPO_ENV = "DEVKIT_LUANTI_REPO"
 DEFAULT_REPO = "https://github.com/luanti-org/luanti.git"
 TAG_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./+-]*\Z")
@@ -423,7 +423,7 @@ def build_parser():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 1, metavar="N", help="compile jobs")
     ap.add_argument("--cmake", action="append", default=[], metavar="ARG",
                     help="extra cmake argument, as --cmake=-DNAME=VALUE (repeatable)")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE + " This command does not read the game.")
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE + " This command does not read the game.")
     return ap
 
 
@@ -450,7 +450,7 @@ def run(args, env):
         return binary or build(folder, commit, args.cmake, max(1, args.jobs))
 
 
-def main(argv, root=None, env=None):
+def main(argv, game_repo=None, env=None):
     """CLI entry; return the exit code."""
     env = os.environ if env is None else env
     try:

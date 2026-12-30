@@ -6,12 +6,12 @@ Paths are relative to the devkit repo:
 
 | File | Role |
 | --- | --- |
-| `devkit`, `devkit.py` | Command entry point, help, ROOT selection. |
-| `paths.py` | ROOT and `devkit_project.json` paths. |
+| `devkit`, `devkit.py` | Command entry point, help, GAME_REPO selection. |
+| `paths.py` | GAME_REPO and `devkit_project.json` paths. |
 | `devkit_submodules.py` | Fills submodules of a checkout; the submodule cache. |
 | `devkit_fetch.py` | `devkit fetch`: cache submodule commits. |
 | `devkit_engine.py` | `devkit engine`: fetch, check out and build Luanti by tag or hash. |
-| `devkit_sync.py` | `devkit sync`: update ROOT's submodules. |
+| `devkit_sync.py` | `devkit sync`: update GAME_REPO's submodules. |
 | `devkit_run.py` | `devkit run` and `devkit suites`: worktree, outcomes, needs, cleanup. |
 | `devkit_fixture.py` | `devkit fixture`: names, `fixture.sh`, cleanup. |
 | `devkit_sweep.py` | `devkit sweep`: `boot` and `mapgen` per release tag, one table. |

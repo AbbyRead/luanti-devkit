@@ -18,6 +18,6 @@ GAME_LAYOUT = {
 }
 
 
-def write_config(root, layout=None):
-    with open(os.path.join(root, "migrate_project.json"), "w") as f:
+def write_config(game_repo, layout=None):
+    with open(os.path.join(game_repo, "migrate_project.json"), "w") as f:
         json.dump(layout or GAME_LAYOUT, f)

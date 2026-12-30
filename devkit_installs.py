@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Remove or refresh what `release` made: `devkit remove`, `devkit update`.
 
-    devkit remove [--root DIR] [--into DIR] [--tag-format FORMAT] REF...
-    devkit update [--root DIR] [--into DIR] [--tag-format FORMAT] [REF...]
+    devkit remove [--game-repo DIR] [--into DIR] [--tag-format FORMAT] REF...
+    devkit update [--game-repo DIR] [--into DIR] [--tag-format FORMAT] [REF...]
 
 DIR is the Luanti user folder given to `release` (holds games/ and worlds/);
 --into defaults to $DEVKIT_INTO, else $LUANTI_ROOT, and one of the three is
@@ -34,8 +34,8 @@ import devkit_run as dr  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
-REMOVE_USAGE = "devkit remove [--root DIR] [--into DIR] [--tag-format FORMAT] REF..."
-UPDATE_USAGE = "devkit update [--root DIR] [--into DIR] [--tag-format FORMAT] [REF...]"
+REMOVE_USAGE = "devkit remove [--game-repo DIR] [--into DIR] [--tag-format FORMAT] REF..."
+UPDATE_USAGE = "devkit update [--game-repo DIR] [--into DIR] [--tag-format FORMAT] [REF...]"
 
 
 def release_problem(path, name, ref, ours, profile):
@@ -100,17 +100,17 @@ def remove_ref(into, ref, profile, out=None, err=None, tags=()):
     return EXIT["ok"]
 
 
-def git_tags(root):
-    """ROOT's tags, or none: removing does not need git."""
-    rc, text = dr.git(root, "tag")
+def git_tags(game_repo):
+    """GAME_REPO's tags, or none: removing does not need git."""
+    rc, text = dr.git(game_repo, "tag")
     return text.split() if rc == 0 else []
 
 
-def remove(root, into, refs, out=None, err=None, tag_format=None):
+def remove(game_repo, into, refs, out=None, err=None, tag_format=None):
     """`devkit remove`: each REF on its own; return the exit code."""
     out, err = out or sys.stdout, err or sys.stderr
-    profile = rel.load_profile(os.path.abspath(root), tag_format)
-    tags = git_tags(os.path.abspath(root))
+    profile = rel.load_profile(os.path.abspath(game_repo), tag_format)
+    tags = git_tags(os.path.abspath(game_repo))
     return max([remove_ref(into, ref, profile, out, err, tags) for ref in refs])
 
 
@@ -151,10 +151,10 @@ def update_worlds(into, names, profile):
     return failed
 
 
-def update(root, into, refs, tag_format=None):
+def update(game_repo, into, refs, tag_format=None):
     """`devkit update`: return the exit code."""
-    profile = rel.load_profile(os.path.abspath(root), tag_format)
-    names = update_names(into, refs, profile, git_tags(os.path.abspath(root))) if refs else showcase_worlds(into, profile)
+    profile = rel.load_profile(os.path.abspath(game_repo), tag_format)
+    names = update_names(into, refs, profile, git_tags(os.path.abspath(game_repo))) if refs else showcase_worlds(into, profile)
     if not names:
         print("devkit update: no showcase worlds in %s" % into, file=sys.stderr)
         return EXIT["usage"]
@@ -173,7 +173,7 @@ def parse_args(command, argv):
     ap.add_argument("--tag-format", metavar="FORMAT", help="as given to release")
     ap.add_argument("refs", metavar="REF", nargs="*", help="tags, branches or commits"
                     + (" (default: every release world)" if command == "update" else ""))
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     args = ap.parse_args(list(argv))
     for ref in args.refs:
         if not dr.REF_RE.match(ref):
@@ -194,16 +194,16 @@ def parse_args(command, argv):
     return args
 
 
-def _main(command, argv, root):
+def _main(command, argv, game_repo):
     usage = REMOVE_USAGE if command == "remove" else UPDATE_USAGE
     try:
         args = parse_args(command, argv)
-        root = paths.resolve_root(root)
+        game_repo = paths.resolve_game_repo(game_repo)
         restore = dr.install_handlers()
         try:
             if command == "remove":
-                return remove(root, args.into, args.refs, tag_format=args.tag_format)
-            return update(root, args.into, args.refs, args.tag_format)
+                return remove(game_repo, args.into, args.refs, tag_format=args.tag_format)
+            return update(game_repo, args.into, args.refs, args.tag_format)
         finally:
             restore()
     except SystemExit as e:  # --help
@@ -216,9 +216,9 @@ def _main(command, argv, root):
         return EXIT["interrupted"]
 
 
-def remove_main(argv, root=None):
-    return _main("remove", argv, root)
+def remove_main(argv, game_repo=None):
+    return _main("remove", argv, game_repo)
 
 
-def update_main(argv, root=None):
-    return _main("update", argv, root)
+def update_main(argv, game_repo=None):
+    return _main("update", argv, game_repo)

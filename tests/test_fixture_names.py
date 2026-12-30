@@ -17,8 +17,8 @@ class NamesCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = tmp.name
-        self.dumps = os.path.join(self.root, "dumps")
+        self.game_repo = tmp.name
+        self.dumps = os.path.join(self.game_repo, "dumps")
         os.makedirs(self.dumps)
 
     def put(self, rel, *nodes):
@@ -27,9 +27,9 @@ class NamesCase(unittest.TestCase):
             json.dump({"meta": {"label": label}, "nodes": {n: {} for n in nodes}}, f)
 
     def run_main(self, *tags):
-        out = os.path.join(self.root, "names")
+        out = os.path.join(self.game_repo, "names")
         with contextlib.redirect_stdout(io.StringIO()):
-            fixture_names.main(list(tags) + ["--root", self.root, "--dumps", self.dumps, "--out-dir", out])
+            fixture_names.main(list(tags) + ["--game-repo", self.game_repo, "--dumps", self.dumps, "--out-dir", out])
         return out
 
 
@@ -83,7 +83,7 @@ class ClassificationTest(NamesCase):
 
     def setUp(self):
         super().setUp()
-        mod = os.path.join(self.root, "mods", "mod")
+        mod = os.path.join(self.game_repo, "mods", "mod")
         os.makedirs(mod)
         with open(os.path.join(mod, "migrations.lua"), "w", encoding="utf-8") as f:
             f.write(self.MANIFEST)

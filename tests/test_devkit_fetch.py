@@ -39,7 +39,7 @@ class Fetch(unittest.TestCase):
         git(self.game, "worktree", "add", "-q", "--detach", dest, self.commit)
         return dest, sm.populate(self.game, self.commit, dest)
 
-    def test_fetch_then_populate_leaves_root_alone(self):
+    def test_fetch_then_populate_leaves_game_repo_alone(self):
         self.assertEqual(self.fill()[1], ["mods/m"])
         shutil.rmtree(os.path.join(self.tmp, "wt"))
         git(self.game, "worktree", "prune")

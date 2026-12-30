@@ -9,7 +9,7 @@ from devkit_run import EXIT
 
 from . import check_cmd, dump, lint_cmd, manifest_cmd, verify
 
-USAGE = "devkit migration [--root DIR] COMMAND ..."
+USAGE = "devkit migration [--game-repo DIR] COMMAND ..."
 # name: (entry point, one-line description)
 COMMANDS = {
     "dump": (dump.main, "write <dumps>/registry_<REF>.json for each git ref"),
@@ -36,11 +36,11 @@ def help_text():
         description="Migration tools for a game.\n\ncommand surface:\n%s\n\ncommands:\n%s\n\n"
                     "`devkit migration help COMMAND` shows the options of one command."
                     % (SURFACE, "\n".join("  %-9s %s" % (name, text) for name, (_, text) in COMMANDS.items())))
-    ap.add_argument_group("game selection", textwrap.fill(paths.ROOT_NOTE, 76, break_on_hyphens=False))
+    ap.add_argument_group("game selection", textwrap.fill(paths.GAME_REPO_NOTE, 76, break_on_hyphens=False))
     return ap.format_help()
 
 
-def main(argv, root=None):
+def main(argv, game_repo=None):
     """Dispatch ARGV to a migration command; return the exit code."""
     words = list(argv)
     if words and words[0] == "help":
@@ -55,7 +55,7 @@ def main(argv, root=None):
         print(help_text(), end="")
         return 0
     if words and words[0] in COMMANDS:
-        return COMMANDS[words[0]][0](words[1:], root=root)
+        return COMMANDS[words[0]][0](words[1:], game_repo=game_repo)
     what = "unknown command: %s" % words[0] if words else "missing COMMAND"
     print("devkit migration: %s\nusage: %s" % (what, USAGE), file=sys.stderr)
     return EXIT["usage"]

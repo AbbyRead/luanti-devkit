@@ -42,11 +42,11 @@ def make(files):
 
 
 def codes(files, strict=False):
-    with make(files) as root:
-        found = converter_lint.lint(root)
+    with make(files) as game_repo:
+        found = converter_lint.lint(game_repo)
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            rc = converter_lint.main(["--root", root] + (["--strict"] if strict else []))
+            rc = converter_lint.main(["--game-repo", game_repo] + (["--strict"] if strict else []))
     return sorted(r["code"] for r in found), rc, found
 
 
@@ -149,8 +149,8 @@ class AllowListTest(unittest.TestCase):
             self.assertNotIn(name, allowed)
 
     def test_real_repo_runs(self):
-        root = hostgame.ROOT
-        found = converter_lint.lint(root)
+        game_repo = hostgame.GAME_REPO
+        found = converter_lint.lint(game_repo)
         self.assertTrue(all(r["code"] in converter_lint.SEVERITY for r in found))
 
 

@@ -43,30 +43,30 @@ def dump(nodes=(), entities=(), aliases=None):
 class DroppedTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.root = self._tmp.name
+        self.game_repo = self._tmp.name
         self.addCleanup(self._tmp.cleanup)
 
     def manifest(self, body, mod="m"):
-        path = os.path.join(self.root, "mods", mod)
+        path = os.path.join(self.game_repo, "mods", mod)
         os.makedirs(path, exist_ok=True)
         with open(os.path.join(path, "migrations.lua"), "w") as f:
             f.write("return { schema = 2, migrations = { %s } }\n" % body)
 
     def write(self, name, data):
-        path = os.path.join(self.root, name)
+        path = os.path.join(self.game_repo, name)
         with open(path, "w") as f:
             json.dump(data, f)
         return path
 
     def lint(self, body, **kw):
         self.manifest(body)
-        return manifest.lint(manifest.find_manifests(self.root), self.root, **kw)
+        return manifest.lint(manifest.find_manifests(self.game_repo), self.game_repo, **kw)
 
     # ------------------------------------------------------------ manifest.py
 
     def test_valid_entry(self):
         self.assertEqual(self.lint(DROP), [])
-        entry = manifest.find_manifests(self.root)[0].entries[0]
+        entry = manifest.find_manifests(self.game_repo)[0].entries[0]
         self.assertEqual(entry.dropped(), ["m:gone", "m:gone_ent"])
         self.assertEqual(entry.froms(), [])
         self.assertEqual(sorted(manifest.dropped_names([entry])), ["m:gone", "m:gone_ent"])
@@ -88,7 +88,7 @@ class DroppedTest(unittest.TestCase):
     def test_blank_reason_is_a_warning(self):
         found = self.lint('{ since = 1, swap = "m:a", gone = " ", decided = "2026-12-11" }')
         self.assertEqual([(f[0], f[2]) for f in found], [("warning", "reason_blank")])
-        self.assertEqual(len(manifest.find_manifests(self.root)[0].entries), 1)
+        self.assertEqual(len(manifest.find_manifests(self.game_repo)[0].entries), 1)
 
     def test_name_in_another_entry_is_an_error(self):
         body = DROP + ',\n{ swap = "m:old", to = "m:gone", as = "node", since = 3 }'
@@ -106,14 +106,14 @@ class DroppedTest(unittest.TestCase):
 
     def test_dump_checks(self):
         self.manifest(DROP)
-        mfs = manifest.find_manifests(self.root)
+        mfs = manifest.find_manifests(self.game_repo)
         bad = dump(nodes=["m:gone"], entities=["m:gone_ent"], aliases={"m:gone": "m:gone"})
-        codes = sorted(f[2] for f in manifest.lint(mfs, self.root, new_dump=bad))
+        codes = sorted(f[2] for f in manifest.lint(mfs, self.game_repo, new_dump=bad))
         self.assertEqual(codes, ["dropped_aliased", "dropped_registered", "dropped_registered"])
-        self.assertEqual(manifest.lint(mfs, self.root, new_dump=dump()), [])
+        self.assertEqual(manifest.lint(mfs, self.game_repo, new_dump=dump()), [])
         old = dump(nodes=["m:gone"], entities=["m:gone_ent"])
-        self.assertEqual(manifest.lint(mfs, self.root, old_dumps=[old], new_dump=dump()), [])
-        found = manifest.lint(mfs, self.root, old_dumps=[dump(nodes=["m:gone"])])
+        self.assertEqual(manifest.lint(mfs, self.game_repo, old_dumps=[old], new_dump=dump()), [])
+        found = manifest.lint(mfs, self.game_repo, old_dumps=[dump(nodes=["m:gone"])])
         self.assertEqual([f[2] for f in found], ["from_unseen"])
         self.assertIn("m:gone_ent", found[0][3])
 
@@ -123,7 +123,7 @@ class DroppedTest(unittest.TestCase):
         self.manifest(DROP)
         old = self.write("old.json", dump(nodes=["m:gone", "m:keep"], entities=["m:gone_ent"]))
         new = self.write("new.json", dump(nodes=["m:keep"]))
-        code, out = capture(registry_diff.main, [old, new, "--root", self.root])
+        code, out = capture(registry_diff.main, [old, new, "--game-repo", self.game_repo])
         self.assertEqual(code, 0)
         self.assertIn("| dropped | `m:gone` | node | m/dropped m:gone at mods/m/migrations.lua:", out)
         self.assertIn("dev tool", out)
@@ -135,7 +135,7 @@ class DroppedTest(unittest.TestCase):
         self.manifest(DROP)
         old = self.write("old.json", dump(nodes=["m:gone", "m:lost"]))
         new = self.write("new.json", dump())
-        code, out = capture(registry_diff.main, [old, new, "--root", self.root])
+        code, out = capture(registry_diff.main, [old, new, "--game-repo", self.game_repo])
         self.assertEqual(code, 1)
         self.assertIn("| UNCOVERED | `m:lost` |", out)
 
@@ -143,7 +143,7 @@ class DroppedTest(unittest.TestCase):
         self.manifest(DROP)
         old = self.write("old.json", dump(nodes=["m:gone"]))
         new = self.write("new.json", dump())
-        code, out = capture(registry_diff.main, [old, new, "--root", self.root, "--no-manifests"])
+        code, out = capture(registry_diff.main, [old, new, "--game-repo", self.game_repo, "--no-manifests"])
         self.assertEqual(code, 1)
         self.assertIn("| UNCOVERED | `m:gone` |", out)
 
@@ -153,7 +153,7 @@ class DroppedTest(unittest.TestCase):
         self.manifest(DROP)
         aliases = {"m:gone": "m:keep", "m:other": "m:gone", "m:via": "m:other", "m:fine": "m:keep"}
         path = self.write("d.json", dump(nodes=["m:keep"], aliases=aliases))
-        code, out = capture(alias_lint.main, [path, "--root", self.root])
+        code, out = capture(alias_lint.main, [path, "--game-repo", self.game_repo])
         self.assertEqual(code, 1)
         section = out.split("## Aliases that involve a dropped name")[1].split("\n## ")[0]
         self.assertIn("(3)", out)
@@ -164,13 +164,13 @@ class DroppedTest(unittest.TestCase):
 
     def test_alias_lint_static_and_clean(self):
         self.manifest(DROP + ',\n{ swap = "m:old", to = "m:new", as = "node", since = 3 }')
-        with open(os.path.join(self.root, "mods", "m", "init.lua"), "w") as f:
+        with open(os.path.join(self.game_repo, "mods", "m", "init.lua"), "w") as f:
             f.write('core.register_alias("m:gone", "m:new")\n')
-        code, out = capture(alias_lint.main, ["--root", self.root])
+        code, out = capture(alias_lint.main, ["--game-repo", self.game_repo])
         self.assertEqual(code, 1)
         self.assertIn("Aliases that involve a dropped name (1)", out)
-        os.remove(os.path.join(self.root, "mods", "m", "init.lua"))
-        code, out = capture(alias_lint.main, ["--root", self.root])
+        os.remove(os.path.join(self.game_repo, "mods", "m", "init.lua"))
+        code, out = capture(alias_lint.main, ["--game-repo", self.game_repo])
         self.assertEqual(code, 0)
         self.assertIn("Aliases that involve a dropped name (0)", out)
 
@@ -178,19 +178,19 @@ class DroppedTest(unittest.TestCase):
 
     def test_leftover_names_scans_references_and_hides_the_manifest(self):
         self.manifest(DROP)
-        with open(os.path.join(self.root, "mods", "m", "init.lua"), "w") as f:
+        with open(os.path.join(self.game_repo, "mods", "m", "init.lua"), "w") as f:
             f.write('core.register_craft({ output = "m:keep", recipe = { { "m:gone" } } })\n')
-        code, out = capture(leftover_names.main, ["--manifests", "--root", self.root])
+        code, out = capture(leftover_names.main, ["--manifests", "--game-repo", self.game_repo])
         self.assertIn("Names checked: 2 ", out)
         self.assertEqual(code, 1)
         self.assertIn("init.lua:1", out)
         self.assertNotIn("migrations.lua", out)
-        code, out = capture(leftover_names.main, ["--manifests", "--root", self.root, "--show-compat"])
+        code, out = capture(leftover_names.main, ["--manifests", "--game-repo", self.game_repo, "--show-compat"])
         self.assertIn("manifest entry", out)
 
     def test_leftover_names_clean_when_only_the_manifest_mentions_it(self):
         self.manifest(DROP)
-        code, out = capture(leftover_names.main, ["--manifests", "--root", self.root])
+        code, out = capture(leftover_names.main, ["--manifests", "--game-repo", self.game_repo])
         self.assertEqual(code, 0)
         self.assertIn("Names with only hidden compat references", out)
 
@@ -199,22 +199,22 @@ class DroppedTest(unittest.TestCase):
     def test_compat_inventory_lists_dropped(self):
         self.manifest(DROP)
         absent = self.write("a.json", dump(nodes=["m:keep"]))
-        code, out = capture(compat_inventory.main, ["--root", self.root])
+        code, out = capture(compat_inventory.main, ["--game-repo", self.game_repo])
         row = next(ln for ln in out.splitlines() if ln.startswith("| m/dropped m:gone |"))
         self.assertIn("| dropped |", row)
         self.assertIn("dev tool", row)
         self.assertIn("| no dump |", row)
-        code, out = capture(compat_inventory.main, [absent, "--root", self.root])
+        code, out = capture(compat_inventory.main, [absent, "--game-repo", self.game_repo])
         self.assertIn("| absent |", next(ln for ln in out.splitlines() if ln.startswith("| m/dropped m:gone |")))
         live = self.write("b.json", dump(nodes=["m:gone"]))
-        code, out = capture(compat_inventory.main, [live, "--root", self.root])
+        code, out = capture(compat_inventory.main, [live, "--game-repo", self.game_repo])
         self.assertIn("| still in dump |", next(ln for ln in out.splitlines() if ln.startswith("| m/dropped m:gone |")))
 
     # ------------------------------------------------------------ the real repo
 
     @hostgame.needs_host
     def test_real_declarations(self):
-        entries = manifest.active(manifest.find_manifests(hostgame.ROOT))
+        entries = manifest.active(manifest.find_manifests(hostgame.GAME_REPO))
         names = manifest.dropped_names(entries)
         want = ["screwdriver:screwdriver%d" % i for i in range(1, 5)]
         want += ["voxelmodel:table", "voxelmodel:voxel", "voxelmodel:cat", "sbz_power:interactor", "sbz_logic_devices:hologram"]

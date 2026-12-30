@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build and verify legacy-world fixtures of any git refs: `devkit fixture`.
 
-    devkit fixture [--root DIR] [options] REF...
-    devkit fixture [--root DIR] [options] --all-tags
+    devkit fixture [--game-repo DIR] [options] REF...
+    devkit fixture [--game-repo DIR] [options] --all-tags
 
 --all-tags takes every git tag that parses as a version, oldest first, and
 lists the tags that do not parse.
@@ -60,7 +60,7 @@ EXIT = dr.EXIT
 # Above the shared default: fixture.sh runs two 120 s server steps in this one limit.
 DEFAULT_TIMEOUT = 250
 DUMP_TIMEOUT = 60
-USAGE = "devkit fixture [--root DIR] [options] (--all-tags | REF...)"
+USAGE = "devkit fixture [--game-repo DIR] [options] (--all-tags | REF...)"
 FIXTURE_SH = os.path.join(HERE, "headless", "fixture.sh")
 EXPECTED = "fixture_expected.json"
 CACHED = ("ok", "unsupported")
@@ -83,7 +83,7 @@ def parse_args(argv):
     ap.add_argument("--budget", type=int, metavar="SEC", help="start no ref after SEC seconds")
     ap.add_argument("--json", metavar="FILE", help="write the results as JSON")
     ap.add_argument("--record", action="store_true", help="write observed gaps and drifts to " + EXPECTED)
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     args = ap.parse_args(list(argv))
     if bool(args.refs) == args.all_tags:
         raise dr.UsageError("give REF... or --all-tags")
@@ -184,11 +184,11 @@ def committed_dump(project, ref, commit):
     return path if made_at == commit else None
 
 
-def make_names(root, ref, tag, commit, project, work, run_fn, **kw):
+def make_names(game_repo, ref, tag, commit, project, work, run_fn, **kw):
     """Make <work>/names/<tag>.json; return (path, failed_result)."""
     def dump(of, sub):
         out = os.path.join(work, sub)
-        res = run_fn(root, of, "dump", (), DUMP_TIMEOUT, out, project=project, **kw)
+        res = run_fn(game_repo, of, "dump", (), DUMP_TIMEOUT, out, project=project, **kw)
         if res["outcome"] != "ok":
             return None, dict(res, reason="dump of %s: %s" % (of, res["reason"]))
         found = glob.glob(os.path.join(out, dr.safe_stem(of, "dump") + ".files", "registry_*.json"))
@@ -213,7 +213,7 @@ def make_names(root, ref, tag, commit, project, work, run_fn, **kw):
     err = io.StringIO()
     try:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            fixture_names.main([tag, "--dumps", dumps, "--head", head, "--root", root, "--out-dir", names_dir])
+            fixture_names.main([tag, "--dumps", dumps, "--head", head, "--game-repo", game_repo, "--out-dir", names_dir])
     except SystemExit as e:
         return None, {"outcome": "error", "reason": "fixture_names failed (exit %s): %s" % (e.code, _last_line(err.getvalue()))}
     return os.path.join(names_dir, tag + ".json"), None
@@ -290,17 +290,17 @@ def record_results(path, results, source=None):
         f.write("\n")
 
 
-def run(root, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_fn=dr.git,
+def run(game_repo, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_fn=dr.git,
         exec_fn=dr.exec_runner, env=None, project=None, run_fn=dr.run):
     """Return the fixture of REF from the cache, or build and verify it.
 
     Result keys: ref, commit, outcome, reason, exit, world ("" when the build
     failed), build, verify, cached, gaps, drifts, mismatches, log.
     """
-    root = os.path.abspath(root)
-    project = project or paths.load(root=root)
+    game_repo = os.path.abspath(game_repo)
+    project = project or paths.load(game_repo=game_repo)
     env = dict(os.environ if env is None else env)
-    rc, out = git_fn(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+    rc, out = git_fn(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
     if rc != 0:
         raise dr.UsageError(dr.unknown_ref_text(ref))
     commit = out.strip()
@@ -315,7 +315,7 @@ def run(root, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_fn=dr
     base = game = stage = ""
     added = False
     try:
-        names, bad = make_names(root, ref, tag, commit, project, work, run_fn, git_fn=git_fn,
+        names, bad = make_names(game_repo, ref, tag, commit, project, work, run_fn, git_fn=git_fn,
                                 exec_fn=exec_fn, env=env)
         if bad:
             res.update(outcome=bad["outcome"], reason=bad["reason"])
@@ -335,20 +335,20 @@ def run(root, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_fn=dr
         dr.mark_owner(base)
         game = dr.checkout_path(base)
         added = True
-        rc, out = git_fn(root, "worktree", "add", "--detach", "--force", game, ref)
+        rc, out = git_fn(game_repo, "worktree", "add", "--detach", "--force", game, ref)
         if rc != 0:
             res["reason"] = "cannot check out %s: %s" % (ref, _last_line(out))
             return res
-        missing = devkit_submodules.populate(root, commit, game)
+        missing = devkit_submodules.populate(game_repo, commit, game)
         if missing:
-            res["reason"] = devkit_submodules.missing_text(root, ref, missing)
+            res["reason"] = devkit_submodules.missing_text(game_repo, ref, missing)
             return res
         stage = tempfile.mkdtemp(prefix=".stage.", dir=store)
         shutil.copyfile(names, os.path.join(stage, "names.json"))
-        run_env = dict(env, TMPDIR=base, DEVKIT_ROOT=root, DEVKIT_FIXTURE_NAMES=names)
+        run_env = dict(env, TMPDIR=base, DEVKIT_FIXTURE_NAMES=names, **paths.game_repo_vars(game_repo))
         log = os.path.join(stage, "fixture.txt")
         try:
-            code = exec_fn([FIXTURE_SH, tag, game, stage], run_env, root, timeout, log)
+            code = exec_fn([FIXTURE_SH, tag, game, stage], run_env, game_repo, timeout, log)
         except subprocess.TimeoutExpired:
             res["reason"] = "fixture.sh exceeded %d s" % timeout
             return res
@@ -388,7 +388,7 @@ def run(root, ref, timeout=DEFAULT_TIMEOUT, cache=None, rebuild=False, git_fn=dr
     finally:
         with dr.deferred_signals():  # a second signal must not cut cleanup short
             if added:
-                dr.drop_worktree(root, base, game, git_fn)
+                dr.drop_worktree(game_repo, base, game, git_fn)
             elif base:
                 shutil.rmtree(base, ignore_errors=True)
             shutil.rmtree(work, ignore_errors=True)
@@ -410,11 +410,11 @@ def _last_line(text):
     return (lines[-1] if lines else "no output")[:160]
 
 
-def child_run(root, ref, args):
+def child_run(game_repo, ref, args):
     """run() in a child process, so refs can build at the same time."""
     with tempfile.TemporaryDirectory(prefix="devkit_fixture_child.") as tmp:
         out = os.path.join(tmp, "r.json")
-        cmd = [sys.executable, os.path.join(HERE, "devkit.py"), "--root", root, "fixture",
+        cmd = [sys.executable, os.path.join(HERE, "devkit.py"), "--game-repo", game_repo, "fixture",
                "--timeout", str(args.timeout), "--json", out, ref]
         cmd += ["--cache", args.cache] if args.cache else []
         cmd += ["--rebuild"] if args.rebuild else []
@@ -450,7 +450,7 @@ def report_line(r):
     return "\n".join(lines)
 
 
-def main(argv, root=None, **kw):
+def main(argv, game_repo=None, **kw):
     """CLI entry; return the exit code."""
     try:
         args = parse_args(argv)
@@ -459,20 +459,20 @@ def main(argv, root=None, **kw):
     except dr.UsageError as e:
         print("devkit fixture: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return EXIT["usage"]
-    root = os.path.abspath(paths.resolve_root(root))
+    game_repo = os.path.abspath(paths.resolve_game_repo(game_repo))
     restore = dr.install_handlers()
     results, unparsed, left = [], [], []
     try:
         refs = args.refs
         if args.all_tags:
-            refs, unparsed = releases.release_tags(root)
+            refs, unparsed = releases.release_tags(game_repo)
             if unparsed:
                 print(releases.warn_text(unparsed))
             if not refs:
-                print("devkit fixture: no version tags in %s" % root, file=sys.stderr)
+                print("devkit fixture: no version tags in %s" % game_repo, file=sys.stderr)
                 return EXIT["missing_data"]
-        dr.sweep_stale(root)
-        project = kw.get("project") or paths.load(root=root)
+        dr.sweep_stale(game_repo)
+        project = kw.get("project") or paths.load(game_repo=game_repo)
         expected = {} if args.record else _read_json(recorded_path(project))
         start = time.monotonic()
 
@@ -480,8 +480,8 @@ def main(argv, root=None, **kw):
             if args.budget is not None and time.monotonic() - start >= args.budget:
                 return None
             if args.jobs == 1:
-                return run(root, ref, args.timeout, args.cache, args.rebuild, **kw)
-            return child_run(root, ref, args)
+                return run(game_repo, ref, args.timeout, args.cache, args.rebuild, **kw)
+            return child_run(game_repo, ref, args)
 
         with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
             jobs = map(one, refs) if args.jobs == 1 else pool.map(one, refs)

@@ -118,20 +118,20 @@ def matching_names(ref, suffixes, profile=None, tags=()):
     return sorted(s for s in suffixes if s == own or _suffix_key(s) in (exact, filled))
 
 
-def load(root):
-    """Profile of the game at ROOT."""
+def load(game_repo):
+    """Profile of the game at GAME_REPO."""
     try:
-        with open(os.path.join(root, "game.conf"), encoding="utf-8", errors="replace") as f:
+        with open(os.path.join(game_repo, "game.conf"), encoding="utf-8", errors="replace") as f:
             conf = f.read()
     except OSError:
         conf = ""
-    name = conf_value(conf, "name") or os.path.basename(os.path.abspath(root))
+    name = conf_value(conf, "name") or os.path.basename(os.path.abspath(game_repo))
     if name in BUILTIN:
         profile = BUILTIN[name]
     else:
         prefix = safe_name(name) + "_"
         profile = Profile(name, prefix, prefix, conf_value(conf, "title") or name, ())
-    tag_format = paths.load(root=root).tag_format or profile.tag_format
+    tag_format = paths.load(game_repo=game_repo).tag_format or profile.tag_format
     if tag_format:
         releases.format_regex(tag_format)  # fail early on a bad one
     return profile._replace(tag_format=tag_format)

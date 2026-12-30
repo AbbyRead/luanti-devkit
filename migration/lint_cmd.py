@@ -27,7 +27,7 @@ import paths
 
 from . import steps
 
-USAGE = "devkit migration lint [--root DIR] [options] [aliases|leftovers|converters|compat|reports]..."
+USAGE = "devkit migration lint [--game-repo DIR] [options] [aliases|leftovers|converters|compat|reports]..."
 
 
 def _gates(opts):
@@ -42,7 +42,7 @@ def _headings(out):
 
 def aliases(game, opts):
     newest = game.files[-1:]
-    result = steps.judged(game.tool("alias_lint", *newest, "--root", game.root, *_gates(opts)), _headings)
+    result = steps.judged(game.tool("alias_lint", *newest, "--game-repo", game.game_repo, *_gates(opts)), _headings)
     if not newest and result.code != steps.ERROR:
         result.detail = "static (no dump): " + result.detail
     return result
@@ -52,7 +52,7 @@ def _uncovered(game, opts):
     """(names registry_diff calls UNCOVERED, failed Step or None)."""
     if len(game.files) < 2:
         return [], None
-    result = steps.judged(game.tool("registry_diff", "--keep-order", *game.files, "--root", game.root,
+    result = steps.judged(game.tool("registry_diff", "--keep-order", *game.files, "--game-repo", game.game_repo,
                                     *_gates(opts)), lambda out: "")
     if result.code == steps.ERROR:
         return [], result
@@ -78,13 +78,13 @@ def _data_dirs(game):
     import bake
 
     # Find the baked mod by its marker: `--bake --mod` may have put it elsewhere.
-    found = [game.dumps] + [folder for _, folder in bake.find_marker_dirs(game.root)]
+    found = [game.dumps] + [folder for _, folder in bake.find_marker_dirs(game.game_repo)]
     words = []
     for path in found:
-        rel = os.path.relpath(path, game.root)
+        rel = os.path.relpath(path, game.game_repo)
         if rel.split(os.sep)[0] == "..":
             # The two may spell one folder differently through a symlink (macOS /var).
-            rel = os.path.relpath(os.path.realpath(path), os.path.realpath(game.root))
+            rel = os.path.relpath(os.path.realpath(path), os.path.realpath(game.game_repo))
         if rel != "." and rel.split(os.sep)[0] != "..":
             words += ["--exclude", rel]
     return words
@@ -108,12 +108,12 @@ def leftovers(game, opts):
                 f.write("\n".join(names) + "\n")
             inputs.append(listed)
         try:
-            known = leftover_names.load_names(inputs)[0] or leftover_names.manifest_names(game.root, opts.gates_on)
+            known = leftover_names.load_names(inputs)[0] or leftover_names.manifest_names(game.game_repo, opts.gates_on)
         except SystemExit:
             known = True  # let the tool report the bad input
         if not known:
             return steps.skipped("no old names (no manifests, aliases or names.txt)")
-        return steps.judged(game.tool("leftover_names", "--manifests", *inputs, "--root", game.root, *_data_dirs(game),
+        return steps.judged(game.tool("leftover_names", "--manifests", *inputs, "--game-repo", game.game_repo, *_data_dirs(game),
                                       *_gates(opts)),
                             lambda out: "; ".join(x for x in (steps.line(out, "Names checked:"),
                                                               steps.line(out, "References:")) if x))
@@ -121,12 +121,12 @@ def leftovers(game, opts):
 
 def converters(game, opts):
     strict = ["--strict"] if opts.strict else []
-    return steps.judged(game.tool("converter_lint", "--root", game.root, *strict),
+    return steps.judged(game.tool("converter_lint", "--game-repo", game.game_repo, *strict),
                         lambda out: steps.line(out, "Findings:"))
 
 
 def compat(game, opts):
-    return steps.judged(game.tool("compat_inventory", "--keep-order", *game.files, "--root", game.root, *_gates(opts)),
+    return steps.judged(game.tool("compat_inventory", "--keep-order", *game.files, "--game-repo", game.game_repo, *_gates(opts)),
                         lambda out: steps.line(out, "Summary:"))
 
 
@@ -134,7 +134,7 @@ def reports(game, opts):
     if not os.path.isdir(game.proj.reports):
         return steps.skipped("no report directory")
     strict = ["--strict"] if opts.strict else []
-    return steps.judged(game.tool("report_freshness", "--repo", game.root, "--reports", game.proj.reports, *strict),
+    return steps.judged(game.tool("report_freshness", "--repo", game.game_repo, "--reports", game.proj.reports, *strict),
                         lambda out: steps.line(out, "Report stamps:"))
 
 
@@ -154,7 +154,7 @@ def build_parser():
     ap.add_argument("--gates-on", action="store_true", help="count gated manifests as active")
     ap.add_argument("--strict", action="store_true", help="converter warnings and unstamped reports fail")
     ap.add_argument("--out", metavar="DIR", help="write <NAME>.md reports here")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
 
@@ -168,7 +168,7 @@ def run(game, opts, names):
     single = len(names) == 1
     out = opts.out
     if not out and not single:
-        out = os.path.join(tempfile.gettempdir(), "devkit_lint_" + os.path.basename(game.root))
+        out = os.path.join(tempfile.gettempdir(), "devkit_lint_" + os.path.basename(game.game_repo))
     if out:
         out = os.path.abspath(out)
         os.makedirs(out, exist_ok=True)
@@ -191,14 +191,14 @@ def run(game, opts, names):
     return worst
 
 
-def main(argv, root=None):
+def main(argv, game_repo=None):
     """CLI entry; return the exit code."""
     try:
         opts = build_parser().parse_intermixed_args(list(argv))
         bad = [n for n in opts.names if n not in LINTS]
         if bad:
             raise dr.UsageError("unknown lint: %s" % bad[0])
-        game = steps.Game(os.path.abspath(paths.resolve_root(root)), opts.dumps)
+        game = steps.Game(os.path.abspath(paths.resolve_game_repo(game_repo)), opts.dumps)
         return run(game, opts, list(dict.fromkeys(opts.names)) or list(LINTS))
     except dr.UsageError as e:
         print("devkit migration lint: %s\nusage: %s" % (e, USAGE), file=sys.stderr)

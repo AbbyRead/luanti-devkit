@@ -96,7 +96,7 @@ class DeadNames(unittest.TestCase):
 
     def run_script(self, *extra):
         return subprocess.run(
-            [sys.executable, SCRIPT, "--dumps", self.dumps, "--root", self.tmp.name, "--out-dir", self.out, *extra],
+            [sys.executable, SCRIPT, "--dumps", self.dumps, "--game-repo", self.tmp.name, "--out-dir", self.out, *extra],
             capture_output=True,
             text=True,
         )

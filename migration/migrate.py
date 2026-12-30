@@ -31,21 +31,21 @@ def fail(msg):
 class Ctx:
     """Dumps, manifests and per-name rows, loaded once."""
 
-    def __init__(self, root, dumps):
-        if not os.path.isdir(os.path.join(root, "mods")):
-            fail("no mods/ under --root " + root)
+    def __init__(self, game_repo, dumps):
+        if not os.path.isdir(os.path.join(game_repo, "mods")):
+            fail("no mods/ under --game-repo " + game_repo)
         if not os.path.isdir(dumps):
             fail("dump directory not found: %s; %s" % (dumps, history_names.DUMP_HINT))
-        self.root = root
+        self.game_repo = game_repo
         self.dumps = dumps
         self.snaps = history_names.load_snapshots(dumps)
         self.head = self.snaps[-1]
         self.recs, _ = history_names.collect(self.snaps)
-        self.manifests = manifest.find_manifests(root)
+        self.manifests = manifest.find_manifests(game_repo)
         self.entries = manifest.active(self.manifests, gates_on=True)
-        self.args = argparse.Namespace(root=root, no_manifests=False, gates_on=False)
+        self.args = argparse.Namespace(game_repo=game_repo, no_manifests=False, gates_on=False)
         self.rows = history_names.build_rows(self.snaps, self.recs, self.args)
-        on = argparse.Namespace(root=root, no_manifests=False, gates_on=True)
+        on = argparse.Namespace(game_repo=game_repo, no_manifests=False, gates_on=True)
         self.rows_on = {(r["ns"], r["name"]): r for r in history_names.build_rows(self.snaps, self.recs, on)}
         self.by_key = {(r["ns"], r["name"]): r for r in self.rows}
         self.declared = {
@@ -57,7 +57,7 @@ class Ctx:
     def gate_default(self, setting):
         """Default of a bool setting from settingtypes.txt, or None."""
         try:
-            with open(os.path.join(self.root, "settingtypes.txt"), encoding="utf-8") as f:
+            with open(os.path.join(self.game_repo, "settingtypes.txt"), encoding="utf-8") as f:
                 for line in f:
                     m = re.match(GATE_SETTING_RE % re.escape(setting), line)
                     if m:
@@ -67,10 +67,10 @@ class Ctx:
         return None
 
 
-def git(root, *args):
+def git(game_repo, *args):
     """Stdout of a git command, or None when git or the repo is unavailable."""
     try:
-        res = subprocess.run(["git", "-C", root] + list(args), capture_output=True, text=True, timeout=30)
+        res = subprocess.run(["git", "-C", game_repo] + list(args), capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.SubprocessError):
         return None
     return res.stdout.strip() if res.returncode == 0 else None
@@ -322,8 +322,8 @@ def cmd_index(ctx, args):
         why = migration_index.staleness(ctx)
         print(why + "; run `devkit migration manifest --index`" if why else "Migration index is up to date.")
         return 1 if why else 0
-    n = migration_index.write(ctx, git(ctx.root, "rev-parse", "HEAD"))
-    md, js = (paths.load(root=ctx.root).rel(p) for p in migration_index.index_paths(ctx.root))
+    n = migration_index.write(ctx, git(ctx.game_repo, "rev-parse", "HEAD"))
+    md, js = (paths.load(game_repo=ctx.game_repo).rel(p) for p in migration_index.index_paths(ctx.game_repo))
     print("Wrote %s and %s (%d rows)." % (md, js, n))
     return 0
 
@@ -333,15 +333,15 @@ def cmd_index(ctx, args):
 
 def dump_age(ctx):
     commit = ctx.head.commit
-    here = git(ctx.root, "rev-parse", "HEAD")
+    here = git(ctx.game_repo, "rev-parse", "HEAD")
     if not commit or here is None:
         return "unknown (no commit in the HEAD dump, or git unavailable)"
     if here.startswith(commit[:8]) or commit.startswith(here[:8]):
         return "HEAD dump matches the repo HEAD (%s)" % here[:8]
-    behind = git(ctx.root, "rev-list", "--count", "%s..%s" % (commit, here))
+    behind = git(ctx.game_repo, "rev-list", "--count", "%s..%s" % (commit, here))
     if behind is None:
         return "HEAD dump commit %s is not in this repo; %s" % (commit[:8], REGEN_HINT)
-    changed = git(ctx.root, "diff", "--name-only", commit, here, "--", "mods") or ""
+    changed = git(ctx.game_repo, "diff", "--name-only", commit, here, "--", "mods") or ""
     mods = {p.split("/")[1] for p in changed.splitlines() if p.count("/") >= 1}
     hint = "; %s" % REGEN_HINT if int(behind) and changed else ""
     return "repo HEAD %s is %s commits ahead of the HEAD dump (%s); %d mods touched%s" % (

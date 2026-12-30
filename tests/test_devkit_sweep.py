@@ -30,7 +30,7 @@ class Runner:
     def __init__(self):
         self.outcomes, self.calls, self.now, self.stop_at = {}, [], 0, None
 
-    def __call__(self, root, ref, suite, extra, timeout, out_dir, env, project):
+    def __call__(self, game_repo, ref, suite, extra, timeout, out_dir, env, project):
         shimmed = bool(env.get("DEVKIT_COMPAT"))
         self.calls.append((ref, suite, shimmed))
         if self.calls[-1] == self.stop_at:
@@ -49,8 +49,8 @@ class SweepTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.root = os.path.join(self.tmp, "game")
-        os.makedirs(self.root)
+        self.game_repo = os.path.join(self.tmp, "game")
+        os.makedirs(self.game_repo)
         self.git("init", "-q")
         self.commit("one")
         for tag in TAGS:
@@ -60,11 +60,11 @@ class SweepTest(unittest.TestCase):
         self.runner = Runner()
 
     def git(self, *args):
-        subprocess.run(["git", "-C", self.root, "-c", "user.name=t", "-c", "user.email=t@t"] + list(args),
+        subprocess.run(["git", "-C", self.game_repo, "-c", "user.name=t", "-c", "user.email=t@t"] + list(args),
                        check=True, capture_output=True)
 
     def commit(self, text):
-        with open(os.path.join(self.root, "file"), "w") as f:
+        with open(os.path.join(self.game_repo, "file"), "w") as f:
             f.write(text)
         self.git("add", "file")
         self.git("commit", "-qm", text)
@@ -79,9 +79,9 @@ class SweepTest(unittest.TestCase):
         self.runner.calls = []
         out, err = io.StringIO(), io.StringIO()
         env = dict({"PATH": os.environ["PATH"], "LUANTI_BIN": self.engine}, **env)
-        project = paths.load(root=self.root)
+        project = paths.load(game_repo=self.game_repo)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = devkit_sweep.main(["--out", os.path.join(self.tmp, "out")] + list(args), root=self.root,
+            rc = devkit_sweep.main(["--out", os.path.join(self.tmp, "out")] + list(args), game_repo=self.game_repo,
                                    run_fn=self.runner, env=env, project=project,
                                    clock=lambda: self.runner.now)
         self.err = err.getvalue()
@@ -159,7 +159,7 @@ class SweepTest(unittest.TestCase):
         self.assertEqual(rows["v2.0.0"][:3], ["error", "-", "-"])
         self.assertEqual(rows["v2.1.0"][:2], ["ok", "ok"])
         self.assertNotIn(("v2.0.0", "boot", True), calls)
-        self.assertIn("devkit fetch --root %s --all" % self.root, out)
+        self.assertIn("devkit fetch --game-repo %s --all" % self.game_repo, out)
         _, _, _, calls = self.sweep("v2.0.0", "v2.1.0")
         self.assertEqual(calls, [("v2.0.0", "boot", False)])
 

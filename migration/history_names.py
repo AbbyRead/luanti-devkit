@@ -225,17 +225,17 @@ def status_of(r, head, declared_items, declared_ents, dropped):
     return "UNCOVERED", "no alias, no LBM, no declaration" if r.ns == "item" else "entity gone, no stub"
 
 
-def declarations(root, gates_on=False, no_manifests=False):
-    """(declared items, declared entities, dropped) from ROOT's manifests."""
+def declarations(game_repo, gates_on=False, no_manifests=False):
+    """(declared items, declared entities, dropped) from GAME_REPO's manifests."""
     entries = []
     if not no_manifests:
-        entries = manifest.active(manifest.find_manifests(root), gates_on)
+        entries = manifest.active(manifest.find_manifests(game_repo), gates_on)
     return manifest.declared_items(entries), manifest.declared_entities(entries), dropped_names(entries)
 
 
 def build_rows(snaps, recs, args):
     head = snaps[-1]
-    declared_items, declared_ents, dropped = declarations(args.root, args.gates_on, args.no_manifests)
+    declared_items, declared_ents, dropped = declarations(args.game_repo, args.gates_on, args.no_manifests)
 
     rows = []
     for r in recs.values():
@@ -291,7 +291,7 @@ def render(snaps, rows, skipped, args, gated=()):
     counts = Counter(row["class"] for row in rows)
     ever_reg = sum(1 for row in rows if row["kind"] != "alias only")
     out = ["# History names", ""]
-    dumps = paths.load(root=args.root).rel(args.dumps)
+    dumps = paths.load(game_repo=args.game_repo).rel(args.dumps)
     out.append("Written by `devkit migration manifest --history` from `%s/`." % dumps.rstrip("/"))
     out.append("")
     out.append(
@@ -360,21 +360,21 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dumps", default=None, help="dump directory (default: the project's `dumps`)")
     ap.add_argument("--all", action="store_true", help="also list names registered in HEAD")
-    ap.add_argument("--root", default=None, help="repo root that holds mods/ (default .)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo that holds mods/ (default .)")
     manifest.add_manifest_args(ap)
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
-    proj = paths.load(root=args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
+    proj = paths.load(game_repo=args.game_repo)
     args.dumps = args.dumps or proj.dumps
     if not os.path.isdir(args.dumps):
         fail("dump directory not found: %s; %s" % (args.dumps, DUMP_HINT))
-    if not args.no_manifests and not os.path.isdir(os.path.join(args.root, "mods")):
-        fail("no mods/ under --root " + args.root)
+    if not args.no_manifests and not os.path.isdir(os.path.join(args.game_repo, "mods")):
+        fail("no mods/ under --game-repo " + args.game_repo)
     snaps = load_snapshots(args.dumps)
     recs, skipped = collect(snaps)
     rows = build_rows(snaps, recs, args)
     gated = gated_only(snaps, recs, args, rows)
-    sys.stdout.write(repostamp.stamp_md(render(snaps, rows, skipped, args, gated), repo=args.root) + "\n")
+    sys.stdout.write(repostamp.stamp_md(render(snaps, rows, skipped, args, gated), repo=args.game_repo) + "\n")
     return 1 if any(r["class"] == "UNCOVERED" for r in rows) else 0
 
 

@@ -132,27 +132,27 @@ def dump_files(folder):
     return sorted(glob.glob(os.path.join(folder, "registry_*.json")))
 
 
-def release_tags(root):
-    """(version tags oldest first, other tags sorted) of the git repo at ROOT.
+def release_tags(game_repo):
+    """(version tags oldest first, other tags sorted) of the git repo at GAME_REPO.
 
-    ([], []) when ROOT is not a repo; DumpError when git cannot list its tags.
+    ([], []) when GAME_REPO is not a repo; DumpError when git cannot list its tags.
     """
-    if not os.path.exists(os.path.join(root, ".git")):
+    if not os.path.exists(os.path.join(game_repo, ".git")):
         return [], []
     try:
-        proc = subprocess.run(["git", "-C", root, "tag"], capture_output=True, text=True, check=False)
+        proc = subprocess.run(["git", "-C", game_repo, "tag"], capture_output=True, text=True, check=False)
     except OSError as err:
         raise DumpError("cannot run git: %s" % err)
     if proc.returncode != 0:
-        raise DumpError("git tag failed in %s: %s" % (root, proc.stderr.strip()))
+        raise DumpError("git tag failed in %s: %s" % (game_repo, proc.stderr.strip()))
     tags = proc.stdout.split()
     good = sorted((t for t in tags if VERSION_RE.match(t)), key=version_key)
     return good, sorted(t for t in tags if not VERSION_RE.match(t))
 
 
-def tag_gaps(root, folder):
+def tag_gaps(game_repo, folder):
     """Lines that name the release tags without a dump, and the tags that are not versions."""
-    tags, odd = release_tags(root)
+    tags, odd = release_tags(game_repo)
     have = {stem_label(p) for p in dump_files(folder)}
     missing = [t for t in tags if t not in have]
     out = []
@@ -259,7 +259,7 @@ def load_ordered(paths, keep_order=False, check=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Print dump files ordered by label (versions numeric, HEAD last).")
     ap.add_argument("paths", nargs="+", help="dump files or directories of registry_*.json")
-    ap.add_argument("--tag-gaps", metavar="ROOT", help="instead, print the release tags of ROOT without a dump in the folder")
+    ap.add_argument("--tag-gaps", metavar="GAME_REPO", help="instead, print the release tags of GAME_REPO without a dump in the folder")
     ap.add_argument("--keep-order", action="store_true", help="keep the given order")
     ap.add_argument("--labels", action="store_true", help="print `label<TAB>path` instead of the path")
     args = ap.parse_args(argv)

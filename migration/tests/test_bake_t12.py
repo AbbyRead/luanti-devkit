@@ -27,14 +27,14 @@ class T12(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.root = self._tmp.name
-        os.makedirs(os.path.join(self.root, "mods", "r"))
-        shutil.copy(FIXTURE, os.path.join(self.root, "mods", "r", "migrations.lua"))
-        self.dest = os.path.join(self.root, "mods", "legacy_content")
+        self.game_repo = self._tmp.name
+        os.makedirs(os.path.join(self.game_repo, "mods", "r"))
+        shutil.copy(FIXTURE, os.path.join(self.game_repo, "mods", "r", "migrations.lua"))
+        self.dest = os.path.join(self.game_repo, "mods", "legacy_content")
 
     def bake(self, **kw):
         kw.setdefault("glue", GLUE)
-        return bake.bake(self.root, self.dest, 50, **kw)
+        return bake.bake(self.game_repo, self.dest, 50, **kw)
 
     def test_golden(self):
         for name, text in self.bake().items():
@@ -48,8 +48,8 @@ class T12(unittest.TestCase):
 
     def test_marker_fresh_and_names(self):
         self.bake()
-        self.assertEqual(bake.staleness(self.root), [])
-        self.assertIn("r:visual", bake.read(self.root).marker["names"])
+        self.assertEqual(bake.staleness(self.game_repo), [])
+        self.assertIn("r:visual", bake.read(self.game_repo).marker["names"])
 
     def test_no_guard_has_no_migrate_reference(self):
         files = self.bake(guard=False)
@@ -76,9 +76,9 @@ class T12(unittest.TestCase):
                 bake.check_glue(bad)
 
     def test_project_loads_baked_glue(self):
-        with open(os.path.join(self.root, "migrate_project.json"), "w") as f:
+        with open(os.path.join(self.game_repo, "migrate_project.json"), "w") as f:
             f.write('{"baked_glue": {"recycle": "x($name)"}}')
-        self.assertEqual(paths.load(root=self.root).baked_glue, {"recycle": "x($name)"})
+        self.assertEqual(paths.load(game_repo=self.game_repo).baked_glue, {"recycle": "x($name)"})
 
     @modsrc.needs_mod
     def test_mirrors_match_retire_lua(self):
@@ -95,7 +95,7 @@ class T12(unittest.TestCase):
 @unittest.skipUnless(shutil.which("luajit"), "luajit not on PATH (. lua-toolchain env.sh)")
 class Equivalence(T12):
     def run_harness(self, init, *extra):
-        cmd = ["luajit", os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", modsrc.PATH, "--root", self.root, "--init", init, "--mods", "r", *extra]
+        cmd = ["luajit", os.path.join(HERE, "lua", "bake_equiv.lua"), "--migrate", modsrc.PATH, "--game-repo", self.game_repo, "--init", init, "--mods", "r", *extra]
         res = subprocess.run(cmd, capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
@@ -105,7 +105,7 @@ class Equivalence(T12):
 
     def test_no_guard_equals_live_without_status_mod(self):
         files = self.bake(guard=False, glue={"recycle": GLUE["recycle"]})
-        init = os.path.join(self.root, "nog.lua")
+        init = os.path.join(self.game_repo, "nog.lua")
         with open(init, "w") as f:
             f.write(files["init.lua"])
         self.run_harness(init, "--where-from", "0")
@@ -116,7 +116,7 @@ class Equivalence(T12):
 
     def test_custom_dig_groups(self):
         files = self.bake(glue=dict(GLUE, dig_groups=["cracky", "junk"]))
-        init = os.path.join(self.root, "dig.lua")
+        init = os.path.join(self.game_repo, "dig.lua")
         with open(init, "w") as f:
             f.write(files["init.lua"])
         self.run_harness(init, "--dig-groups", "cracky,junk")

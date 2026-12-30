@@ -29,7 +29,7 @@ def section(out, title):
 
 class DumpModeTest(unittest.TestCase):
     def setUp(self):
-        self.code, self.out = run(os.path.join(HERE, "alias_dump.json"), "--root", REPO)
+        self.code, self.out = run(os.path.join(HERE, "alias_dump.json"), "--game-repo", REPO)
 
     def test_exit(self):
         self.assertEqual(self.code, 1)
@@ -87,7 +87,7 @@ class DumpModeTest(unittest.TestCase):
 
 class StaticModeTest(unittest.TestCase):
     def setUp(self):
-        self.code, self.out = run("--root", REPO)
+        self.code, self.out = run("--game-repo", REPO)
 
     def test_exit(self):
         self.assertEqual(self.code, 1)
@@ -111,7 +111,7 @@ class StaticModeTest(unittest.TestCase):
         self.assertIn("non-literal arguments (1)", self.out)
 
     def test_clean_repo(self):
-        code, out = run("--root", os.path.join(HERE, "clean_repo"))
+        code, out = run("--game-repo", os.path.join(HERE, "clean_repo"))
         self.assertEqual(code, 0)
         self.assertIn("Findings: 0.", out)
 
@@ -119,12 +119,12 @@ class StaticModeTest(unittest.TestCase):
 class InputTest(unittest.TestCase):
     def test_bad_dump(self):
         with self.assertRaises(SystemExit) as cm:
-            run(os.path.join(REPO, "mods", "m_b", "init.lua"), "--root", REPO)
+            run(os.path.join(REPO, "mods", "m_b", "init.lua"), "--game-repo", REPO)
         self.assertIn("alias_lint:", str(cm.exception))
 
     def test_no_mods_dir(self):
         with self.assertRaises(SystemExit) as cm:
-            run("--root", HERE)
+            run("--game-repo", HERE)
         self.assertIn("no mods/", str(cm.exception))
 
 

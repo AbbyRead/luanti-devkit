@@ -134,8 +134,8 @@ bake baked_both_strict 1 1 1
 
 WORLDS_RC=0
 if [ ${#BARE[@]} -eq 0 ]; then
-    ROOT=$(P root) || die "cannot resolve the project root"
-    "$PY" "$HERE/worlds.py" --root "$ROOT" ${PICK[@]+"${PICK[@]}"} >"$OUT/worlds.tsv" || WORLDS_RC=$?
+    GAME_REPO=$(P game_repo) || die "cannot resolve the game repo"
+    "$PY" "$HERE/worlds.py" --game-repo "$GAME_REPO" ${PICK[@]+"${PICK[@]}"} >"$OUT/worlds.tsv" || WORLDS_RC=$?
     while IFS=$'\t' read -r tag dir; do
         [ -z "$tag" ] || step "replay_$tag" "$dir" replay
     done <"$OUT/worlds.tsv"

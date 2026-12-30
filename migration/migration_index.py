@@ -33,16 +33,16 @@ def _active(row, entry, in_head_alias):
 
 
 def _link(source, line, up="../"):
-    """Link to SOURCE from the index dir; UP leads from there to the root."""
+    """Link to SOURCE from the index dir; UP leads from there to the game repo."""
     if not source:
         return ""
     return "%s%s#L%s" % (up, source, line) if line else up + source
 
 
-def _up(root):
-    """Relative prefix from the index dir to the project root, ending in a slash."""
-    d = paths.load(root=root).index_dir
-    return os.path.relpath(root, d).replace(os.sep, "/") + "/"
+def _up(game_repo):
+    """Relative prefix from the index dir to the game repo, ending in a slash."""
+    d = paths.load(game_repo=game_repo).index_dir
+    return os.path.relpath(game_repo, d).replace(os.sep, "/") + "/"
 
 
 def _entry_label(r):
@@ -116,7 +116,7 @@ def _cell(text):
 
 def render(ctx, rows, repo_head):
     """Return (markdown, json_text) for the rows."""
-    up = _up(ctx.root)
+    up = _up(ctx.game_repo)
     dump_commit = ctx.head.commit or ""
     digest = _digest(rows, dump_commit)
     stamp = "<!-- migration-index: dump=%s digest=%s repo=%s -->" % (dump_commit[:12], digest, (repo_head or "")[:12])
@@ -161,16 +161,16 @@ def _strip_repo(text):
     return re.sub(r'"repo_head": "[^"]*"', '"repo_head": ""', text)
 
 
-def index_paths(root):
+def index_paths(game_repo):
     """(md, json) absolute paths under the project docs dir."""
-    d = paths.load(root=root).index_dir
+    d = paths.load(game_repo=game_repo).index_dir
     return os.path.join(d, MD_NAME), os.path.join(d, JSON_NAME)
 
 
 def write(ctx, repo_head):
     rows = build_rows(ctx)
     md, js = render(ctx, rows, repo_head)
-    for path, text in zip(index_paths(ctx.root), (md, js)):
+    for path, text in zip(index_paths(ctx.game_repo), (md, js)):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -181,8 +181,8 @@ def staleness(ctx):
     """None when both files match the current data, else a reason string."""
     rows = build_rows(ctx)
     md, js = render(ctx, rows, "")
-    proj = paths.load(root=ctx.root)
-    for path, want in zip(index_paths(ctx.root), (md, js)):
+    proj = paths.load(game_repo=ctx.game_repo)
+    for path, want in zip(index_paths(ctx.game_repo), (md, js)):
         rel = proj.rel(path)
         have = dumplib.read_text(path)
         if have is None:

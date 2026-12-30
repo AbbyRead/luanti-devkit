@@ -19,11 +19,11 @@ only used to say WHICH converter changed when the source_hash differs.
 
 Limits: the hash is conservative (any other field change is stale); it does not
 check that marker.names matches the entries (the baker derives both).
-CLI: bake.py [--root DIR] [--hash]   print the marker state; --hash prints the
+CLI: bake.py [--game-repo DIR] [--hash]   print the marker state; --hash prints the
 current source_hash only. Exit 0 fine or no bake, 1 stale or broken, 2 bad input.
 
 Generator (T11 aliases, T12 inert stand-ins and entity stubs, T15 entity converters, T15b item converters; `devkit migration manifest --bake` is the front door):
-  bake(root, dest, game_version, guard=True, allow_partial=False, dry_run=False)
+  bake(game_repo, dest, game_version, guard=True, allow_partial=False, dry_run=False)
 writes DEST/{init.lua, migrate_baked.lua, mod.conf}. Bakeable: swaps that expand
 to the alias kinds, inert stand-ins and entity stubs (with or without a converter
 id; migrations_code.lua is copied whole to converters/<mod>.lua) and item
@@ -125,19 +125,19 @@ class Baked:
         return set(self.marker["names"]) if self.marker else set()
 
 
-def find_marker_dirs(root):
+def find_marker_dirs(game_repo):
     """Sorted (mod name, dir) of every mod dir under mods/ that holds a marker file."""
     out = []
-    for dirpath, dirs, files in os.walk(os.path.join(root, "mods")):
+    for dirpath, dirs, files in os.walk(os.path.join(game_repo, "mods")):
         dirs[:] = manifest.skip_dirs(dirpath, dirs)
         if FILE in files:
             out.append((os.path.basename(dirpath), dirpath))
     return sorted(out)
 
 
-def read(root):
-    """Baked for ROOT, or None when no mod has a marker."""
-    found = find_marker_dirs(root)
+def read(game_repo):
+    """Baked for GAME_REPO, or None when no mod has a marker."""
+    found = find_marker_dirs(game_repo)
     if not found:
         return None
     b = Baked()
@@ -214,18 +214,18 @@ def converter_hashes(text):
 SWEEP_FILE = "sweep.lua"
 
 
-def sweep_path(root):
+def sweep_path(game_repo):
     """sweep.lua of the game's mod, the file a bake with item converters copies."""
-    return os.path.join(devroot.mod_dir(root), SWEEP_FILE)
+    return os.path.join(devroot.mod_dir(game_repo), SWEEP_FILE)
 
 
-def compute(root, manifests=None):
-    """Return (source_hash, {mod/convert: hash}) for the manifests and converters under ROOT.
+def compute(game_repo, manifests=None):
+    """Return (source_hash, {mod/convert: hash}) for the manifests and converters under GAME_REPO.
 
     With item converters the sweep engine (sweep.lua tokens) is part of the hash, because
     the bake carries a copy of it.
     """
-    manifests = manifest.find_manifests(root) if manifests is None else manifests
+    manifests = manifest.find_manifests(game_repo) if manifests is None else manifests
     mods, code, conv = {}, {}, {}
     for mf in sorted(manifests, key=lambda m: (m.mod, m.source)):
         entries = []
@@ -236,21 +236,21 @@ def compute(root, manifests=None):
             entries.append({"label": e.label, "kind": e.kind, "raw": raw})
         if entries:
             mods[mf.mod] = {"gate": mf.gate, "entries": entries}
-        text = dumplib.read_text(os.path.join(root, os.path.dirname(mf.source), converter_lint.CODE_FILE))
+        text = dumplib.read_text(os.path.join(game_repo, os.path.dirname(mf.source), converter_lint.CODE_FILE))
         if text is not None:
             code[mf.mod] = _sha(_toks(text))
             for cid, h in converter_hashes(text).items():
                 conv["%s/%s" % (mf.mod, cid)] = h
     data = {"v": HASH_VERSION, "manifests": mods, "code": code}
     if any(e["kind"] == "convert_item" for m in mods.values() for e in m["entries"]):
-        text = dumplib.read_text(sweep_path(root))
+        text = dumplib.read_text(sweep_path(game_repo))
         data["sweep"] = _sha(_toks(text)) if text is not None else None
     return _sha(data), conv
 
 
-def staleness(root, baked=None, manifests=None):
+def staleness(game_repo, baked=None, manifests=None):
     """Reasons the bake no longer matches its sources; [] when it fits or there is none."""
-    baked = read(root) if baked is None else baked
+    baked = read(game_repo) if baked is None else baked
     if baked is None:
         return []
     why = ["baked mod '%s': %s" % (baked.mod, p) for p in baked.problems]
@@ -258,11 +258,11 @@ def staleness(root, baked=None, manifests=None):
         why.append("two baked mods (%s); keep one" % ", ".join(baked.mods))
     if baked.marker is None:
         return why
-    now, conv = compute(root, manifests)
+    now, conv = compute(game_repo, manifests)
     marker = baked.marker
     if marker["source_hash"].lower() != now:
         why.append("source_hash differs from the current manifests and converters")
-        copy, src = dumplib.read_text(os.path.join(baked.dir, SWEEP_FILE)), dumplib.read_text(sweep_path(root))
+        copy, src = dumplib.read_text(os.path.join(baked.dir, SWEEP_FILE)), dumplib.read_text(sweep_path(game_repo))
         if copy is not None and src is not None and _toks(copy) != _toks(src):
             why.append("sweep.lua of the bake differs from migrate's sweep.lua")
         old = marker["converters"]
@@ -425,12 +425,12 @@ def retire_def(e, glue):
     return out, desc if desc is not None else raw["name"]
 
 
-def code_info(root, mf, cache):
+def code_info(game_repo, mf, cache):
     """(relative path, text, converter ids, lint error lines) of MF's migrations_code.lua, or None."""
     d = os.path.dirname(mf.source)
     if d not in cache:
         rel = (d + "/" + converter_lint.CODE_FILE).lstrip("/")
-        text = dumplib.read_text(os.path.join(root, rel))
+        text = dumplib.read_text(os.path.join(game_repo, rel))
         if text is None:
             cache[d] = None
         else:
@@ -475,7 +475,7 @@ def _why_blocked(e, glue, info=None):
     return "mechanism '%s' is not baked" % mech
 
 
-def _bakeable(manifests, glue, root=None):
+def _bakeable(manifests, glue, game_repo=None):
     """Return (entries to bake, blocking {label: (entry, why)}, errors)."""
     todo, blocking, errors, cache = [], {}, [], {}
     for mf in manifests:
@@ -484,7 +484,7 @@ def _bakeable(manifests, glue, root=None):
         for e in mf.entries:
             if e.replaces_baked:
                 continue
-            why = _why_blocked(e, glue, code_info(root, mf, cache) if root and e.get("convert") else None)
+            why = _why_blocked(e, glue, code_info(game_repo, mf, cache) if game_repo and e.get("convert") else None)
             if why:
                 blocking[e.label] = (e, why)
             elif e.spec["mech"] not in NO_EFFECT:
@@ -508,10 +508,10 @@ def item_lbm_name(e):
     return manifest.lbm_name(e.mod, e.key, e.get("rev", 1))
 
 
-def lbm_hashes(root, manifests=None):
+def lbm_hashes(game_repo, manifests=None):
     """{LBM name: hash of its converter function} for every convert_item entry (ledger and marker)."""
-    manifests = manifest.find_manifests(root) if manifests is None else manifests
-    conv = compute(root, manifests)[1]
+    manifests = manifest.find_manifests(game_repo) if manifests is None else manifests
+    conv = compute(game_repo, manifests)[1]
     out = {}
     for mf in manifests:
         for e in mf.entries:
@@ -520,14 +520,14 @@ def lbm_hashes(root, manifests=None):
     return out
 
 
-def same_rev_warnings(root, manifests=None, ledger_path=None, baked=None):
+def same_rev_warnings(game_repo, manifests=None, ledger_path=None, baked=None):
     """`converter_changed_same_rev` lines: a converter differs from the one the LBM name was made with.
 
     Sources: the ledger hash of the name, and the bake marker (its `lbms` names the rev, its
     `converters` the hash). Bumping `rev` makes a new name, which ends the warning.
     """
-    manifests = manifest.find_manifests(root) if manifests is None else manifests
-    now = lbm_hashes(root, manifests)
+    manifests = manifest.find_manifests(game_repo) if manifests is None else manifests
+    now = lbm_hashes(game_repo, manifests)
     ledger = manifest.read_ledger_hashes(ledger_path) if ledger_path else None
     marker = baked.marker if baked is not None and baked.marker else None
     out, seen = [], set()
@@ -549,14 +549,14 @@ def same_rev_warnings(root, manifests=None, ledger_path=None, baked=None):
     return out
 
 
-def plan(root, manifests=None, glue=None):
+def plan(game_repo, manifests=None, glue=None):
     """Return dict: sections [(manifest, [(entry, [(old, new)])])], names, blocking, why, errors.
 
     `new` is the alias target, the entity target, or None (retire, discard).
     """
-    manifests = manifest.find_manifests(root) if manifests is None else manifests
+    manifests = manifest.find_manifests(game_repo) if manifests is None else manifests
     glue = check_glue(glue)
-    todo, blocked, errors = _bakeable(manifests, glue, root)
+    todo, blocked, errors = _bakeable(manifests, glue, game_repo)
     aliases = [e for e in todo if e.spec["mech"] == "alias"]
     # Flatten chains per gate state; a chain must not change with a gate.
     base = [e for e in aliases if not e.gated]
@@ -606,7 +606,7 @@ def plan(root, manifests=None, glue=None):
     for mf, rows in sections:
         for e, _ in rows:
             if e.spec["mech"] in ("stub", "convert_item") and e.get("convert"):
-                info = code_info(root, mf, cache)
+                info = code_info(game_repo, mf, cache)
                 code[mf.mod] = info
                 uses.setdefault(mf.mod, set()).add(e.get("convert"))
     items = [e for _, rows in sections for e, _ in rows if e.spec["mech"] == "convert_item"]
@@ -1128,16 +1128,16 @@ def baked_lbm_names(pl, manifests):
     return set(pl["lbm_declared"]) | set(pl["lbms"]) | live
 
 
-def bake(root, dest, game_version, guard=True, allow_partial=False, dry_run=False, manifests=None, glue=None, ledger_path=None, warnings=None):
+def bake(game_repo, dest, game_version, guard=True, allow_partial=False, dry_run=False, manifests=None, glue=None, ledger_path=None, warnings=None):
     """Generate the baked mod in DEST; return {file name: text}. Raises BakeError.
 
     GLUE is the `baked_glue` object of migrate_project.json (see check_glue). It is not
     part of source_hash: re-bake after changing it. WARNINGS, a list, collects
     `converter_changed_same_rev` lines (they never stop the bake).
     """
-    manifests = manifest.find_manifests(root) if manifests is None else manifests
+    manifests = manifest.find_manifests(game_repo) if manifests is None else manifests
     glue = check_glue(glue)
-    pl = plan(root, manifests, glue)
+    pl = plan(game_repo, manifests, glue)
     if pl["errors"]:
         raise BakeError("cannot bake:\n  " + "\n  ".join(pl["errors"]))
     if pl["blocking"] and not allow_partial:
@@ -1158,9 +1158,9 @@ def bake(root, dest, game_version, guard=True, allow_partial=False, dry_run=Fals
     gone = ledger_problems(ledger_path, baked_lbm_names(pl, manifests))
     if gone:
         raise BakeError("LBM ledger check failed (a name would vanish and re-run everywhere):\n  " + "\n  ".join(gone))
-    source_hash, conv = compute(root, manifests)
+    source_hash, conv = compute(game_repo, manifests)
     if warnings is not None:
-        warnings += same_rev_warnings(root, manifests, ledger_path, read(root))
+        warnings += same_rev_warnings(game_repo, manifests, ledger_path, read(game_repo))
     name = os.path.basename(os.path.normpath(dest))
     files = {
         "init.lua": render_init(pl, guard, glue),
@@ -1168,9 +1168,9 @@ def bake(root, dest, game_version, guard=True, allow_partial=False, dry_run=Fals
         "mod.conf": render_conf(name, guard, _only_aliases(pl), bool(pl["code"]), bool(pl["items"])),
     }
     if pl["items"]:
-        src = dumplib.read_text(sweep_path(root))
+        src = dumplib.read_text(sweep_path(game_repo))
         if src is None:
-            raise BakeError("cannot read %s to copy it into the bake" % sweep_path(root))
+            raise BakeError("cannot read %s to copy it into the bake" % sweep_path(game_repo))
         files[SWEEP_FILE] = "%s\n-- Copied from mods/migrate/%s; edit that file.\n\n%s" % (HEADER_LINE, SWEEP_FILE, src)
     for mod, info in sorted(pl["code"].items()):
         files["converters/%s.lua" % mod] = "%s\n-- Copied from %s; edit that file.\n\n%s" % (HEADER_LINE, info[0], info[1])
@@ -1202,22 +1202,22 @@ def read_game_version(path):
     return int(m.group(1)) if m else None
 
 
-def run(root, args, out=None):
+def run(game_repo, args, out=None):
     """`devkit migration manifest --bake`: returns an exit code. ARGS: mod, game_version, no_guard, allow_partial, dry_run."""
     out = out or sys.stdout
-    why = devroot.api_problem(root)
+    why = devroot.api_problem(game_repo)
     if why:
         sys.stderr.write("%s: %s\n" % (COMMAND, why))
         return 1
-    proj = paths.load(root=root)
-    dest = os.path.join(root, args.mod) if args.mod else proj.baked_mod
+    proj = paths.load(game_repo=game_repo)
+    dest = os.path.join(game_repo, args.mod) if args.mod else proj.baked_mod
     version = args.game_version or read_game_version(proj.game_version_file)
     if not version:
         sys.stderr.write(COMMAND + ": no game version; pass --game-version N or set game_version_file in migrate_project.json\n")
         return 2
     warns = []
     try:
-        files = bake(root, dest, version, guard=not args.no_guard, allow_partial=args.allow_partial, dry_run=args.dry_run, glue=proj.baked_glue, ledger_path=proj.lbm_ledger, warnings=warns)
+        files = bake(game_repo, dest, version, guard=not args.no_guard, allow_partial=args.allow_partial, dry_run=args.dry_run, glue=proj.baked_glue, ledger_path=proj.lbm_ledger, warnings=warns)
     except BakeError as e:
         sys.stderr.write("%s: %s\n" % (COMMAND, e))
         return 1
@@ -1272,18 +1272,18 @@ class Managed:
         return self.source
 
 
-def managed(root, baked=None):
+def managed(game_repo, baked=None):
     """Managed entries for every old name in a readable marker; [] without a bake."""
-    baked = read(root) if baked is None else baked
+    baked = read(game_repo) if baked is None else baked
     if baked is None or baked.marker is None:
         return []
-    where = "%s/%s" % (os.path.relpath(baked.dir, root).replace(os.sep, "/"), FILE)
+    where = "%s/%s" % (os.path.relpath(baked.dir, game_repo).replace(os.sep, "/"), FILE)
     return [Managed(baked.mod, n, where) for n in baked.marker["names"]]
 
 
-def with_managed(root, entries):
+def with_managed(game_repo, entries):
     """ENTRIES plus the managed ones; real entries come first so they win."""
-    return list(entries) + managed(root)
+    return list(entries) + managed(game_repo)
 
 
 # ---------------------------------------------------------------- CLI
@@ -1291,21 +1291,21 @@ def with_managed(root, entries):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Show the bake marker state and compare its source_hash.")
-    ap.add_argument("--root", default=None, help="repo root (default: found)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo (default: found)")
     ap.add_argument("--hash", action="store_true", help="print the current source_hash only")
     args = ap.parse_args(argv)
-    root = paths.resolve_root(args.root)
-    if not os.path.isdir(os.path.join(root, "mods")):
-        sys.stderr.write("devkit migration manifest --baked-check: no mods/ under %s\n" % root)
+    game_repo = paths.resolve_game_repo(args.game_repo)
+    if not os.path.isdir(os.path.join(game_repo, "mods")):
+        sys.stderr.write("devkit migration manifest --baked-check: no mods/ under %s\n" % game_repo)
         return 2
     if args.hash:
-        print(compute(root)[0])
+        print(compute(game_repo)[0])
         return 0
-    baked = read(root)
+    baked = read(game_repo)
     if baked is None:
         print("no baked mod (no %s under mods/)" % FILE)
         return 0
-    why = staleness(root, baked)
+    why = staleness(game_repo, baked)
     n = len(baked.marker["names"]) if baked.marker else 0
     print("baked mod %s: %d names; %s" % (baked.mod, n, "STALE" if why else "source_hash matches"))
     for w in why:

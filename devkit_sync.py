@@ -1,4 +1,4 @@
-"""`devkit sync`: bring ROOT's submodules to the commits ROOT records.
+"""`devkit sync`: bring GAME_REPO's submodules to the commits GAME_REPO records.
 
 Unlike `devkit run`, this changes the checkout and may use the network.
 """
@@ -10,7 +10,7 @@ import textwrap
 
 import paths
 
-USAGE = "devkit sync [--root DIR]"
+USAGE = "devkit sync [--game-repo DIR]"
 EXIT_DIRTY = 1
 EXIT_USAGE = 64
 EXIT_ERROR = 70
@@ -34,7 +34,7 @@ def _records(cwd, *argv):
 
 
 def submodules(repo, prefix=""):
-    """Yield (path from ROOT, directory) of each gitlink, parents first."""
+    """Yield (path from GAME_REPO, directory) of each gitlink, parents first."""
     seen = set()
     for record in _records(repo, "ls-files", "-s", "-z"):
         meta, _, path = record.partition("\t")
@@ -61,10 +61,10 @@ def _clean_leftover(path, modules):
     return _from_modules(path, modules) and not _records(path, *STATUS)
 
 
-def dirty(root, modules):
+def dirty(game_repo, modules):
     """Return [(submodule path, [status lines])] of local changes."""
     found = []
-    for name, path in submodules(root):
+    for name, path in submodules(game_repo):
         if not os.path.exists(os.path.join(path, ".git")):
             # `submodule update` can overwrite files here when it reconnects a clone.
             if os.path.isdir(path) and os.listdir(path):
@@ -84,37 +84,37 @@ def dirty(root, modules):
     return found
 
 
-def leftovers(root, modules):
+def leftovers(game_repo, modules):
     """Return the folders that are still checked out but no longer submodules."""
-    active = {path for _, path in submodules(root)}
+    active = {path for _, path in submodules(game_repo)}
     found = []
-    for path, dirs, _ in os.walk(root):
+    for path, dirs, _ in os.walk(game_repo):
         dirs[:] = sorted(d for d in dirs if d != ".git")
         # Git unsets core.worktree on removal, so go by the folder's .git file.
-        if path != root and path not in active and _from_modules(path, modules):
-            found.append(os.path.relpath(path, root))
+        if path != game_repo and path not in active and _from_modules(path, modules):
+            found.append(os.path.relpath(path, game_repo))
             dirs[:] = []
     return found
 
 
-def main(argv, root):
+def main(argv, game_repo):
     if argv in (["-h"], ["--help"]):
         print("usage: %s\n\n%s\n\noptions:\n  -h, --help  show this help and exit\n\ngame selection:\n%s"
               % (USAGE, __doc__.strip(), textwrap.fill(
-                  paths.ROOT_NOTE, 78, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)))
+                  paths.GAME_REPO_NOTE, 78, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)))
         return 0
     if argv:
         print("usage: " + USAGE, file=sys.stderr)
         return EXIT_USAGE
-    root = os.path.realpath(root)
-    if not os.path.exists(os.path.join(root, ".git")):
-        print("devkit: ROOT is not a git repo: %s" % root, file=sys.stderr)
+    game_repo = os.path.realpath(game_repo)
+    if not os.path.exists(os.path.join(game_repo, ".git")):
+        print("devkit: GAME_REPO is not a git repo: %s" % game_repo, file=sys.stderr)
         return EXIT_USAGE
-    print("devkit sync: %s" % root, flush=True)
+    print("devkit sync: %s" % game_repo, flush=True)
     try:
-        git_dir = os.path.join(root, _git(root, "rev-parse", "--git-dir").strip())
+        git_dir = os.path.join(game_repo, _git(game_repo, "rev-parse", "--git-dir").strip())
         modules = os.path.join(os.path.realpath(git_dir), "modules")
-        changed = dirty(root, modules)
+        changed = dirty(game_repo, modules)
         if changed:
             print("devkit sync: submodules have local changes; nothing was changed:",
                   file=sys.stderr)
@@ -125,10 +125,10 @@ def main(argv, root):
             return EXIT_DIRTY
         for argv in (["sync", "--recursive"], ["update", "--init", "--recursive"]):
             # Let git's progress, prompts and errors reach the terminal.
-            if subprocess.run(["git", "-C", root, "submodule"] + argv).returncode != 0:
+            if subprocess.run(["git", "-C", game_repo, "submodule"] + argv).returncode != 0:
                 print("devkit sync: git submodule %s failed" % argv[0], file=sys.stderr)
                 return EXIT_ERROR
-        for path in leftovers(root, modules):
+        for path in leftovers(game_repo, modules):
             print("devkit sync: leftover folder, not a submodule here (kept): %s" % path)
     except (GitError, OSError) as e:
         print("devkit sync: %s" % e, file=sys.stderr)

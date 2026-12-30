@@ -1,12 +1,12 @@
 """Resolve project paths for devkit (stdlib only).
 
-Root: $DEVKIT_ROOT, else dir of $DEVKIT_PROJECT, else the nearest dir above START holding
+Game repo: $DEVKIT_GAME_REPO (or the old $DEVKIT_ROOT), else dir of $DEVKIT_PROJECT, else the nearest dir above START holding
 devkit_project.json, else one holding mods/ and .git. The old names $MIGRATE_PROJECT and
 migrate_project.json still work. Keys in the config are
-paths relative to the root (or absolute); omitted keys use neutral defaults.
+paths relative to the game repo (or absolute); omitted keys use neutral defaults.
 Optional files are never required to exist.
 
-devkit's games/<name>/ (<name> from ROOT's game.conf) is an overlay laid out like
+devkit's games/<name>/ (<name> from GAME_REPO's game.conf) is an overlay laid out like
 a game repo. It gives defaults; the game repo's config keys and headless files win.
 """
 import json
@@ -20,8 +20,11 @@ CONFIG_NAME = "devkit_project.json"
 # Accept the pre-devkit file name; the new one wins.
 CONFIG_NAMES = (CONFIG_NAME, "migrate_project.json")
 ENV = "DEVKIT_PROJECT"
-ROOT_ENV = "DEVKIT_ROOT"
-# Luanti's install or user data folder; unrelated to ROOT, the game repo.
+GAME_REPO_ENV = "DEVKIT_GAME_REPO"
+# Accept the old name; the new one wins.
+LEGACY_GAME_REPO_ENV = "DEVKIT_ROOT"
+GAME_REPO_ENVS = (GAME_REPO_ENV, LEGACY_GAME_REPO_ENV)
+# Luanti's install or user data folder; unrelated to GAME_REPO, the game repo.
 LUANTI_ENV = "LUANTI_ROOT"
 # Luanti's own user folder overrides, in its order of preference.
 LUANTI_USER_ENVS = ("LUANTI_USER_PATH", "MINETEST_USER_PATH")
@@ -66,28 +69,28 @@ HEADLESS_ITEMS = {
 _warned = set()
 
 
-def headless_default(root, key):
-    """The default path of headless KEY, relative to ROOT."""
+def headless_default(game_repo, key):
+    """The default path of headless KEY, relative to GAME_REPO."""
     item = HEADLESS_ITEMS[key]
     for base in HEADLESS_BASES:
-        if os.path.exists(os.path.join(root, base, item)):
+        if os.path.exists(os.path.join(game_repo, base, item)):
             return base + "/" + item
     for base in HEADLESS_BASES:
-        if os.path.isdir(os.path.join(root, base)):
+        if os.path.isdir(os.path.join(game_repo, base)):
             return base + "/" + item
     return HEADLESS_BASES[-1] + "/" + item
 
 
-def _warn_both(root, keys_set):
+def _warn_both(game_repo, keys_set):
     """Say once per process which folder wins when a project has both."""
-    if root in _warned or set(HEADLESS_ITEMS) <= set(keys_set):
+    if game_repo in _warned or set(HEADLESS_ITEMS) <= set(keys_set):
         return
-    if not all(os.path.isdir(os.path.join(root, b)) for b in HEADLESS_BASES):
+    if not all(os.path.isdir(os.path.join(game_repo, b)) for b in HEADLESS_BASES):
         return
-    _warned.add(root)
-    used = ", ".join(headless_default(root, k) for k in HEADLESS_ITEMS if k not in keys_set)
+    _warned.add(game_repo)
+    used = ", ".join(headless_default(game_repo, k) for k in HEADLESS_ITEMS if k not in keys_set)
     sys.stderr.write("warning: %s has both %s/ and %s/; using %s. Merge them or set the headless_* keys.\n"
-                     % (root, HEADLESS_BASES[0], HEADLESS_BASES[1], used))
+                     % (game_repo, HEADLESS_BASES[0], HEADLESS_BASES[1], used))
 
 
 def conf_value(text, key):
@@ -96,42 +99,42 @@ def conf_value(text, key):
     return found.group(1) if found else ""
 
 
-def overlay_dir(root):
-    """devkit's games/ folder for the game at ROOT, or None."""
+def overlay_dir(game_repo):
+    """devkit's games/ folder for the game at GAME_REPO, or None."""
     try:
-        with open(os.path.join(root, "game.conf"), encoding="utf-8", errors="replace") as f:
+        with open(os.path.join(game_repo, "game.conf"), encoding="utf-8", errors="replace") as f:
             conf = f.read()
     except OSError:
         return None
-    name = conf_value(conf, "name") or os.path.basename(os.path.abspath(root))
+    name = conf_value(conf, "name") or os.path.basename(os.path.abspath(game_repo))
     if not re.match(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\Z", name):
         return None
     path = os.path.join(GAMES, name)
     return path if os.path.isdir(path) else None
 
 
-def _overlay_headless(overlay, root, data):
+def _overlay_headless(overlay, game_repo, data):
     """{key: path} of the headless files OVERLAY has; its config keys are relative to it."""
     found = {}
     for key in HEADLESS_ITEMS:
         val = data.get(key)
         path = os.path.normpath(os.path.join(overlay, headless_default(overlay, key) if val is None else val))
         # Drop a path the game's own config already points at.
-        if os.path.exists(path) and os.path.realpath(path) != os.path.realpath(root[key]):
+        if os.path.exists(path) and os.path.realpath(path) != os.path.realpath(game_repo[key]):
             found[key] = path
     return found
 
 
 class Project:
-    """Resolved paths: root, config (or None), plus one attribute per key.
+    """Resolved paths: game_repo, config (or None), plus one attribute per key.
 
     `baked_glue` is the config's object of that name ({} when absent). The
     headless_* attributes are the game's own paths, where new files go; readers
     use layers(), which adds the OVERLAY's.
     """
 
-    def __init__(self, root, config=None, data=None, overlay=None, overlay_data=None):
-        self.root = os.path.abspath(root)
+    def __init__(self, game_repo, config=None, data=None, overlay=None, overlay_data=None):
+        self.game_repo = os.path.abspath(game_repo)
         self.config = config
         self.overlay = overlay
         # Headless paths stay per layer; every other key is merged, game value wins.
@@ -141,8 +144,8 @@ class Project:
         for key in KEYS:
             val = data.get(key)
             if val is None:
-                val = headless_default(self.root, key) if key in HEADLESS_ITEMS else DEFAULTS[key]
-            setattr(self, key, os.path.normpath(os.path.join(self.root, val)))
+                val = headless_default(self.game_repo, key) if key in HEADLESS_ITEMS else DEFAULTS[key]
+            setattr(self, key, os.path.normpath(os.path.join(self.game_repo, val)))
         glue = data.get("baked_glue", {})
         if not isinstance(glue, dict):
             raise ValueError("baked_glue must be an object")
@@ -161,8 +164,8 @@ class Project:
         return ([base] if base else []) + [getattr(self, key)]
 
     def rel(self, path):
-        """Path relative to the root, with forward slashes."""
-        return os.path.relpath(path, self.root).replace(os.sep, "/")
+        """Path relative to the game repo, with forward slashes."""
+        return os.path.relpath(path, self.game_repo).replace(os.sep, "/")
 
 
 def getenv(name, env=None):
@@ -263,9 +266,20 @@ def _walk_up(start):
         d = parent
 
 
-def find_root(start=None):
-    """Repo root for START (default: cwd, then the tools dir); None if not found."""
-    env = os.environ.get(ROOT_ENV)
+def env_game_repo(env=None):
+    """$DEVKIT_GAME_REPO, else the old $DEVKIT_ROOT; "" when neither is set."""
+    env = os.environ if env is None else env
+    return env.get(GAME_REPO_ENV) or env.get(LEGACY_GAME_REPO_ENV) or ""
+
+
+def game_repo_vars(path):
+    """The variables that name the game repo PATH to child processes, old name included."""
+    return {name: path for name in GAME_REPO_ENVS}
+
+
+def find_game_repo(start=None):
+    """Game repo for START (default: cwd, then the tools dir); None if not found."""
+    env = env_game_repo()
     if env:
         return os.path.abspath(env)
     env = getenv("PROJECT")
@@ -292,43 +306,45 @@ def _read_config(path):
     return data
 
 
-def load(root=None, config=None):
-    """Project for ROOT (default: found) and CONFIG (default: $DEVKIT_PROJECT or ROOT/devkit_project.json)."""
+def load(game_repo=None, config=None):
+    """Project for GAME_REPO (default: found) and CONFIG (default: $DEVKIT_PROJECT or GAME_REPO/devkit_project.json)."""
     config = config or getenv("PROJECT")
     if config:
         config = os.path.abspath(config)
-        root = root or os.path.dirname(config)
-    root = root or find_root() or os.getcwd()
+        game_repo = game_repo or os.path.dirname(config)
+    game_repo = game_repo or find_game_repo() or os.getcwd()
     if not config:
-        config = _config_in(root)
+        config = _config_in(game_repo)
     data = _read_config(config)
-    overlay = overlay_dir(root)
+    overlay = overlay_dir(game_repo)
     overlay_data = _read_config(_config_in(overlay)) if overlay else {}
-    project = Project(root, config, data, overlay, overlay_data)
-    _warn_both(project.root, data)
+    project = Project(game_repo, config, data, overlay, overlay_data)
+    _warn_both(project.game_repo, data)
     return project
 
 
-def resolve_root(root=None):
-    """ROOT as given, else the found repo root, else the current directory."""
-    return os.path.abspath(root) if root else (find_root() or os.getcwd())
+def resolve_game_repo(game_repo=None):
+    """GAME_REPO as given, else the found one, else the current directory."""
+    return os.path.abspath(game_repo) if game_repo else (find_game_repo() or os.getcwd())
 
 
-# Shared by the --help texts; devkit.py takes --root off before a command sees it.
-ROOT_NOTE = ("--root DIR or --root=DIR picks the game repo (ROOT); it may go anywhere before `--`. "
-             "Without it: $%s, else the folder of $%s, else a search upward from the current directory."
-             % (ROOT_ENV, ENV))
+# Shared by the --help texts; devkit.py takes --game-repo off before a command sees it.
+GAME_REPO_NOTE = ("--game-repo DIR or --game-repo=DIR (or --root) picks the game repo (GAME_REPO); it may go anywhere before `--`. "
+             "Without it: $%s (or the old $%s), else the folder of $%s, else a search upward from the current directory."
+             % (GAME_REPO_ENV, LEGACY_GAME_REPO_ENV, ENV))
 
 
 SERVER_NOTE = ("$LUANTI_BIN names the server, else $%s/bin, else bin/ above the devkit, else PATH."
                % LUANTI_ENV)
 
 
-SPECIAL = ("root", "config")
+SPECIAL = ("game_repo", "config")
+# Old --get keys.
+KEY_ALIASES = {"root": "game_repo"}
 
 
 def main(argv=None):
-    """CLI: paths.py --get KEY [--rel] | --layers KEY [--root DIR] [--start DIR]
+    """CLI: paths.py --get KEY [--rel] | --layers KEY [--game-repo DIR] [--start DIR]
     | --luanti-root | --luanti-server."""
     import argparse
 
@@ -339,22 +355,23 @@ def main(argv=None):
                      help="print the existing files of a headless_* KEY, one per line, devkit's games/ first")
     ask.add_argument("--luanti-root", action="store_true", help="print Luanti's data folder ($%s)" % LUANTI_ENV)
     ask.add_argument("--luanti-server", action="store_true", help="print the server in $%s/bin, if any" % LUANTI_ENV)
-    ap.add_argument("--rel", action="store_true", help="print relative to the root")
-    ap.add_argument("--root", help="project root (default: found from --start, cwd or the tools dir)")
+    ap.add_argument("--rel", action="store_true", help="print relative to the game repo")
+    ap.add_argument("--game-repo", "--root", help="game repo (default: found from --start, cwd or the tools dir)")
     ap.add_argument("--start", help="directory to search upward from (default: cwd)")
     args = ap.parse_args(argv)
-    # Neither needs a game ROOT.
+    # Neither needs a game GAME_REPO.
     if args.luanti_root or args.luanti_server:
         val = luanti_root() if args.luanti_root else luanti_server()
         if val:
             print(val)
         return 0 if val else 1
+    args.get = KEY_ALIASES.get(args.get, args.get)
     if args.get and args.get not in SPECIAL + KEYS:
         sys.stderr.write("paths.py: unknown key: %s\n" % args.get)
         return 2
     try:
-        root = args.root or find_root(args.start)
-        proj = load(root=root)
+        game_repo = args.game_repo or find_game_repo(args.start)
+        proj = load(game_repo=game_repo)
     except (OSError, ValueError) as e:
         sys.stderr.write("paths.py: %s\n" % e)
         return 2
@@ -363,12 +380,12 @@ def main(argv=None):
             if os.path.exists(path):
                 print(path)
         return 0
-    val = {"root": proj.root, "config": proj.config}.get(args.get)
+    val = {"game_repo": proj.game_repo, "config": proj.config}.get(args.get)
     if val is None and args.get in KEYS:
         val = getattr(proj, args.get)
     if val is None:
         return 1
-    print(proj.rel(val) if args.rel and args.get != "root" else val)
+    print(proj.rel(val) if args.rel and args.get != "game_repo" else val)
     return 0
 
 

@@ -256,10 +256,10 @@ class ParserTest(unittest.TestCase):
         self.assertEqual(cm.exception.line, 3)
 
     def test_real_manifests_parse(self):
-        root = hostgame.ROOT
-        if not os.path.isdir(os.path.join(root, "mods")):
+        game_repo = hostgame.GAME_REPO
+        if not os.path.isdir(os.path.join(game_repo, "mods")):
             self.skipTest("not inside the game repo")
-        for mf in manifest.find_manifests(root):
+        for mf in manifest.find_manifests(game_repo):
             self.assertEqual(mf.errors, [], mf.source)
 
 
@@ -509,14 +509,14 @@ class InertByGateTest(unittest.TestCase):
         self.assertEqual(self.run_lint({"mods/old/migrations.lua": text}), [])
 
     def test_cli_still_exits_zero_on_warning(self):
-        code, out = capture(manifest.main, ["--root", REPO])
+        code, out = capture(manifest.main, ["--game-repo", REPO])
         self.assertEqual(code, 0)
         self.assertIn("[inert_by_gate]", out)
 
 
 class ScriptsTest(unittest.TestCase):
     def diff(self, *extra):
-        return capture(registry_diff.main, [os.path.join(HERE, "fixture_old.json"), os.path.join(HERE, "fixture_new.json"), "--root", REPO, *extra])
+        return capture(registry_diff.main, [os.path.join(HERE, "fixture_old.json"), os.path.join(HERE, "fixture_new.json"), "--game-repo", REPO, *extra])
 
     def test_registry_diff_declared(self):
         code, out = self.diff()
@@ -532,11 +532,11 @@ class ScriptsTest(unittest.TestCase):
         self.assertIn("| UNCOVERED | `m:lost` | node | no alias, no LBM |", out)
 
     def test_alias_lint_static_reads_manifests(self):
-        code, out = capture(alias_lint.main, ["--root", REPO])
+        code, out = capture(alias_lint.main, ["--game-repo", REPO])
         self.assertIn("Aliases examined: 2.", out)
-        code, out = capture(alias_lint.main, ["--root", REPO, "--gates-on"])
+        code, out = capture(alias_lint.main, ["--game-repo", REPO, "--gates-on"])
         self.assertIn("Aliases examined: 3.", out)
-        code, out = capture(alias_lint.main, ["--root", REPO, "--no-manifests"])
+        code, out = capture(alias_lint.main, ["--game-repo", REPO, "--no-manifests"])
         self.assertIn("Aliases examined: 0.", out)
 
     def test_alias_lint_static_conflict_with_lua(self):
@@ -545,34 +545,34 @@ class ScriptsTest(unittest.TestCase):
             shutil.copy(os.path.join(REPO, "mods", "m", "migrations.lua"), os.path.join(tmp, "mods", "m"))
             with open(os.path.join(tmp, "mods", "m", "init.lua"), "w") as f:
                 f.write('core.register_alias("m:lost", "m:elsewhere")\n')
-            code, out = capture(alias_lint.main, ["--root", tmp])
+            code, out = capture(alias_lint.main, ["--game-repo", tmp])
             self.assertEqual(code, 1)
             self.assertIn("Conflicting aliases (1)", out)
             self.assertIn("migrations.lua:5", out)
 
     def test_alias_lint_dump_split(self):
-        code, out = capture(alias_lint.main, [os.path.join(HERE, "alias_dump.json"), "--root", REPO])
+        code, out = capture(alias_lint.main, [os.path.join(HERE, "alias_dump.json"), "--game-repo", REPO])
         self.assertIn("Managed by manifests:", out)
 
     def test_leftover_names_manifests(self):
-        code, out = capture(leftover_names.main, ["--manifests", "--root", REPO, "--show-compat"])
+        code, out = capture(leftover_names.main, ["--manifests", "--game-repo", REPO, "--show-compat"])
         self.assertIn("Names checked: 4 ", out)  # lost, lost_too, gone, old_ent; the adopted LBM is not an old name
         self.assertIn("manifest entry", out)
-        code, out = capture(leftover_names.main, ["--manifests", "--root", REPO])
+        code, out = capture(leftover_names.main, ["--manifests", "--game-repo", REPO])
         self.assertEqual(code, 0)
         self.assertIn("Names with only hidden compat references", out)
 
     def test_leftover_names_needs_input(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            capture(leftover_names.main, ["--root", REPO])
+            capture(leftover_names.main, ["--game-repo", REPO])
 
     def test_compat_inventory_lists_declarations(self):
-        code, out = capture(compat_inventory.main, ["--root", REPO])
+        code, out = capture(compat_inventory.main, ["--game-repo", REPO])
         self.assertIn("## Manifest declarations", out)
         self.assertIn("| m/entity m:old_ent | replace_entity |", out)
 
     def test_cli(self):
-        code, out = capture(manifest.main, ["--root", REPO])
+        code, out = capture(manifest.main, ["--game-repo", REPO])
         self.assertEqual(code, 0)
         self.assertIn("Entries: 5", out)
 

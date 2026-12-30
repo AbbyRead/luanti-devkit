@@ -113,7 +113,7 @@ class RunHint(tr.Base):
         if not env:
             environ.pop(devkit_compat.ENV, None)
         with mock.patch.dict(os.environ, environ, clear=True), contextlib.redirect_stdout(out):
-            dr.main(["--out", self.out, "v1"], root=self.root, project=self.project,
+            dr.main(["--out", self.out, "v1"], game_repo=self.game_repo, project=self.project,
                     git_fn=tr.FakeGit(), exec_fn=ex)
         with open(os.path.join(self.out, "v1.boot.outcome.json")) as f:
             return out.getvalue(), json.load(f)
@@ -155,7 +155,7 @@ class ReleaseHint(unittest.TestCase):
                 with open(os.path.join(cmd[cmd.index("--world") + 1], "showcase_report.txt"), "w") as f:
                     f.write(report)
 
-        def fake_export(root, ref, dest, profile, **_):
+        def fake_export(game_repo, ref, dest, profile, **_):
             return "singlenode"
 
         with tempfile.TemporaryDirectory() as into, \

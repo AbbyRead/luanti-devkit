@@ -260,22 +260,22 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--dumps", default=None, help="dump directory (default: util/migration/dumps)")
     ap.add_argument("--head", help="fresh HEAD dump to use instead of the one in --dumps")
-    ap.add_argument("--root", default=None, help="repo root that holds mods/ (default .)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo that holds mods/ (default .)")
     ap.add_argument("--out-dir", default=None, help="where dead_names.{md,json} go")
     ap.add_argument("--dev-mods", default=",".join(DEV_MODS), help="mods whose names are never dead (comma list)")
     ap.add_argument("--stdout", action="store_true", help="print markdown, write no files")
     ap.add_argument("--strict", action="store_true", help="exit 1 when dead names exist")
     manifest.add_manifest_args(ap)
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
-    proj = paths.load(root=args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
+    proj = paths.load(game_repo=args.game_repo)
     args.dumps = args.dumps or proj.dumps
     args.out_dir = args.out_dir or proj.reports
     args.dev_mods = [m for m in args.dev_mods.split(",") if m]
     if not os.path.isdir(args.dumps):
         fail("dump directory not found: " + args.dumps)
-    if not args.no_manifests and not os.path.isdir(os.path.join(args.root, "mods")):
-        fail("no mods/ under --root " + args.root)
+    if not args.no_manifests and not os.path.isdir(os.path.join(args.game_repo, "mods")):
+        fail("no mods/ under --game-repo " + args.game_repo)
 
     snaps = history_names.load_snapshots(args.dumps)
     head_path = args.head or os.path.join(args.dumps, "registry_HEAD.json")
@@ -287,19 +287,19 @@ def main(argv=None):
     head_raw = load_head_raw(head_path) if os.path.exists(head_path) else {}
     args.engine = (head_raw.get("meta") or {}).get("engine", "?")
 
-    mfs = [] if args.no_manifests else manifest.find_manifests(args.root)
+    mfs = [] if args.no_manifests else manifest.find_manifests(args.game_repo)
     entries_rt = manifest.active(mfs, args.gates_on)
     entries_all = manifest.active(mfs, True)
     rows, excluded = build(snaps, head_raw, entries_rt, entries_all, args.dev_mods)
 
     dead = [r for r in rows if r["state"] == "NONE"]
     flagged = [r for r in rows if r["state"] == "alias" and r["flags"]]
-    md = repostamp.stamp_md(render(snaps, rows, excluded, dead, flagged, args), args.root)
+    md = repostamp.stamp_md(render(snaps, rows, excluded, dead, flagged, args), args.game_repo)
     result = {
         "meta": {
             "snapshots": [s.label for s in snaps],
             "head_commit": snaps[-1].commit,
-            "repo_head": repostamp.head(args.root),
+            "repo_head": repostamp.head(args.game_repo),
             "engine": args.engine,
             "gates_on": bool(args.gates_on),
             "dev_mods": args.dev_mods,

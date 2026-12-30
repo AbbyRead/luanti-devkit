@@ -21,12 +21,12 @@ Set `LUANTI_ROOT` if your Luanti install or data folder is somewhere unusual
 | --- | --- |
 | Understand what a run does | [What It Is](docs/OVERVIEW.md) |
 | Install and do a first run | [Setup](docs/SETUP.md) |
-| Pick the game under test | [Choosing the Game (ROOT)](docs/SETUP.md#choosing-the-game-root) |
+| Pick the game under test | [Choosing the Game (GAME_REPO)](docs/SETUP.md#choosing-the-game-game_repo) |
 | Point devkit at your Luanti | [Luanti Folder](docs/SETUP.md#luanti-folder) |
 | Configure paths for a game | [Project Files](docs/SETUP.md#project-files) |
 | Look up commands and options | [Command Reference](docs/COMMANDS.md) |
 | Build a chosen Luanti version | [Luanti Engines](docs/COMMANDS.md#luanti-engines) |
-| Update ROOT's submodules | [Sync Submodules](docs/COMMANDS.md#sync-submodules) |
+| Update GAME_REPO's submodules | [Sync Submodules](docs/COMMANDS.md#sync-submodules) |
 | Decode an exit code | [Outcomes](docs/OUTCOMES.md#outcomes) |
 | Find a run's logs and results | [Output Files](docs/OUTCOMES.md#output-files) |
 | Choose a suite | [Run Directly](docs/SUITES.md#run-directly) |

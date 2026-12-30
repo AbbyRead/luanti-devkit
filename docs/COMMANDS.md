@@ -8,22 +8,23 @@
     devkit help COMMAND          # or devkit COMMAND --help: all its options
     devkit help scan index
 
-Help exits 0. It needs no valid ROOT when `-h` or `--help` is the only word
-after the command; with other options as well, a ROOT you named is checked first.
+Help exits 0. It needs no valid GAME_REPO when `-h` or `--help` is the only word
+after the command; with other options as well, a GAME_REPO you named is checked first.
 `run REF --help` and
 `run REF SUITE --help` are usage errors. An unknown command is named on stderr
 (`devkit: unknown command: WORD`) and exits 64. Plain `devkit` prints the
 overview to stderr and exits 64.
 
-## ROOT Selection
+## GAME_REPO Selection
 
-`--root DIR` or `--root=DIR` picks the game (see
-[Choosing the Game](SETUP.md#choosing-the-game-root)). It works for every command,
+`--game-repo DIR` or `--game-repo=DIR` picks the game (see
+[Choosing the Game](SETUP.md#choosing-the-game-game_repo)). It works for every command,
 anywhere before a `--`. Giving it twice or empty is a usage error (exit 64).
+The old `--root` means the same; giving both counts as twice.
 
 ## Run
 
-    devkit run [--root DIR] [--timeout SEC] [--out DIR] [--keep-world DIR]
+    devkit run [--game-repo DIR] [--timeout SEC] [--out DIR] [--keep-world DIR]
                [--from-world DIR] [--compat NAMES] REF [SUITE] [ARGS...] [-- ARGS...]
 
 | Option | Meaning |
@@ -34,7 +35,7 @@ anywhere before a `--`. Giving it twice or empty is a usage error (exit 64).
 | `--from-world` | Start from a copy of a folder that has `world.mt`. |
 | `--compat` | [Shims for old releases](#compat-shims) (default `$DEVKIT_COMPAT`). |
 
-`SUITE` defaults to `boot`. Put `run` options **before** `REF`; `--root` is the
+`SUITE` defaults to `boot`. Put `run` options **before** `REF`; `--game-repo` is the
 exception. Plain words after `SUITE`, such as `scope=all`, go to the suite; name
 `SUITE` to pass them. A word after `REF` that starts with `-` is never a suite
 name: it is a usage error (exit 64), so a misplaced `--timeout` is not silently
@@ -44,7 +45,7 @@ ignored. To give the suite such a word, put it after `--`; the words after that
     devkit run --timeout 20 HEAD
     devkit run HEAD -- --verbose
     devkit run HEAD node_count -- --verbose
-    devkit run HEAD boot --root ~/games/my_game
+    devkit run HEAD boot --game-repo ~/games/my_game
 
 ## Compat Shims
 
@@ -130,24 +131,24 @@ or add `--force`.
 
 ## Other Commands
 
-    devkit suites [--root DIR] [--all]
-    devkit fixture [--root DIR] [OPTIONS] (--all-tags | REF...)
-    devkit release [--root DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
+    devkit suites [--game-repo DIR] [--all]
+    devkit fixture [--game-repo DIR] [OPTIONS] (--all-tags | REF...)
+    devkit release [--game-repo DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
                    [--timeout SEC] [--browser] [--no-freeze] [--light]
                    [--mapgen NAME] [--compat NAMES] [NAMING] REF... | --all
-    devkit release [--root DIR] [--into DIR] --game-only [NAMING] REF... | --all
-    devkit remove [--root DIR] [--into DIR] [--tag-format FORMAT] REF...
-    devkit update [--root DIR] [--into DIR] [--tag-format FORMAT] [REF...]
-    devkit scan [--root DIR] [--dry-run] [--no-reopen] [OPTIONS] [REF...]
-    devkit scan index [--root DIR] [--out DIR] [--file PATH]
-    devkit engine [--root DIR] [OPTIONS] REF
-    devkit sweep [--root DIR] [--compat NAMES] [--budget SEC] [--force]
+    devkit release [--game-repo DIR] [--into DIR] --game-only [NAMING] REF... | --all
+    devkit remove [--game-repo DIR] [--into DIR] [--tag-format FORMAT] REF...
+    devkit update [--game-repo DIR] [--into DIR] [--tag-format FORMAT] [REF...]
+    devkit scan [--game-repo DIR] [--dry-run] [--no-reopen] [OPTIONS] [REF...]
+    devkit scan index [--game-repo DIR] [--out DIR] [--file PATH]
+    devkit engine [--game-repo DIR] [OPTIONS] REF
+    devkit sweep [--game-repo DIR] [--compat NAMES] [--budget SEC] [--force]
                  [--timeout SEC] [--out DIR] [REF...]
-    devkit fetch [--root DIR] [--jobs N] (--all | REF...)
-    devkit sync [--root DIR]
+    devkit fetch [--game-repo DIR] [--jobs N] (--all | REF...)
+    devkit sync [--game-repo DIR]
 
 `suites` lists suites with their one-line headers and the input each needs. It
-hides suites that need a world file another command prepares, or a mod ROOT
+hides suites that need a world file another command prepares, or a mod GAME_REPO
 lacks; `--all` lists those too. `run` accepts a hidden suite by name (the mod
 must be in REF).
 `NAMING` is `[--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check]`: see [Version Names
@@ -181,10 +182,10 @@ See [Remove Release Installs](RELEASE.md#remove-release-installs) for the checks
 
 ## Scan
 
-    devkit scan [--root DIR] [--dry-run] [--no-reopen] [--out DIR] [--timeout SEC]
+    devkit scan [--game-repo DIR] [--dry-run] [--no-reopen] [--out DIR] [--timeout SEC]
                 [--budget SEC] [--force] [--settle SEC] [--scope accessible|all] [REF...]
     devkit scan --match-engine [--luanti DIR] [--window DAYS] [SCAN OPTIONS] [REF...]
-    devkit scan index [--root DIR] [--out DIR] [--file PATH] [--luanti DIR] [--window DAYS] [--json]
+    devkit scan index [--game-repo DIR] [--out DIR] [--file PATH] [--luanti DIR] [--window DAYS] [--json]
 
 `scan` runs `world_grid` on each ref, keeping its world, then runs
 `world_reopen` on the kept worlds. `scan index` writes a Markdown table of the
@@ -311,7 +312,7 @@ match engines.
 
 ## Sweep
 
-    devkit sweep [--root DIR] [--compat NAMES] [--budget SEC] [--force]
+    devkit sweep [--game-repo DIR] [--compat NAMES] [--budget SEC] [--force]
                  [--timeout SEC] [--out DIR] [REF...]
 
 `sweep` runs suite `boot` on each ref, then `mapgen` if boot passed, and prints
@@ -366,11 +367,11 @@ detected: use `--force`. Logs and result files are in `DIR/runs/plain` and
 130 interrupted; else 70 when any ref hit a tool error; else the first of 2
 unbootable, 3 missing data, 4 missing deps, 1 (a suite failed, or runs are
 pending) that occurred; else 0. Refs that pass only with shims count as 0.
-A bad REF or option is 64; a ROOT without version tags is 3.
+A bad REF or option is 64; a GAME_REPO without version tags is 3.
 
 ## Migration Dump
 
-    devkit migration dump [--root DIR] [--timeout SEC] [--compat NAMES] [--out DIR] REF...
+    devkit migration dump [--game-repo DIR] [--timeout SEC] [--compat NAMES] [--out DIR] REF...
 
 Run the `dump` suite on each REF and store the result as
 `<dumps>/registry_<label>.json`. `<dumps>` is the `dumps` key of
@@ -389,25 +390,25 @@ The exit code is 0, or that of the worst failed REF.
 
 ## Fetch Submodules
 
-    devkit fetch [--root DIR] [--jobs N] (--all | REF...)
+    devkit fetch [--game-repo DIR] [--jobs N] (--all | REF...)
 
 For a game whose mods are submodules. It caches every submodule commit that the
-refs record and ROOT does not have, in `$DEVKIT_CACHE/submodules` (default
+refs record and GAME_REPO does not have, in `$DEVKIT_CACHE/submodules` (default
 `~/.cache/devkit`). `--all` means every tag plus HEAD. This uses the network;
-`run`, `sweep`, `fixture` and `release` then work offline. ROOT is not changed, so
+`run`, `sweep`, `fixture` and `release` then work offline. GAME_REPO is not changed, so
 a fresh clone or a bundle clone is enough. Submodule URLs come from each ref's
 `.gitmodules`; to use a mirror, set git's `url.<base>.insteadOf`. Exit 70 when a
 commit could not be fetched.
 
 The cache can double as a backup of the submodules if a fork or a host
 disappears, which a git bundle of the game cannot: a bundle leaves submodules
-out. It holds only the commits ROOT lacked, so for a full backup run
+out. It holds only the commits GAME_REPO lacked, so for a full backup run
 `devkit fetch --all` from a fresh clone with no submodules checked out, using
 an empty `DEVKIT_CACHE` or one filled only that way.
 
 ## Luanti Engines
 
-    devkit engine [--root DIR] [--repo URL]... [--offline] [--refresh]
+    devkit engine [--game-repo DIR] [--repo URL]... [--offline] [--refresh]
                   [--no-build] [--rebuild] [--jobs N] [--cmake=ARG]... REF
 
 Fetches one Luanti version, builds its server and prints the binary's path, the
@@ -462,12 +463,12 @@ checkout or build fails.
 
 ## Sync Submodules
 
-    devkit sync [--root DIR]
+    devkit sync [--game-repo DIR]
 
-After you switch ROOT to another tag or branch, this brings its submodules to
+After you switch GAME_REPO to another tag or branch, this brings its submodules to
 the recorded commits: `git submodule sync --recursive`, then `git submodule
 update --init --recursive`. It may use the network. It never passes `--force` or
-`--remote`, and never switches ROOT's own branch or tag.
+`--remote`, and never switches GAME_REPO's own branch or tag.
 
 It first checks every submodule. If one has uncommitted or untracked files (or
 files in a folder that is not checked out), it lists them, changes nothing and

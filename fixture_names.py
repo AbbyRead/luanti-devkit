@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write the legacy-name lists the headless `fixture` suite builds a world from.
 
-    python3 fixture_names.py [TAG...] [--head DUMP] [--root DIR]
+    python3 fixture_names.py [TAG...] [--head DUMP] [--game-repo DIR]
                                             [--out-dir DIR]
 
 TAG defaults to every git tag that reads as a version; tags without a dump
@@ -44,10 +44,10 @@ def fail(msg):
     sys.exit(2)
 
 
-def default_tags(root, dumps):
-    """Version tags of ROOT that have a dump in DUMPS; say which are left out."""
+def default_tags(game_repo, dumps):
+    """Version tags of GAME_REPO that have a dump in DUMPS; say which are left out."""
     try:
-        tags, unparsed = releases.release_tags(root)
+        tags, unparsed = releases.release_tags(game_repo)
     except OSError as err:
         fail(str(err))
     if unparsed:
@@ -81,13 +81,13 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("tags", nargs="*")
     ap.add_argument("--head", default=None)
-    ap.add_argument("--root", default=None, help="game repo root")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo")
     ap.add_argument("--out-dir", default=None)
     ap.add_argument("--dumps", default=None)
     manifest.add_manifest_args(ap)
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
-    proj = paths.load(root=args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
+    proj = paths.load(game_repo=args.game_repo)
     args.dumps = args.dumps or proj.dumps
     args.head = args.head or dumplib.dump_path(args.dumps, "HEAD")
     if not args.out_dir:
@@ -97,11 +97,11 @@ def main(argv=None):
     except dumplib.DumpError as err:
         fail(str(err))
 
-    tags = args.tags or default_tags(args.root, args.dumps)
+    tags = args.tags or default_tags(args.game_repo, args.dumps)
     if not tags:
         fail("no version tag with a dump in %s" % args.dumps)
     head = history_names.load_snapshot(args.head)
-    declared = history_names.declarations(args.root, args.gates_on, args.no_manifests)
+    declared = history_names.declarations(args.game_repo, args.gates_on, args.no_manifests)
     os.makedirs(args.out_dir, exist_ok=True)
     for tag in tags:
         snap = history_names.load_snapshot(dumplib.dump_path(args.dumps, tag))

@@ -10,7 +10,7 @@
   textures [GAME]          suite retire_textures
   minimal [OUT_DIR]        headless/minimal.sh, the acceptance run on its own game
 
-MODE defaults to boot and GAME to the project root. LUANTI_BIN names the server,
+MODE defaults to boot and GAME to the game repo. LUANTI_BIN names the server,
 else the server in $LUANTI_ROOT/bin, else bin/luantiserver above the mod.
 
 Exit codes: 0 passed, 1 a check failed, 2 setup failed, 64 usage error.
@@ -30,7 +30,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 HEADLESS = os.path.join(HERE, "headless")
 RUNNER = os.path.join(HERE, "runner.py")
 RUN_SH = os.path.join(os.path.dirname(HERE), "headless", "run.sh")
-USAGE = "devkit migration verify [--root DIR] [boot|load|probe|textures|minimal] [ARGS...]"
+USAGE = "devkit migration verify [--game-repo DIR] [boot|load|probe|textures|minimal] [ARGS...]"
 MODES = ("boot", "load", "probe", "textures", "minimal")
 TIMEOUT = "120"
 LOAD_DEFAULT = (("extras", "off"), ("extras", "on"), ("replay", "off"), ("replay", "on"))
@@ -71,7 +71,7 @@ def boot(game, env, ported):
     if not ported:
         return worst([suite(game, "boot_migrate", env), suite(game, "migrate_status", env)])
     # A baked mod skips live manifests, so run on a copy without it.
-    path = paths.load(root=game).baked_mod
+    path = paths.load(game_repo=game).baked_mod
     baked = os.path.relpath(os.path.join(game, path), game) if path else None
     with tempfile.TemporaryDirectory(prefix="devkit_verify.") as tmp:
         copy = os.path.join(tmp, "game")
@@ -99,11 +99,11 @@ def usage(message):
     return dr.EXIT["usage"]
 
 
-def main(argv, root=None):
+def main(argv, game_repo=None):
     """CLI entry; return the exit code."""
     words = list(argv)
-    if words[:1] == ["--root"] and len(words) > 1:
-        root, words = words[1], words[2:]
+    if words[:1] == ["--game-repo"] and len(words) > 1:
+        game_repo, words = words[1], words[2:]
     if words and words[0] in ("-h", "--help"):
         print("usage: %s\n\n%s" % (USAGE, __doc__), end="")
         return 0
@@ -126,10 +126,10 @@ def main(argv, root=None):
         if rest:
             game = os.path.abspath(rest[0])
     # The project found from here, else a named GAME; minimal brings its own game.
-    root = os.path.abspath(root or paths.find_root() or game or os.getcwd())
-    env = _runner().runner_env(os.environ, root)
-    env["DEVKIT_ROOT"] = root
-    game = game or root
+    game_repo = os.path.abspath(game_repo or paths.find_game_repo() or game or os.getcwd())
+    env = _runner().runner_env(os.environ, game_repo)
+    env.update(paths.game_repo_vars(game_repo))
+    game = game or game_repo
     if mode != "minimal" and not os.path.isfile(os.path.join(game, "game.conf")):
         print("devkit migration verify: not a game dir (no game.conf): %s" % game, file=sys.stderr)
         return 2
@@ -142,7 +142,7 @@ def main(argv, root=None):
         return driver("minimal.sh", words, env)
     if mode == "probe":
         if not rest:
-            words = options + [root]
+            words = options + [game_repo]
         return driver("probe.sh", words, env)
     if words:
         return driver("load.sh", words, env)

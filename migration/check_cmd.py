@@ -30,31 +30,31 @@ import paths
 
 from . import devroot, lint_cmd, steps, verify
 
-USAGE = "devkit migration check [--root DIR] [--strict] [--engine] [--keep-going] [options]"
+USAGE = "devkit migration check [--game-repo DIR] [--strict] [--engine] [--keep-going] [options]"
 TAIL = 25
 
 
 def manifest(game, opts):
     dumps = [w for old in game.files[:-1] for w in ("--old", old)]
     dumps += ["--new", game.files[-1]] if game.files else []
-    return steps.judged(game.tool("manifest", "--root", game.root, *dumps), lambda out: steps.line(out, "Findings:"))
+    return steps.judged(game.tool("manifest", "--game-repo", game.game_repo, *dumps), lambda out: steps.line(out, "Findings:"))
 
 
 def lbm_ledger(game, opts):
-    return steps.judged(game.tool("manifest", "--root", game.root, "--ledger", "check"),
+    return steps.judged(game.tool("manifest", "--game-repo", game.game_repo, "--ledger", "check"),
                         lambda out: steps.line(out, "Ledger"))
 
 
 def registry_coverage(game, opts):
     if len(game.files) < 2:
         return steps.skipped("needs two dumps in %s" % game.dumps)
-    return steps.judged(game.tool("registry_diff", "--keep-order", *game.files, "--root", game.root),
+    return steps.judged(game.tool("registry_diff", "--keep-order", *game.files, "--game-repo", game.game_repo),
                         lambda out: next((x for x in out.splitlines() if x.startswith(
                             ("Summary:", "Removed or stubbed", "Changed names"))), ""))
 
 
 def history_coverage(game, opts):
-    rc, out, err = game.tool("history_names", "--root", game.root, "--dumps", game.dumps)
+    rc, out, err = game.tool("history_names", "--game-repo", game.game_repo, "--dumps", game.dumps)
     result = steps.judged((rc, out, err), lambda text: "")
     if result.code == steps.ERROR:
         return result
@@ -73,31 +73,31 @@ def index(game, opts):
     err = io.StringIO()
     try:
         with contextlib.redirect_stderr(err):
-            why = migration_index.staleness(migrate.Ctx(game.root, game.dumps))
+            why = migration_index.staleness(migrate.Ctx(game.game_repo, game.dumps))
     except SystemExit as e:  # Ctx exits on bad input
         return steps.Step(steps.ERROR, err.getvalue().strip() or str(e.code))
     if why:
         return steps.Step(steps.FINDINGS, why + "; run `devkit migration manifest --index`", state="STALE")
-    return steps.Step(steps.OK, game.proj.rel(migration_index.index_paths(game.root)[0]))
+    return steps.Step(steps.OK, game.proj.rel(migration_index.index_paths(game.game_repo)[0]))
 
 
 def bake_state(game, opts):
     """Is the baked mod current, and are its LBM names in the ledger?"""
     import bake
 
-    baked = bake.read(game.root)
+    baked = bake.read(game.game_repo)
     if baked is None:
         return steps.Step(steps.OK, "no baked mod")
-    reasons, warns = bake.staleness(game.root, baked), []
+    reasons, warns = bake.staleness(game.game_repo, baked), []
     if baked.marker:
         try:
-            found = bake.manifest.find_manifests(game.root)
-            plan = bake.plan(game.root, found, game.proj.baked_glue)
+            found = bake.manifest.find_manifests(game.game_repo)
+            plan = bake.plan(game.game_repo, found, game.proj.baked_glue)
             names = bake.baked_lbm_names(plan, found) | set(baked.marker["lbms"])
         except bake.BakeError:
             found, names = [], set(baked.marker["lbms"])
         reasons += bake.ledger_problems(game.proj.lbm_ledger, names)
-        warns = bake.same_rev_warnings(game.root, found, game.proj.lbm_ledger, baked)
+        warns = bake.same_rev_warnings(game.game_repo, found, game.proj.lbm_ledger, baked)
     out = "".join("warn: %s\n" % w for w in warns)
     n = len(baked.marker["names"]) if baked.marker else 0
     detail = "%s: %d names" % (baked.mod, n)
@@ -136,7 +136,7 @@ def python_tests(game, opts):
 def spec_command(game):
     """The busted command line, or None when the game has no specs."""
     found = sorted(glob.glob(os.path.join(glob.escape(game.proj.mods_dir), "*", "spec")))
-    if not found and not any(os.path.exists(os.path.join(game.root, x)) for x in (".busted", "spec")):
+    if not found and not any(os.path.exists(os.path.join(game.game_repo, x)) for x in (".busted", "spec")):
         return None
     return [os.environ.get("BUSTED") or "busted"] + [game.proj.rel(d) for d in found]
 
@@ -159,7 +159,7 @@ def overlay_specs(game):
 
 
 def overlay_spec_env(game):
-    return {"MIGRATE_SRC": devroot.mod_dir(game.root)}
+    return {"MIGRATE_SRC": devroot.mod_dir(game.game_repo)}
 
 
 def devkit_specs(game, opts):
@@ -181,7 +181,7 @@ def busted(game, cmd, env=None, cwd=None):
 
 def report_stamps(game, opts):
     mode = [] if opts.strict else ["--warn-only"]
-    result = steps.judged(game.tool("report_freshness", "--repo", game.root, "--reports", game.proj.reports, *mode),
+    result = steps.judged(game.tool("report_freshness", "--repo", game.game_repo, "--reports", game.proj.reports, *mode),
                           lambda out: steps.line(out, "Report stamps:"))
     if result.code == steps.OK and re.search(r"^(STALE|WARNING)", result.out, re.M):
         result.state = "warn"
@@ -200,31 +200,31 @@ def converters(game, opts):
 def boot_ported(game, opts):
     """Runs in this process, so the server's result prints above the step line."""
     sys.stdout.flush()
-    rc = verify.main(["boot", "--ported"], root=game.root)
+    rc = verify.main(["boot", "--ported"], game_repo=game.game_repo)
     code = rc if rc in (0, 1) else steps.ERROR
     return steps.Step(code, "exit %d" % rc)
 
 
-def needs_root(root):
-    """Would a rerun from here miss the game at ROOT without --root?"""
-    # devkit exports the variable for a named root, so it cannot tell a flag from the caller's setting.
-    return bool(os.environ.get(paths.ROOT_ENV)) or os.path.realpath(paths.resolve_root()) != os.path.realpath(root)
+def needs_game_repo(game_repo):
+    """Would a rerun from here miss the game at GAME_REPO without --game-repo?"""
+    # devkit exports the variable for a named game repo, so it cannot tell a flag from the caller's setting.
+    return bool(paths.env_game_repo()) or os.path.realpath(paths.resolve_game_repo()) != os.path.realpath(game_repo)
 
 
 # name, function, the command that shows the step alone
 def plan(game, opts):
-    root = ["--root", game.root] if needs_root(game.root) else []
+    game_repo = ["--game-repo", game.game_repo] if needs_game_repo(game.game_repo) else []
     dumps = ["--dumps", game.dumps] if opts.dumps else []
     strict = ["--strict"] if opts.strict else []  # for converters; `lint --strict reports` is stricter than the step
 
     def devkit(*words):
-        return shlex.join(["devkit"] + root + ["migration"] + list(words))
+        return shlex.join(["devkit"] + game_repo + ["migration"] + list(words))
 
-    def in_root(cmd, env=""):
+    def in_game_repo(cmd, env=""):
         # Test and spec commands depend on the working folder.
-        here = os.path.realpath(os.getcwd()) == os.path.realpath(game.root)
+        here = os.path.realpath(os.getcwd()) == os.path.realpath(game.game_repo)
         line = env + shlex.join(cmd)
-        return line if here else "cd %s && %s" % (shlex.quote(game.root), line)
+        return line if here else "cd %s && %s" % (shlex.quote(game.game_repo), line)
 
     pypath = "DEVKIT=%s PYTHONPATH=%s${PYTHONPATH:+:$PYTHONPATH} " % (
         shlex.quote(devroot.DEVKIT), shlex.quote(os.pathsep.join(test_path())))
@@ -242,8 +242,8 @@ def plan(game, opts):
         ("history_coverage", history_coverage, devkit("manifest", *dumps, "--history")),
         ("index", index, devkit("manifest", *dumps, "--index", "--check")),
         ("bake", bake_state, devkit("manifest", "--baked-check")),
-        ("python_tests", python_tests, in_root(test_command(game), pypath)),
-        ("lua_specs", lua_specs, in_root(specs, "DEVKIT=%s " % shlex.quote(devroot.DEVKIT)) if specs else ""),
+        ("python_tests", python_tests, in_game_repo(test_command(game), pypath)),
+        ("lua_specs", lua_specs, in_game_repo(specs, "DEVKIT=%s " % shlex.quote(devroot.DEVKIT)) if specs else ""),
         ("report_stamps", report_stamps, devkit("lint", "reports")),
         ("aliases", lint_cmd.aliases, devkit("lint", *dumps, "aliases")),
         ("leftovers", lint_cmd.leftovers, devkit("lint", *dumps, "leftovers")),
@@ -295,7 +295,7 @@ def excerpt(result):
 
 
 def run(game, opts):
-    for note in steps.dumplib.tag_gaps(game.root, game.dumps) if game.files else []:
+    for note in steps.dumplib.tag_gaps(game.game_repo, game.dumps) if game.files else []:
         print("note: %s" % note)
     rows = plan(game, opts)
     codes, nskip = [], 0
@@ -336,20 +336,20 @@ def build_parser():
     ap.add_argument("--no-tests", action="store_true", help="skip the game's python tests")
     ap.add_argument("--no-lua", action="store_true", help="skip the Lua specs")
     ap.add_argument("--dumps", metavar="DIR", help="dump directory (default: the project's)")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
 
-def main(argv, root=None):
+def main(argv, game_repo=None):
     """CLI entry; return the exit code."""
     try:
         opts = build_parser().parse_args(list(argv))
         opts.gates_on = False
-        root = os.path.abspath(paths.resolve_root(root))
-        if not os.path.isdir(paths.load(root=root).mods_dir):
-            print("devkit migration check: no mods directory in %s" % root, file=sys.stderr)
+        game_repo = os.path.abspath(paths.resolve_game_repo(game_repo))
+        if not os.path.isdir(paths.load(game_repo=game_repo).mods_dir):
+            print("devkit migration check: no mods directory in %s" % game_repo, file=sys.stderr)
             return steps.ERROR
-        return run(steps.Game(root, opts.dumps), opts)
+        return run(steps.Game(game_repo, opts.dumps), opts)
     except dr.UsageError as e:
         print("devkit migration check: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return dr.EXIT["usage"]

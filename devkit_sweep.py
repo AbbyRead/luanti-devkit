@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run suites boot and mapgen on every release tag and print one table: `devkit sweep`.
 
-    devkit sweep [--root DIR] [--compat NAMES] [--budget SEC] [--force]
+    devkit sweep [--game-repo DIR] [--compat NAMES] [--budget SEC] [--force]
                  [--timeout SEC] [--out DIR] [REF...]
 
 Without REF it takes every git tag that parses as a version, oldest first, and
@@ -24,7 +24,7 @@ shows as `error` and is not recorded. Nothing is fetched; see `devkit fetch`.
 Exit codes: 130 interrupted, else 70 a tool error, else the first of 2
 unbootable, 3 missing data, 4 missing deps, 1 (a suite failed, or --budget left
 runs), else 0 (also when some refs passed only with shims). 64 usage error.
-3 also when ROOT has no version tags.
+3 also when GAME_REPO has no version tags.
 """
 
 import argparse
@@ -45,7 +45,7 @@ import releases  # noqa: E402
 
 EXIT = dr.EXIT
 SUITES = ("boot", "mapgen")
-USAGE = "devkit sweep [--root DIR] [options] [REF...]"
+USAGE = "devkit sweep [--game-repo DIR] [options] [REF...]"
 # Outcomes that describe the ref; "error" and "interrupted" do not.
 VERDICTS = ("ok", "unsupported", "unbootable", "missing_data", "missing_deps")
 HEADER = ("tag", "boot", "mapgen", "shims used", "biomes seen", "short reason")
@@ -69,7 +69,7 @@ def build_parser():
     ap.add_argument("--timeout", type=int, default=dr.DEFAULT_TIMEOUT, metavar="SEC",
                     help="server limit per run, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     ap.add_argument("--out", metavar="DIR", help="records and logs (default $TMPDIR/devkit_out/sweep)")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
 
@@ -126,8 +126,8 @@ def biomes_seen(path):
 class Sweep:
     """Run or reuse single (ref, suite, shims) results within one budget."""
 
-    def __init__(self, root, out, project, env, timeout, budget, force, run_fn, git_fn, clock, log):
-        self.root, self.out, self.project = root, out, project
+    def __init__(self, game_repo, out, project, env, timeout, budget, force, run_fn, git_fn, clock, log):
+        self.game_repo, self.out, self.project = game_repo, out, project
         self.timeout, self.budget, self.force = timeout, budget, force
         self.run_fn, self.git_fn, self.clock, self.log = run_fn, git_fn, clock, log
         # Shims are passed per run, so the environment's own never leak into the plain try.
@@ -137,7 +137,7 @@ class Sweep:
         self.started = clock()
 
     def commit_of(self, ref):
-        rc, out = self.git_fn(self.root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        rc, out = self.git_fn(self.game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
         if rc != 0:
             raise dr.UsageError(dr.unknown_ref_text(ref))
         return out.strip()
@@ -162,7 +162,7 @@ class Sweep:
             env[devkit_compat.ENV] = ",".join(shims)
         runs = os.path.join(self.out, "runs", label)
         self.log("%s: running" % what)
-        res = self.run_fn(self.root, ref, suite, (), self.timeout, runs, env=env, project=self.project)
+        res = self.run_fn(self.game_repo, ref, suite, (), self.timeout, runs, env=env, project=self.project)
         rec = {"key": key, "ref": ref, "commit": commit, "outcome": res["outcome"], "reason": res.get("reason", ""),
                "engine": res.get("engine", "unknown"), "hint": res.get("compat_hint", ""),
                "biomes": biomes_seen(os.path.join(runs, stem + ".result.json")) if suite == "mapgen" else None}
@@ -276,7 +276,7 @@ def exit_code(codes):
     return 0
 
 
-def footer(rows, root, engine):
+def footer(rows, game_repo, engine):
     """Return the lines below the table."""
     passed = [r for r in rows if r[1] == "ok" and r[2] == "ok"]
     helped = [r for r in rows if r[3] != "-" and all(c in ("ok", "ok" + MARK) for c in r[1:3])]
@@ -291,7 +291,7 @@ def footer(rows, root, engine):
         lines.append("%s: needed a compat shim; it runs with help, not as released." % MARK)
     if errors:
         lines.append("error: a tool failure, says nothing about the ref. For missing submodules run "
-                     "`devkit fetch --root %s --all` (uses the network), then sweep again." % root)
+                     "`devkit fetch --game-repo %s --all` (uses the network), then sweep again." % game_repo)
     if pending:
         lines.append("pending: run the same command again to continue.")
     hinted = {name for r in rows if r[5].startswith(TRY) for name in r[5][len(TRY):].split(";")[0].split(",")}
@@ -302,7 +302,7 @@ def footer(rows, root, engine):
     return lines
 
 
-def main(argv, root=None, run_fn=dr.run, git_fn=dr.git, env=None, project=None, clock=time.monotonic):
+def main(argv, game_repo=None, run_fn=dr.run, git_fn=dr.git, env=None, project=None, clock=time.monotonic):
     """CLI entry; return the exit code."""
     env = dict(os.environ if env is None else env)
     try:
@@ -312,21 +312,21 @@ def main(argv, root=None, run_fn=dr.run, git_fn=dr.git, env=None, project=None, 
     except dr.UsageError as e:
         print("devkit sweep: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return EXIT["usage"]
-    root = os.path.abspath(paths.resolve_root(root))
+    game_repo = os.path.abspath(paths.resolve_game_repo(game_repo))
     out = os.path.abspath(args.out or os.path.join(dr.default_out_dir(), "sweep"))
     restore = dr.install_handlers()
     done, interrupted, engine = {}, False, ""
     refs = list(dict.fromkeys(args.refs))
     try:
         if not refs:
-            refs, unparsed = releases.release_tags(root)
+            refs, unparsed = releases.release_tags(game_repo)
             if unparsed:
                 print(releases.warn_text(unparsed), file=sys.stderr)
             if not refs:
-                print("devkit sweep: no version tags in %s" % root, file=sys.stderr)
+                print("devkit sweep: no version tags in %s" % game_repo, file=sys.stderr)
                 return EXIT["missing_data"]
-        dr.sweep_stale(root, git_fn)
-        sweep = Sweep(root, out, project or paths.load(root=root), env, args.timeout, args.budget, args.force,
+        dr.sweep_stale(game_repo, git_fn)
+        sweep = Sweep(game_repo, out, project or paths.load(game_repo=game_repo), env, args.timeout, args.budget, args.force,
                       run_fn, git_fn, clock, lambda line: print(line, file=sys.stderr, flush=True))
         commits = [sweep.commit_of(ref) for ref in refs]  # a bad REF fails before any run
         for ref, commit in zip(refs, commits):
@@ -353,7 +353,7 @@ def main(argv, root=None, run_fn=dr.run, git_fn=dr.git, env=None, project=None, 
         row, more = make_row(ref, plain, helped, args.compat)
         rows.append(row)
         codes += more
-    print("\n".join([render(rows)] + footer(rows, root, engine)))
+    print("\n".join([render(rows)] + footer(rows, game_repo, engine)))
     if interrupted:
         print("devkit sweep: interrupted; run again to continue", file=sys.stderr)
     return exit_code(codes)

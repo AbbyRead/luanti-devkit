@@ -1,4 +1,4 @@
-$ alias_lint --root .
+$ alias_lint --game-repo .
 exit 0
 --- stdout
 # Alias lint
@@ -42,7 +42,7 @@ Alias calls with non-literal arguments (0):
 
 Findings: 0.
 
-$ converter_lint --root .
+$ converter_lint --game-repo .
 exit 0
 --- stdout
 # Converter lint
@@ -50,7 +50,7 @@ exit 0
 
 Findings: 0 errors, 0 warnings.
 
-$ leftover_names names.txt --root .
+$ leftover_names names.txt --game-repo .
 exit 1
 --- stdout
 # Leftover old names
@@ -82,7 +82,7 @@ none
 
 none
 
-$ compat_inventory --root .
+$ compat_inventory --game-repo .
 exit 0
 --- stdout
 # Compat inventory

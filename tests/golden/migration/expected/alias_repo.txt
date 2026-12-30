@@ -1,4 +1,4 @@
-$ alias_lint --root .
+$ alias_lint --game-repo .
 exit 1
 --- stdout
 # Alias lint
@@ -55,7 +55,7 @@ Alias calls with non-literal arguments (1):
 
 Findings: 6.
 
-$ alias_lint alias_dump.json --root .
+$ alias_lint alias_dump.json --game-repo .
 exit 1
 --- stdout
 # Alias lint

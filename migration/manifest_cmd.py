@@ -47,7 +47,7 @@ import paths
 from . import dump, dumplib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-USAGE = "devkit migration manifest [--root DIR] [MODE] [options]"
+USAGE = "devkit migration manifest [--game-repo DIR] [MODE] [options]"
 # modes besides --check, which --index also takes; "import" is stored as import_mod
 MODES = ("status", "todo", "why", "history", "diff", "add", "index", "ledger", "scaffold", "import",
          "bake", "baked_check")
@@ -102,13 +102,13 @@ def build_parser():
     ap.add_argument("--no-manifests", action="store_true", help="--history, --diff: skip the manifests")
     ap.add_argument("--strict-desc", action="store_true", help="--diff: compare mod-label lines too")
     ap.add_argument("--max-changed", type=int, metavar="N", help="--diff: cap the changed list (0: none)")
-    ap.add_argument("--mod", metavar="DIR", help="--bake: baked mod, relative to the root (default: the project's)")
+    ap.add_argument("--mod", metavar="DIR", help="--bake: baked mod, relative to the game repo (default: the project's)")
     ap.add_argument("--game-version", type=int, metavar="N", help="--bake: target release (default: the game's)")
     ap.add_argument("--no-guard", action="store_true", help="--bake: no reference to migrate (cannot be replaced)")
     ap.add_argument("--allow-partial", action="store_true", help="--bake: bake even if some entries cannot be")
     ap.add_argument("--dry-run", action="store_true", help="--bake: check and report, write nothing")
     ap.add_argument("--hash", action="store_true", help="--baked-check: print the current source_hash only")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
 
@@ -162,7 +162,7 @@ def is_release(ref, label, tag):
     return dumplib.is_head(ref) or bool(tag and dumplib.is_versioned(label))
 
 
-def dump_paths(root, words, dump_fn, git_fn, scratch=None):
+def dump_paths(game_repo, words, dump_fn, git_fn, scratch=None):
     """Return (dump files for WORDS, exit code); dump the refs that need it.
 
     Other refs go into SCRATCH: every registry_*.json in <dumps> counts as a
@@ -174,8 +174,8 @@ def dump_paths(root, words, dump_fn, git_fn, scratch=None):
     refs = [w for w in words if not os.path.isfile(w)]
     found, stale, extra, folder = {}, [], [], None
     if refs:
-        folder = paths.load(root=root).dumps
-        for ref, label, tag, commit in dump.resolve(root, refs, git_fn):
+        folder = paths.load(game_repo=game_repo).dumps
+        for ref, label, tag, commit in dump.resolve(game_repo, refs, git_fn):
             found[ref] = dumplib.dump_path(folder, label)
             if commit_of(found[ref]) == commit:
                 continue
@@ -187,37 +187,37 @@ def dump_paths(root, words, dump_fn, git_fn, scratch=None):
     code = 0
     for group, target in ((stale, folder), (extra, scratch)):
         if group and not code:
-            project = paths.load(root=root)
+            project = paths.load(game_repo=game_repo)
             project.dumps = target
             with contextlib.redirect_stdout(sys.stderr):  # keep stdout for the report
-                code = dump_fn(group, root=root, project=project)
+                code = dump_fn(group, game_repo=game_repo, project=project)
     return [found.get(w, w) for w in words], code
 
 
-def run(root, args, dump_fn, git_fn):
+def run(game_repo, args, dump_fn, git_fn):
     """Hand the mode to the module that implements it; return the exit code."""
     if HERE not in sys.path:
         sys.path.append(HERE)
     if args.mode == "check":
         import manifest
 
-        return manifest.main(["--root", root] + options(args, "version", "old", "new", "gates_on"))
+        return manifest.main(["--game-repo", game_repo] + options(args, "version", "old", "new", "gates_on"))
     if args.mode == "history":
         import history_names
 
-        return history_names.main(["--root", root] + options(args, "dumps", "all", "gates_on", "no_manifests"))
+        return history_names.main(["--game-repo", game_repo] + options(args, "dumps", "all", "gates_on", "no_manifests"))
     if args.mode in ("scaffold", "import", "ledger"):
         import manifest
 
         names = {"scaffold": ("scaffold", "out", "force"), "ledger": ("ledger",),
                  "import": ("import_mod", "dumps", "new", "out", "force")}[args.mode]
-        return manifest.main(["--root", root] + options(args, *names))
+        return manifest.main(["--game-repo", game_repo] + options(args, *names))
     if args.mode in ("add", "index"):
         add = parse_add(args.add) if args.mode == "add" else None  # reject bad words first
         import migrate
         import migrate_add
 
-        ctx = migrate.Ctx(root, args.dumps or paths.load(root=root).dumps)
+        ctx = migrate.Ctx(game_repo, args.dumps or paths.load(game_repo=game_repo).dumps)
         if add:
             return migrate_add.main(ctx, add, migrate)
         return migrate.cmd_index(ctx, args)
@@ -225,31 +225,31 @@ def run(root, args, dump_fn, git_fn):
         import bake
 
         if args.mode == "bake":
-            return bake.run(root, args)
-        return bake.main(["--root", root] + options(args, "hash"))
+            return bake.run(game_repo, args)
+        return bake.main(["--game-repo", game_repo] + options(args, "hash"))
     if args.mode == "diff":
         import registry_diff
 
         with tempfile.TemporaryDirectory(prefix="devkit_diff_") as scratch:
-            files, code = dump_paths(root, args.diff, dump_fn, git_fn, scratch)
+            files, code = dump_paths(game_repo, args.diff, dump_fn, git_fn, scratch)
             if code:
                 return code
-            return registry_diff.main(files + ["--keep-order", "--root", root]
+            return registry_diff.main(files + ["--keep-order", "--game-repo", game_repo]
                                       + options(args, "gates_on", "no_manifests", "strict_desc", "max_changed"))
     import migrate
 
-    ctx = migrate.Ctx(root, args.dumps or paths.load(root=root).dumps)
+    ctx = migrate.Ctx(game_repo, args.dumps or paths.load(game_repo=game_repo).dumps)
     command = {"status": migrate.cmd_status, "todo": migrate.cmd_todo, "why": migrate.cmd_why}[args.mode]
     args.name = args.why
     return command(ctx, args)
 
 
-def main(argv, root=None, dump_fn=dump.main, git_fn=dr.git):
+def main(argv, game_repo=None, dump_fn=dump.main, git_fn=dr.git):
     """CLI entry; return the exit code."""
     try:
         args = parse_args(argv)
-        root = os.path.abspath(paths.resolve_root(root))
-        return run(root, args, dump_fn, git_fn)
+        game_repo = os.path.abspath(paths.resolve_game_repo(game_repo))
+        return run(game_repo, args, dump_fn, git_fn)
     except dr.UsageError as e:
         print("devkit migration manifest: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return dr.EXIT["usage"]

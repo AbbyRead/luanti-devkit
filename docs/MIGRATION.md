@@ -43,7 +43,7 @@ mod's own docs (`<mods_dir>/migrate/docs/QUICKSTART.md`).
 ## Game Setup
 
 Devkit finds the mod at `<game>/<mods_dir>/migrate`. Run from the game repo,
-or pass `--root DIR`. The game's paths (dumps, reports, ledger, ignore list,
+or pass `--game-repo DIR`. The game's paths (dumps, reports, ledger, ignore list,
 index, headless folders) come from its project file; see
 [Project Files](SETUP.md#project-files). Run `python3 <devkit>/paths.py --get KEY`
 to print one. In these guides `<devkit>` is this repo and `<dumps>`,

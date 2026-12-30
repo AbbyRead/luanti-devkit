@@ -30,9 +30,9 @@ class ManifestTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp)
-        self.root = os.path.join(tmp, "game")
-        shutil.copytree(os.path.join(FIXTURES, "manifest_repo"), self.root)
-        self.dumps = os.path.join(self.root, "migration", "dumps")
+        self.game_repo = os.path.join(tmp, "game")
+        shutil.copytree(os.path.join(FIXTURES, "manifest_repo"), self.game_repo)
+        self.dumps = os.path.join(self.game_repo, "migration", "dumps")
         self.git("init", "-q", "-b", "main")
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "one")
@@ -41,7 +41,7 @@ class ManifestTest(unittest.TestCase):
         self.targets = {}
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", self.root] + list(args), env=GIT_ENV, check=True,
+        return subprocess.run(["git", "-C", self.game_repo] + list(args), env=GIT_ENV, check=True,
                               capture_output=True, text=True).stdout.strip()
 
     def put_dump(self, fixture, label, commit="0000000", folder=None):
@@ -58,7 +58,7 @@ class ManifestTest(unittest.TestCase):
     def both_dumps(self):
         return self.put_dump("fixture_old.json", "1"), self.put_dump("fixture_new.json", "HEAD")
 
-    def fake_dump(self, refs, root=None, project=None):
+    def fake_dump(self, refs, game_repo=None, project=None):
         self.dumped.append(refs)
         for ref in refs:
             fixture = "fixture_old.json" if ref == "1" else "fixture_new.json"
@@ -72,7 +72,7 @@ class ManifestTest(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         kw.setdefault("dump_fn", self.fake_dump)
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = manifest_cmd.main(list(argv), root=self.root, **kw)
+            code = manifest_cmd.main(list(argv), game_repo=self.game_repo, **kw)
         return code, out.getvalue(), err.getvalue()
 
     def test_registered(self):
@@ -123,7 +123,7 @@ class ManifestTest(unittest.TestCase):
 
     def test_dumps_option(self):
         self.both_dumps()
-        moved = self.root + "_dumps"
+        moved = self.game_repo + "_dumps"
         shutil.move(self.dumps, moved)
         self.assertEqual(self.run_cmd("--status", "--dumps", moved)[0], 0)
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Per-tag test worlds: run suites `world_grid` and `world_reopen` on git refs and index them.
 
-    devkit scan [--root DIR] [--dry-run] [--no-reopen] [--out DIR] [--timeout SEC]
+    devkit scan [--game-repo DIR] [--dry-run] [--no-reopen] [--out DIR] [--timeout SEC]
                 [--budget SEC] [--force] [--settle SEC] [--scope accessible|all] [REF...]
     devkit scan --match-engine [--luanti DIR] [--window DAYS] [SCAN OPTIONS] [REF...]
-    devkit scan index [--root DIR] [--out DIR] [--file PATH] [--luanti DIR] [--window DAYS] [--json]
+    devkit scan index [--game-repo DIR] [--out DIR] [--file PATH] [--luanti DIR] [--window DAYS] [--json]
 
 A scan has two passes. The grid pass runs suite `world_grid` with `--keep-world`
 on each ref; the reopen pass then starts each ref from its kept world
@@ -291,17 +291,17 @@ def dir_bytes(path):
     return total
 
 
-def git_tags(root):
-    proc = subprocess.run(["git", "tag"], cwd=root, capture_output=True, text=True, check=False)
+def git_tags(game_repo):
+    proc = subprocess.run(["git", "tag"], cwd=game_repo, capture_output=True, text=True, check=False)
     return [t for t in proc.stdout.split() if t]
 
 
-def bad_ref_text(root, refs):
+def bad_ref_text(game_repo, refs):
     """Return the usage error for the first named ref git cannot resolve, else an empty string."""
     for ref in refs:
         if not devkit_run.REF_RE.match(ref):
             return "bad ref: %s" % ref
-        rc, _ = devkit_run.git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        rc, _ = devkit_run.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
         if rc != 0:
             return devkit_run.unknown_ref_text(ref)
     return ""
@@ -361,7 +361,7 @@ def server_binary(path):
             os.environ["LUANTI_BIN"] = saved
 
 
-def run_tag(root, tag, out, timeout, runner=None, mode="grid", settle=DEFAULT_SETTLE, scope="accessible",
+def run_tag(game_repo, tag, out, timeout, runner=None, mode="grid", settle=DEFAULT_SETTLE, scope="accessible",
             grid_run_id=None, stop=None, binary=None):
     """Run a suite on one ref (results under work_dir(out, scope)); return (record or None, error text)."""
     base = work_dir(out, scope)
@@ -379,7 +379,7 @@ def run_tag(root, tag, out, timeout, runner=None, mode="grid", settle=DEFAULT_SE
             if runner:
                 runner(cmd)
             else:
-                run_child(cmd, root, timeout + 60, stop)
+                run_child(cmd, game_repo, timeout + 60, stop)
     except subprocess.TimeoutExpired:
         return None, "driver timeout"
     try:
@@ -402,7 +402,7 @@ def run_tag(root, tag, out, timeout, runner=None, mode="grid", settle=DEFAULT_SE
     return rec, ""
 
 
-def scan(root, tags, out, timeout=DEFAULT_TIMEOUT, budget=None, force=False, runner=None, log=print,
+def scan(game_repo, tags, out, timeout=DEFAULT_TIMEOUT, budget=None, force=False, runner=None, log=print,
          mode="grid", settle=DEFAULT_SETTLE, scope="accessible", stop=None, started=None, engines=None):
     """Run pending refs; return {"done": [...], "errors": {ref: text}, "left": [...], "no_world": [...],
     "interrupted": bool}. stop() true ends the scan; the ref being run stays in "left".
@@ -425,7 +425,7 @@ def scan(root, tags, out, timeout=DEFAULT_TIMEOUT, budget=None, force=False, run
         if budget is not None and time.time() - started > budget:
             result["left"] = todo[i:]
             break
-        rec, err = run_tag(root, tag, out, timeout, runner, mode, settle, scope,
+        rec, err = run_tag(game_repo, tag, out, timeout, runner, mode, settle, scope,
                            grid_run_id=grid[tag].get("run_id") if mode == "reopen" else None, stop=stop,
                            binary=engines[tag]["binary"] if engines else None)
         if stop and stop():  # whatever the child reported, the ref was interrupted
@@ -445,18 +445,18 @@ def scan(root, tags, out, timeout=DEFAULT_TIMEOUT, budget=None, force=False, run
     return result
 
 
-def match_engines(root, refs, luanti, window, env=None):
-    """Return ({ref: engine}, {ref: hint}) for REFS of the game repo ROOT.
+def match_engines(game_repo, refs, luanti, window, env=None):
+    """Return ({ref: engine}, {ref: hint}) for REFS of the game repo GAME_REPO.
 
     An engine is a preference() entry plus `binary`, its built server. A ref
     without one gets a hint that says what to do.
     """
     commits = {}
     for ref in refs:
-        rc, text = devkit_run.git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        rc, text = devkit_run.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
         if rc == 0:
             commits[ref] = text.strip()
-    times = luanti_releases.commit_times(root, set(commits.values()))
+    times = luanti_releases.commit_times(game_repo, set(commits.values()))
     found, missing, built = {}, {}, {}
     for ref in refs:
         when = times.get(commits.get(ref))
@@ -751,46 +751,46 @@ def luanti_note(luanti):
             " checkout, %s." % luanti.newest())
 
 
-def near_engines(root, records, luanti, window):
+def near_engines(game_repo, records, luanti, window):
     """Return {ref: candidates} by the commit each record ran; None where unknown."""
-    times = luanti_releases.commit_times(root, {r.get("commit") for r in records.values() if r.get("commit")})
+    times = luanti_releases.commit_times(game_repo, {r.get("commit") for r in records.values() if r.get("commit")})
     return {ref: None if luanti.problem or rec.get("commit") not in times
             else luanti.candidates(times[rec["commit"]], window) for ref, rec in records.items()}
 
 
-def build_index(root, out, luanti=None, window=None):
+def build_index(game_repo, out, luanti=None, window=None):
     """Return the stamped index text for the records under DIR."""
     luanti = luanti or luanti_releases.Releases()
     records = load_records(out)
-    text = render_index(records, git_tags(root), reopen=load_records(out, "reopen"),
+    text = render_index(records, git_tags(game_repo), reopen=load_records(out, "reopen"),
                         probes=load_records(work_dir(out, "all")), luanti=luanti,
-                        dated=luanti_releases.at_release(root, records, luanti), window=window,
-                        near=None if window is None else near_engines(root, records, luanti, window),
+                        dated=luanti_releases.at_release(game_repo, records, luanti), window=window,
+                        near=None if window is None else near_engines(game_repo, records, luanti, window),
                         matched=load_records(os.path.join(out, MATCH_DIR)),
                         matched_reopen=load_records(os.path.join(out, MATCH_DIR), "reopen"))
-    return repostamp.stamp_md(text, root)
+    return repostamp.stamp_md(text, game_repo)
 
 
-def build_index_json(root, out, luanti=None, window=None):
+def build_index_json(game_repo, out, luanti=None, window=None):
     """Return the index as JSON text: the records, each with its tag date and engine at release."""
     luanti = luanti or luanti_releases.Releases()
     records = load_records(out)
-    dated = luanti_releases.at_release(root, records, luanti)
+    dated = luanti_releases.at_release(game_repo, records, luanti)
     rows = []
     for tag in sorted(records, key=version_key):
         info = dated[tag]
         rows.append(dict(records[tag], tag_date=info["date"], engine_at_release=info["releases"],
                          engine_at_release_unknown=info["reason"]))
     data = {
-        "repo_head": repostamp.head(root),
+        "repo_head": repostamp.head(game_repo),
         "luanti": {"checkout": luanti.path, "newest_release": luanti.newest(), "problem": luanti.problem},
         "records": rows,
         "reopen_records": load_records(out, "reopen"),
         "probe_records": load_records(work_dir(out, "all")),
-        "not_recorded": [t for t in sorted(git_tags(root), key=version_key) if t not in records],
+        "not_recorded": [t for t in sorted(git_tags(game_repo), key=version_key) if t not in records],
     }
     if window is not None:
-        near = near_engines(root, records, luanti, window)
+        near = near_engines(game_repo, records, luanti, window)
         for row in rows:
             row["engine_candidates"] = near[row["tag"]] or []
         data["window_days"] = window
@@ -818,8 +818,8 @@ def window_arg(text):
     return value
 
 
-USAGE = "devkit scan [--root DIR] [--dry-run] [--no-reopen] [--match-engine] [OPTIONS] [REF...]"
-INDEX_USAGE = ("devkit scan index [--root DIR] [--out DIR] [--file PATH] [--luanti DIR] [--window DAYS]"
+USAGE = "devkit scan [--game-repo DIR] [--dry-run] [--no-reopen] [--match-engine] [OPTIONS] [REF...]"
+INDEX_USAGE = ("devkit scan index [--game-repo DIR] [--out DIR] [--file PATH] [--luanti DIR] [--window DAYS]"
                " [--json]")
 
 
@@ -847,7 +847,7 @@ def scan_parser():
     ap.add_argument("--window", type=window_arg, metavar="DAYS",
                     help="days around the commit that --match-engine searches (default %d)"
                     % luanti_releases.DEFAULT_WINDOW)
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
 
@@ -857,7 +857,7 @@ def removed_word(word):
     return devkit_run.EXIT["usage"]
 
 
-def index_main(argv, root):
+def index_main(argv, game_repo):
     ap = argparse.ArgumentParser(prog="devkit scan index", usage=INDEX_USAGE,
                                  description="Write a table of the scan records (Markdown, or JSON).")
     add_common(ap)
@@ -868,7 +868,7 @@ def index_main(argv, root):
     ap.add_argument("--window", type=window_arg, metavar="DAYS",
                     help="also list engines within DAYS of each ref, and matched reruns")
     ap.add_argument("--json", action="store_true", help="write JSON instead of Markdown")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     args = ap.parse_args(argv)
     try:
         luanti = luanti_releases.Releases(args.luanti)
@@ -876,7 +876,7 @@ def index_main(argv, root):
         print("devkit scan index: --luanti: %s" % e, file=sys.stderr)
         return devkit_run.EXIT["usage"]
     build = build_index_json if args.json else build_index
-    text = build(os.path.abspath(root or os.getcwd()), os.path.abspath(args.out), luanti, args.window)
+    text = build(os.path.abspath(game_repo or os.getcwd()), os.path.abspath(args.out), luanti, args.window)
     if args.file:
         with open(args.file, "w", encoding="utf-8") as f:
             f.write(text)
@@ -885,10 +885,10 @@ def index_main(argv, root):
     return 0
 
 
-def main(argv=None, root=None):
+def main(argv=None, game_repo=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["index"]:
-        return index_main(argv[1:], root)
+        return index_main(argv[1:], game_repo)
     if argv and argv[0] in REMOVED:  # before argparse, so their old options do not matter
         return removed_word(argv[0])
     args = scan_parser().parse_args(argv)
@@ -903,22 +903,22 @@ def main(argv=None, root=None):
     got = []  # a flag, not an exception: scan must outlive the child's cleanup
     restore = devkit_run.install_handlers(lambda signum, frame: got.append(signum))
     try:
-        return command(args, root, lambda: bool(got))
+        return command(args, game_repo, lambda: bool(got))
     finally:
         restore()
 
 
-def command(args, root, stop):
+def command(args, game_repo, stop):
     """Carry out a parsed scan or dry run; return the exit code."""
-    root = os.path.abspath(root or os.getcwd())
+    game_repo = os.path.abspath(game_repo or os.getcwd())
     out = os.path.abspath(args.out)
     if args.refs:
-        problem = bad_ref_text(root, args.refs)
+        problem = bad_ref_text(game_repo, args.refs)
         # A group signal kills the check's `git` too: report the interrupt instead.
         if problem and not stop():
             print("devkit scan: %s" % problem, file=sys.stderr)
             return devkit_run.EXIT["usage"]
-    refs = args.refs or git_tags(root)
+    refs = args.refs or git_tags(game_repo)
     engines = None
     if args.match_engine:
         try:
@@ -926,7 +926,7 @@ def command(args, root, stop):
             if luanti.problem:
                 raise OSError(luanti.problem)
             window = luanti_releases.DEFAULT_WINDOW if args.window is None else args.window
-            engines, missing = match_engines(root, refs, luanti, window)
+            engines, missing = match_engines(game_repo, refs, luanti, window)
         except OSError as e:
             print("devkit scan: --match-engine: %s" % e, file=sys.stderr)
             return devkit_run.EXIT["usage"]
@@ -954,7 +954,7 @@ def command(args, root, stop):
     failed = {}  # refs with a tool error
     for mode in ("grid",) if args.no_reopen else ("grid", "reopen"):
         # After a failed grid run an older world may be partly overwritten: do not reopen it.
-        res = scan(root, [r for r in refs if r not in failed], out, args.timeout, args.budget, args.force, mode=mode, settle=args.settle,
+        res = scan(game_repo, [r for r in refs if r not in failed], out, args.timeout, args.budget, args.force, mode=mode, settle=args.settle,
                    scope=args.scope, stop=stop, started=started, engines=engines,
                    log=lambda line, mode=mode: print("%s %s" % (mode, line)))
         counts = "%s: done %d, tool errors %d, left %d%s" % (

@@ -21,7 +21,7 @@ from migration import check_cmd, verify  # noqa: E402
 import paths  # noqa: E402
 
 ENTRY = os.path.join(DEVKIT, "devkit.py")
-DROPPED = ("DEVKIT_ROOT", "DEVKIT_PROJECT", "MIGRATE_SRC", "MIGRATE_PROJECT", "PYTHONPATH", "BUSTED")
+DROPPED = ("DEVKIT_GAME_REPO", "DEVKIT_PROJECT", "MIGRATE_SRC", "MIGRATE_PROJECT", "PYTHONPATH", "BUSTED")
 ENV = {k: v for k, v in os.environ.items() if k not in DROPPED}
 ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", PYTHONDONTWRITEBYTECODE="1",
            GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid",
@@ -29,8 +29,8 @@ ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", PYTHONDONTWRIT
 NODE = {"description": "X", "groups": {}, "modname": "stuff", "player_accessible": True}
 
 
-def write(root, rel, text):
-    path = os.path.join(root, rel)
+def write(game_repo, rel, text):
+    path = os.path.join(game_repo, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -58,7 +58,7 @@ class GameTest(unittest.TestCase):
         write_dump(os.path.join(game, "migration", "dumps"), "HEAD")
         subprocess.run(["git", "init", "-q", "-b", "main", game], env=ENV, check=True)
         for words in (["--ledger", "write"], ["--index"]):
-            subprocess.run([sys.executable, ENTRY, "--root", game, "migration", "manifest"] + words,
+            subprocess.run([sys.executable, ENTRY, "--game-repo", game, "migration", "manifest"] + words,
                            env=ENV, check=True, capture_output=True)
         for words in (["add", "-A"], ["commit", "-q", "-m", "one"]):
             subprocess.run(["git", "-C", game] + words, env=ENV, check=True)
@@ -66,14 +66,14 @@ class GameTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.root = os.path.join(self.tmp, "game")
-        shutil.copytree(os.path.join(self.base, "game"), self.root)
-        self.dumps = os.path.join(self.root, "migration", "dumps")
+        self.game_repo = os.path.join(self.tmp, "game")
+        shutil.copytree(os.path.join(self.base, "game"), self.game_repo)
+        self.dumps = os.path.join(self.game_repo, "migration", "dumps")
         # TMPDIR keeps the lint report folders out of the real one.
         self.env = dict(ENV, TMPDIR=self.tmp)
 
-    def devkit(self, *words, cwd=None, root=True):
-        head = ["--root", self.root] if root else []
+    def devkit(self, *words, cwd=None, game_repo=True):
+        head = ["--game-repo", self.game_repo] if game_repo else []
         res = subprocess.run([sys.executable, ENTRY] + head + ["migration"] + list(words),
                              cwd=cwd or self.tmp, env=self.env, capture_output=True, text=True)
         self.assertNotIn("Traceback", res.stderr)
@@ -94,14 +94,14 @@ class GameTest(unittest.TestCase):
     # ways to break the game
 
     def add_leftover(self):
-        write(self.root, "migration/names.txt", "stuff:old\n")
-        write(self.root, "mods/stuff/use.lua", 'local x = "stuff:old"\n')
+        write(self.game_repo, "migration/names.txt", "stuff:old\n")
+        write(self.game_repo, "mods/stuff/use.lua", 'local x = "stuff:old"\n')
 
     def drop_ledger(self):
-        os.remove(os.path.join(self.root, "migration", "lbm_ledger.txt"))
+        os.remove(os.path.join(self.game_repo, "migration", "lbm_ledger.txt"))
 
     def add_converter_warning(self):
-        write(self.root, "mods/stuff/inline.lua", 'migrate.convert_items("paint", { convert = paint })\n')
+        write(self.game_repo, "mods/stuff/inline.lua", 'migrate.convert_items("paint", { convert = paint })\n')
 
     def corrupt_dump(self):
         write(self.dumps, "registry_HEAD.json", "{")
@@ -141,37 +141,37 @@ class LintTest(GameTest):
 
     def test_strict_counts_warnings_and_unstamped_reports(self):
         self.add_converter_warning()
-        write(self.root, "migration/reports/load.md", "no stamp\n")
+        write(self.game_repo, "migration/reports/load.md", "no stamp\n")
         for name in ("converters", "reports"):
             self.assertEqual(self.lint(name)[0], 0, name)
             self.assertEqual(self.lint("--strict", name)[0], 1, name)
 
     def test_leftovers_skips_a_dumps_folder_given_relative(self):
-        write_dump(os.path.join(self.root, "snapshots"), "HEAD", aliases={"stuff:old": "stuff:a"})
+        write_dump(os.path.join(self.game_repo, "snapshots"), "HEAD", aliases={"stuff:old": "stuff:a"})
         code, out, _ = self.lint("--dumps", os.path.join("game", "snapshots"), "leftovers")
         self.assertEqual(code, 0, out)
         self.assertIn("Names checked: 1", out)
         # The same file outside the dumps folder is a reference.
-        shutil.copy(os.path.join(self.root, "snapshots", "registry_HEAD.json"),
-                    os.path.join(self.root, "mods", "stuff", "copy.json"))
+        shutil.copy(os.path.join(self.game_repo, "snapshots", "registry_HEAD.json"),
+                    os.path.join(self.game_repo, "mods", "stuff", "copy.json"))
         code, out, _ = self.lint("--dumps", os.path.join("game", "snapshots"), "leftovers")
         self.assertEqual(code, 1, out)
         self.assertIn("mods/stuff/copy.json", out)
         self.assertNotIn("snapshots/", out)
 
-    def test_leftovers_skips_dumps_when_the_root_is_a_symlink(self):
-        write_dump(os.path.join(self.root, "snapshots"), "HEAD", aliases={"stuff:old": "stuff:a"})
+    def test_leftovers_skips_dumps_when_the_game_repo_is_a_symlink(self):
+        write_dump(os.path.join(self.game_repo, "snapshots"), "HEAD", aliases={"stuff:old": "stuff:a"})
         link = os.path.join(self.tmp, "link")
-        os.symlink(self.root, link)
-        self.root = link
+        os.symlink(self.game_repo, link)
+        self.game_repo = link
         code, out, _ = self.lint("--dumps", os.path.join("game", "snapshots"), "leftovers")
         self.assertEqual(code, 0, out)
         self.assertIn("Names checked: 1", out)
 
     def test_leftovers_skips_the_baked_mod(self):
-        write(self.root, "migration/names.txt", "stuff:old\n")
+        write(self.game_repo, "migration/names.txt", "stuff:old\n")
         for folder in ("legacy_content", "elsewhere"):
-            mod = os.path.join(self.root, "mods", folder)
+            mod = os.path.join(self.game_repo, "mods", folder)
             write(mod, "data.lua", 'local x = "stuff:old"\n')
             code, out, _ = self.lint("leftovers")
             self.assertEqual(code, 1, "%s without a marker: %s" % (folder, out))
@@ -194,7 +194,7 @@ class LintTest(GameTest):
         self.assertEqual(code, 0, out)
 
     def test_compat_expects_no_live_entries_from_a_baked_game(self):
-        write(self.root, "mods/stuff/migrations.lua", """return { schema = 2, migrations = {
+        write(self.game_repo, "mods/stuff/migrations.lua", """return { schema = 2, migrations = {
             { swap = "stuff:old", to = "stuff:a", as = "node", since = 1 },
             { swap = "stuff:junk", gone = "test", decided = "2026-01-01", since = 1 },
         } }\n""")
@@ -263,7 +263,7 @@ class CheckTest(GameTest):
 
     def test_game_specs_get_this_devkit(self):
         seen = os.path.join(self.tmp, "seen")
-        write(self.root, "mods/stuff/spec/x_spec.lua", "")
+        write(self.game_repo, "mods/stuff/spec/x_spec.lua", "")
         fake = os.path.join(self.tmp, "busted")
         write(self.tmp, "busted", '#!/bin/sh\nprintf %%s "$DEVKIT" > "%s"\necho "1 success"\n' % seen)
         os.chmod(fake, 0o755)
@@ -286,7 +286,7 @@ class CheckTest(GameTest):
 
     def test_strict_fails_what_is_otherwise_only_reported(self):
         self.add_converter_warning()
-        write(self.root, "migration/reports/old.md", "Repo HEAD: `%s`\n" % ("1" * 40))
+        write(self.game_repo, "migration/reports/old.md", "Repo HEAD: `%s`\n" % ("1" * 40))
         write_dump(self.dumps, "1", nodes=("stuff:a", "stuff:gone"))
         code, out, _ = self.check("--keep-going")
         states = self.states(out)
@@ -302,13 +302,13 @@ class CheckTest(GameTest):
             self.assertEqual(self.rerun(line, self.tmp).returncode, 1, line)
 
     def test_strict_leaves_unstamped_reports_alone(self):
-        write(self.root, "migration/reports/load.md", "no stamp\n")
+        write(self.game_repo, "migration/reports/load.md", "no stamp\n")
         code, out, _ = self.check("--strict")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.states(out)["report_stamps"], "warn")
 
     def test_missing_busted_is_2(self):
-        write(self.root, "mods/stuff/spec/a_spec.lua", "")
+        write(self.game_repo, "mods/stuff/spec/a_spec.lua", "")
         self.env["BUSTED"] = os.path.join(self.tmp, "no-busted")
         code, out, _ = self.check()
         self.assertEqual(code, 2, out)
@@ -324,31 +324,31 @@ class CheckTest(GameTest):
         out = io.StringIO()
         with mock.patch.object(paths, "GAMES", games), contextlib.redirect_stdout(out), \
                 mock.patch.dict(os.environ, dict(self.env, BUSTED=fake), clear=True):
-            code = check_cmd.main([], root=self.root)
+            code = check_cmd.main([], game_repo=self.game_repo)
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn("[9/14] devkit_specs", out.getvalue())
         with open(os.path.join(self.tmp, "seen"), encoding="utf-8") as f:
             cwd, word, mod = f.read().split()
         self.assertEqual(os.path.realpath(cwd), os.path.realpath(os.path.join(games, "game")))
-        self.assertEqual((word, mod), ("spec", os.path.join(self.root, "mods", "migrate")))
+        self.assertEqual((word, mod), ("spec", os.path.join(self.game_repo, "mods", "migrate")))
 
     def test_engine_passes_the_exit_code_on(self):
         for server, want in ((0, 0), (1, 1), (2, 2), (3, 2), (64, 2)):
             out = io.StringIO()
             with mock.patch.object(verify, "main", return_value=server) as fake, \
                     mock.patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(out):
-                code = check_cmd.main(["--engine"], root=self.root)
+                code = check_cmd.main(["--engine"], game_repo=self.game_repo)
             self.assertEqual(code, want, out.getvalue())
-            fake.assert_called_once_with(["boot", "--ported"], root=self.root)
+            fake.assert_called_once_with(["boot", "--ported"], game_repo=self.game_repo)
             self.assertIn("[14/14] boot_ported", out.getvalue())
 
-    def test_rerun_lines_repeat_root_and_dumps(self):
+    def test_rerun_lines_repeat_game_repo_and_dumps(self):
         # Two dumps with a name gone between them, kept outside the project's folder.
-        snapshots = os.path.join(self.root, "snapshots")
+        snapshots = os.path.join(self.game_repo, "snapshots")
         write_dump(snapshots, "1", nodes=("stuff:a", "stuff:gone"))
         write_dump(snapshots, "HEAD")
         self.drop_ledger()
-        write(self.root, "mods/stuff/use.lua", 'local x = "stuff:gone"\n')
+        write(self.game_repo, "mods/stuff/use.lua", 'local x = "stuff:gone"\n')
         code, out, _ = self.check("--dumps", os.path.join("game", "snapshots"), "--keep-going")
         self.assertEqual(code, 2, out)
         lines = self.reruns(out)
@@ -357,7 +357,7 @@ class CheckTest(GameTest):
         other = tempfile.mkdtemp(dir=self.tmp)
         got = []
         for line in lines:
-            self.assertIn("--root " + self.root, line)
+            self.assertIn("--game-repo " + self.game_repo, line)
             res = self.rerun(line, other)
             got.append(res.returncode)
             self.assertNotEqual(res.returncode, 64, line + res.stderr)
@@ -367,7 +367,7 @@ class CheckTest(GameTest):
             self.assertIn("--dumps " + os.path.realpath(snapshots), line)
 
     def test_rerun_of_the_manifest_step_keeps_the_dumps(self):
-        write(self.root, "mods/stuff/migrations.lua",
+        write(self.game_repo, "mods/stuff/migrations.lua",
               'return { { kind = "rename", from = "stuff:old", to = "stuff:missing", since = 1 } }\n')
         code, out, _ = self.check()
         self.assertEqual(code, 1, out)
@@ -386,19 +386,19 @@ class CheckTest(GameTest):
         self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
         self.assertIn("stuff:gone", res.stdout)
 
-    def test_rerun_omits_root_inside_the_game(self):
+    def test_rerun_omits_game_repo_inside_the_game(self):
         self.drop_ledger()
-        _, out, _ = self.check(cwd=self.root, root=False)
+        _, out, _ = self.check(cwd=self.game_repo, game_repo=False)
         self.assertEqual(self.reruns(out), ["devkit migration manifest --ledger check"])
 
-    def test_rerun_of_tests_and_specs_goes_to_the_root(self):
-        write(self.root, "migration/tests/test_bad.py",
+    def test_rerun_of_tests_and_specs_goes_to_the_game_repo(self):
+        write(self.game_repo, "migration/tests/test_bad.py",
               "import unittest\n\nimport dumplib  # devkit's\n\n\nclass T(unittest.TestCase):\n"
               "    def test_x(self):\n        self.fail('ran with %s' % dumplib.__name__)\n")
         code, out, _ = self.check()
         self.assertEqual(code, 1, out)
         line = self.reruns(out)[0]
-        self.assertTrue(line.startswith("cd %s && " % self.root), line)
+        self.assertTrue(line.startswith("cd %s && " % self.game_repo), line)
         res = self.rerun(line, self.tmp)
         self.assertEqual(res.returncode, 1, line)
         self.assertIn("ran with dumplib", res.stderr)
@@ -406,7 +406,7 @@ class CheckTest(GameTest):
 
 class HelpTest(GameTest):
     def test_help_lists_the_whole_surface(self):
-        code, out, _ = self.devkit("help", root=False)
+        code, out, _ = self.devkit("help", game_repo=False)
         self.assertEqual(code, 0)
         words = """dump REF manifest --check --status --todo --why --history --diff --add rename swap draft
             --index --bake --dry-run --baked-check --ledger check write --scaffold --import MOD
@@ -415,7 +415,7 @@ class HelpTest(GameTest):
         for word in words:
             self.assertIn(word, out)
         for command in ("dump", "manifest", "lint", "check", "verify"):
-            self.assertEqual(self.devkit("help", command, root=False)[0], 0, command)
+            self.assertEqual(self.devkit("help", command, game_repo=False)[0], 0, command)
 
 
 if __name__ == "__main__":

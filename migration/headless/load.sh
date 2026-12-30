@@ -22,8 +22,8 @@ TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
 . "$HERE/lib.sh"
 P() { "$PY" "$TOOLS/../paths.py" --get "$@"; }
-ROOT=$(P root) || { echo "load.sh: cannot resolve the project root" >&2; exit 2; }
-GAME=${MIGRATE_LOAD_GAME:-$ROOT}
+GAME_REPO=$(P game_repo) || { echo "load.sh: cannot resolve the game repo" >&2; exit 2; }
+GAME=${MIGRATE_LOAD_GAME:-$GAME_REPO}
 die() {
     echo "load.sh: $*" >&2
     exit 2
@@ -100,7 +100,7 @@ case $mode in
         ;;
     replay)
         [ "$TAGS" != all ] || TAGS=
-        "$PY" "$HERE/worlds.py" --root "$ROOT" --refs "$TAGS" >"$OUT/.worlds.txt"
+        "$PY" "$HERE/worlds.py" --game-repo "$GAME_REPO" --refs "$TAGS" >"$OUT/.worlds.txt"
         worlds_rc=$?
         while IFS=$'\t' read -r tag world; do
             [ -n "$tag" ] || continue

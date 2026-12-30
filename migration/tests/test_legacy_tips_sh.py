@@ -42,7 +42,7 @@ class LegacyTipsShTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def run_tool(self, result, status=0):
-        env = dict(os.environ, TMPDIR=self.tmpdir, FAKE_RESULT=result, FAKE_EXIT=str(status), DEVKIT_ROOT=self.game)
+        env = dict(os.environ, TMPDIR=self.tmpdir, FAKE_RESULT=result, FAKE_EXIT=str(status), DEVKIT_GAME_REPO=self.game)
         script = os.path.join(self.tools, "migration", "headless", "legacy_tips.sh")
         return subprocess.run(["bash", script, self.game], env=env, capture_output=True, text=True, timeout=60)
 

@@ -15,17 +15,17 @@ needs_mod = unittest.skipUnless(SRC, REASON)
 API_STUB = "local M = {}\nM.api_version = 1\nreturn M\n"
 
 
-def install_api(root, text=API_STUB):
-    """Put an api.lua into the mod folder of the game at ROOT; return the folder."""
-    dest = os.path.join(root, "mods", "migrate")
+def install_api(game_repo, text=API_STUB):
+    """Put an api.lua into the mod folder of the game at GAME_REPO; return the folder."""
+    dest = os.path.join(game_repo, "mods", "migrate")
     os.makedirs(dest, exist_ok=True)
     with open(os.path.join(dest, "api.lua"), "w", encoding="utf-8") as f:
         f.write(text)
     return dest
 
 
-def install(root):
-    """Copy what a bake reads from the mod into the game at ROOT."""
+def install(game_repo):
+    """Copy what a bake reads from the mod into the game at GAME_REPO."""
     if SRC:
-        dest = install_api(root)
+        dest = install_api(game_repo)
         shutil.copy(os.path.join(SRC, "sweep.lua"), dest)

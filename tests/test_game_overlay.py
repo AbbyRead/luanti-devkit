@@ -66,7 +66,7 @@ class Base(unittest.TestCase):
                 del os.environ[name]
 
     def load(self):
-        return paths.load(root=self.game)
+        return paths.load(game_repo=self.game)
 
     def rel(self, path):
         return os.path.relpath(path, self.tmp).replace(os.sep, "/")
@@ -200,7 +200,7 @@ class RunShTest(Base):
         shutil.rmtree(self.seen, ignore_errors=True)
         os.makedirs(self.seen)
         env = dict(os.environ, LUANTI_BIN=os.path.join(self.tmp, "server"), SEEN=self.seen,
-                   TMPDIR=self.tmp, DEVKIT_ROOT=self.game, DEVKIT_HEADLESS_PORT="30999")
+                   TMPDIR=self.tmp, DEVKIT_GAME_REPO=self.game, DEVKIT_HEADLESS_PORT="30999")
         res = subprocess.run(["bash", os.path.join(self.dk, "headless", "run.sh"), *args, self.game, "-", suite],
                              env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(res.returncode, 0, res.stderr)
@@ -268,9 +268,9 @@ class RunShTest(Base):
 
 class SkyblockZeroTest(unittest.TestCase):
     def test_shipped_entry_loads(self):
-        with tempfile.TemporaryDirectory() as root:
-            write(root, "game.conf", "name = skyblock_zero\n")
-            project = paths.load(root=root)
+        with tempfile.TemporaryDirectory() as game_repo:
+            write(game_repo, "game.conf", "name = skyblock_zero\n")
+            project = paths.load(game_repo=game_repo)
         self.assertEqual(sorted(project.overlay_headless), ["headless_conf", "headless_suites"])
 
 

@@ -140,7 +140,7 @@ class ModTests(Temp):
 
 
 class BuildTests(Temp):
-    def fake_export(self, root, ref, dest, profile, **_):
+    def fake_export(self, game_repo, ref, dest, profile, **_):
         return "singlenode"
 
     def build(self, report):
@@ -154,8 +154,8 @@ class BuildTests(Temp):
         for sub in ("games", "worlds"):
             os.makedirs(self.path(sub), exist_ok=True)
         with mock.patch.object(rel, "export_game", self.fake_export), \
-                mock.patch.object(rel.devkit_profile, "load", lambda root: SBZ):
-            return rel.build("root", "1", self.tmp, "bin", [], "0,0,0", 20, exec_fn=fake_exec)
+                mock.patch.object(rel.devkit_profile, "load", lambda game_repo: SBZ):
+            return rel.build("game_repo", "1", self.tmp, "bin", [], "0,0,0", 20, exec_fn=fake_exec)
 
     def test_ok_moves_into_place(self):
         self.assertTrue(self.build("OK placed 1/1").startswith("OK"))
@@ -173,7 +173,7 @@ class BuildTests(Temp):
             raise subprocess.TimeoutExpired("x", 1)
 
         with mock.patch.object(rel, "export_game", self.fake_export):
-            line = rel.build("root", "1", self.tmp, "bin", [], "0,0,0", 20, exec_fn=slow)
+            line = rel.build("game_repo", "1", self.tmp, "bin", [], "0,0,0", 20, exec_fn=slow)
         self.assertTrue(line.startswith("FAIL timed out"))
 
 
@@ -253,10 +253,10 @@ class NameTests(unittest.TestCase):
 
 class ProfileTests(unittest.TestCase):
     def load(self, conf):
-        with tempfile.TemporaryDirectory() as root:
-            with open(os.path.join(root, "game.conf"), "w") as f:
+        with tempfile.TemporaryDirectory() as game_repo:
+            with open(os.path.join(game_repo, "game.conf"), "w") as f:
                 f.write(conf)
-            return devkit_profile.load(root)
+            return devkit_profile.load(game_repo)
 
     def test_builtin_and_derived_names(self):
         sbz = self.load("name = skyblock_zero\n")
@@ -278,12 +278,12 @@ class IconTests(Temp):
     def run_release(self, *argv):
         err = io.StringIO()
         args = rel.parse_args(["--into", self.tmp] + list(argv))
-        with mock.patch.object(rel.devkit_profile, "load", lambda root: SBZ), \
+        with mock.patch.object(rel.devkit_profile, "load", lambda game_repo: SBZ), \
                 mock.patch.object(rel.dr, "git", lambda *a: (0, "")), \
                 mock.patch.object(rel.devkit_icon, "find_magick", lambda: None), \
                 mock.patch.object(rel, "find_server", lambda: None), \
                 contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-            return rel.run("root", args), err.getvalue()
+            return rel.run("game_repo", args), err.getvalue()
 
     def test_missing_imagemagick_stops_before_building(self):
         code, err = self.run_release("3")

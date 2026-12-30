@@ -1,7 +1,7 @@
 """`devkit fetch`: cache the submodule commits that refs need. Uses the network.
 
 The commits go to devkit's cache ($DEVKIT_CACHE, else ~/.cache/devkit), never
-into ROOT, so `run`, `release` and the rest work offline afterwards.
+into GAME_REPO, so `run`, `release` and the rest work offline afterwards.
 """
 
 import argparse
@@ -11,14 +11,14 @@ import devkit_run as dr
 import devkit_submodules
 import paths
 
-USAGE = "devkit fetch [--root DIR] [--jobs N] (--all | REF...)"
+USAGE = "devkit fetch [--game-repo DIR] [--jobs N] (--all | REF...)"
 
 
 def parse_args(argv):
     ap = argparse.ArgumentParser(prog="devkit fetch", usage=USAGE, description=__doc__.strip(),
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="game selection:\n" + textwrap.fill(
-                                     paths.ROOT_NOTE, 78, initial_indent="  ", subsequent_indent="  ",
+                                     paths.GAME_REPO_NOTE, 78, initial_indent="  ", subsequent_indent="  ",
                                      break_on_hyphens=False))
     ap.add_argument("refs", nargs="*", metavar="REF", help="tags, branches or commits")
     ap.add_argument("--all", action="store_true", help="every git tag, plus HEAD")
@@ -29,26 +29,26 @@ def parse_args(argv):
     return args
 
 
-def main(argv, root):
+def main(argv, game_repo):
     try:
         args = parse_args(argv)
     except SystemExit as e:
         return 0 if e.code == 0 else dr.EXIT["usage"]
     refs = args.refs
     if args.all:
-        rc, out = dr.git(root, "tag")
+        rc, out = dr.git(game_repo, "tag")
         if rc != 0:
             print("devkit fetch: git tag failed: %s" % out.strip())
             return dr.EXIT["error"]
         refs = out.split() + ["HEAD"]
     commits = []
     for ref in refs:
-        rc, out = dr.git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        rc, out = dr.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
         if rc != 0:
             print("devkit fetch: %s" % dr.unknown_ref_text(ref))
             return dr.EXIT["usage"]
         commits.append(out.strip())
-    needed, local, fetched, failures = devkit_submodules.fetch(root, commits, args.jobs)
+    needed, local, fetched, failures = devkit_submodules.fetch(game_repo, commits, args.jobs)
     for line in failures:
         print("FAIL " + line)
     print("devkit fetch: %d ref(s), %d submodule commit(s): %d already local, %d fetched, %d failed"

@@ -33,7 +33,7 @@ FIELD = "sbz_asteroids:gravitational_attractor_entity"
 OLD = re.compile(r"^(sbz_meteorites:|drawers:visual$|sbz_logic_devices:matrix_screen_entity$|s?b?z?_?stairs:)")
 
 
-ROOT = [None]  # the game repo, whose config and suites run.sh layers
+GAME_REPO = [None]  # the game repo, whose config and suites run.sh layers
 
 
 class SetupError(Exception):
@@ -42,7 +42,7 @@ class SetupError(Exception):
 
 def run_suite(game, world, suite, timeout, tmp, ported=None):
     """Run one suite. Returns (results, world dir of the run)."""
-    env = lvb.runner.runner_env(dict(os.environ, TMPDIR=tmp), ROOT[0])
+    env = lvb.runner.runner_env(dict(os.environ, TMPDIR=tmp), GAME_REPO[0])
     if ported is not None:
         env["DEVKIT_HEADLESS_CONF"] = f"migrate_ported_manifests = {'true' if ported else 'false'}"
     cmd = ["bash", lvb.runner.RUN_SH, game, world, suite, str(timeout)]
@@ -176,10 +176,10 @@ def main(argv=None):
     tmp = os.path.abspath(a.out) if a.out else tempfile.mkdtemp(prefix="devkit_place.")
     os.makedirs(tmp, exist_ok=True)
     pos = positions()
-    ROOT[0] = game
+    GAME_REPO[0] = game
     bad = 0
     try:
-        proj = paths.load(root=game)
+        proj = paths.load(game_repo=game)
         dirs = {}
         for v in a.variants.split(","):
             dirs[v] = os.path.join(tmp, "game_" + v)

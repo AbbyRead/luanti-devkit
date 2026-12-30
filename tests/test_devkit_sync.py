@@ -68,7 +68,7 @@ class Sync(unittest.TestCase):
                 os.dup2(log.fileno(), 2)
                 with mock.patch.dict(os.environ, ENV), contextlib.redirect_stdout(log), \
                         contextlib.redirect_stderr(log):
-                    code = devkit.main(["--root", self.game, "sync"])
+                    code = devkit.main(["--game-repo", self.game, "sync"])
             finally:
                 for fd, old in zip((1, 2), saved):
                     os.dup2(old, fd)

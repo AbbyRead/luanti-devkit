@@ -1,4 +1,4 @@
-$ manifest --root .
+$ manifest --game-repo .
 exit 0
 --- stdout
 # Manifest lint
@@ -17,7 +17,7 @@ Findings: 0 errors, 1 warnings.
 
 Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
 
-$ manifest --root . --old migration/dumps/registry_1.json --new migration/dumps/registry_HEAD.json
+$ manifest --game-repo . --old migration/dumps/registry_1.json --new migration/dumps/registry_HEAD.json
 exit 1
 --- stdout
 # Manifest lint
@@ -41,7 +41,7 @@ Findings: 1 errors, 2 warnings.
 
 Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
 
-$ manifest --root . --version 47
+$ manifest --game-repo . --version 47
 exit 1
 --- stdout
 # Manifest lint
@@ -68,7 +68,7 @@ Findings: 5 errors, 1 warnings.
 
 Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
 
-$ manifest --root . --gates-on --old migration/dumps/registry_1.json --new migration/dumps/registry_HEAD.json
+$ manifest --game-repo . --gates-on --old migration/dumps/registry_1.json --new migration/dumps/registry_HEAD.json
 exit 1
 --- stdout
 # Manifest lint
@@ -190,7 +190,7 @@ exit 1
 --- stdout
 m:no_such_name: never seen in the 2 dumps, no declaration, no alias.
 
-$ history_names --root . --dumps migration/dumps
+$ history_names --game-repo . --dumps migration/dumps
 exit 1
 --- stdout
 # History names
@@ -254,7 +254,7 @@ Registered names (any kind) added and no longer registered compared with the pre
 | 1 | 17 | 17 | 0 | 0 |
 | HEAD | 12 | 3 | 8 | 5 |
 
-$ history_names --root . --dumps migration/dumps --all
+$ history_names --game-repo . --dumps migration/dumps --all
 exit 1
 --- stdout
 # History names
@@ -334,7 +334,7 @@ Registered names (any kind) added and no longer registered compared with the pre
 | `m:lbm_exact_new` | node | m | HEAD | HEAD |  |
 | `m:target` | node | m | HEAD | HEAD |  |
 
-$ history_names --root . --dumps migration/dumps --gates-on
+$ history_names --game-repo . --dumps migration/dumps --gates-on
 exit 1
 --- stdout
 # History names
@@ -398,7 +398,7 @@ Registered names (any kind) added and no longer registered compared with the pre
 | 1 | 17 | 17 | 0 | 0 |
 | HEAD | 12 | 3 | 8 | 5 |
 
-$ history_names --root . --dumps migration/dumps --no-manifests
+$ history_names --game-repo . --dumps migration/dumps --no-manifests
 exit 1
 --- stdout
 # History names
@@ -461,7 +461,7 @@ Registered names (any kind) added and no longer registered compared with the pre
 | 1 | 17 | 17 | 0 | 0 |
 | HEAD | 12 | 3 | 8 | 5 |
 
-$ dead_names --root . --dumps migration/dumps --stdout
+$ dead_names --game-repo . --dumps migration/dumps --stdout
 exit 0
 --- stdout
 # Dead names
@@ -729,7 +729,7 @@ exit 0
 --- stdout
 Migration index is up to date.
 
-$ registry_diff migration/dumps/registry_1.json migration/dumps/registry_HEAD.json --root .
+$ registry_diff migration/dumps/registry_1.json migration/dumps/registry_HEAD.json --game-repo .
 exit 1
 --- stdout
 # Registry diff: 1 -> HEAD
@@ -768,7 +768,7 @@ Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
 
 Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
 
-$ registry_diff migration/dumps --root . --strict-desc
+$ registry_diff migration/dumps --game-repo . --strict-desc
 exit 1
 --- stdout
 # Registry diff: 1 -> HEAD
@@ -808,7 +808,7 @@ Not compared: no `crafts` list in 1, HEAD (newer dumps carry it).
 
 Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).
 
-$ converter_lint --root .
+$ converter_lint --game-repo .
 exit 0
 --- stdout
 # Converter lint
@@ -816,7 +816,7 @@ exit 0
 
 Findings: 0 errors, 0 warnings.
 
-$ converter_lint --root . --strict
+$ converter_lint --game-repo . --strict
 exit 0
 --- stdout
 # Converter lint
@@ -824,7 +824,7 @@ exit 0
 
 Findings: 0 errors, 0 warnings.
 
-$ alias_lint --root .
+$ alias_lint --game-repo .
 exit 0
 --- stdout
 # Alias lint
@@ -868,7 +868,7 @@ Alias calls with non-literal arguments (0):
 
 Findings: 0.
 
-$ alias_lint migration/dumps/registry_HEAD.json --root .
+$ alias_lint migration/dumps/registry_HEAD.json --game-repo .
 exit 1
 --- stdout
 # Alias lint
@@ -914,7 +914,7 @@ None (git grep).
 
 Findings: 3.
 
-$ leftover_names --manifests --root .
+$ leftover_names --manifests --game-repo .
 exit 0
 --- stdout
 # Leftover old names
@@ -930,7 +930,7 @@ References: 0. Hidden compat (alias call, lbm, entity or helper registration): 4
 
 none
 
-$ compat_inventory migration/dumps/registry_1.json migration/dumps/registry_HEAD.json --root .
+$ compat_inventory migration/dumps/registry_1.json migration/dumps/registry_HEAD.json --game-repo .
 exit 1
 --- stdout
 # Compat inventory
@@ -1010,21 +1010,21 @@ exit 2
     ## Not checked
     
     Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
-  rerun: devkit migration manifest --check --old <ROOT>/migration/dumps/registry_1.json --new <ROOT>/migration/dumps/registry_HEAD.json
-[2/13] lbm_ledger         ERROR    manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
-    manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
+  rerun: devkit migration manifest --check --old <GAME_REPO>/migration/dumps/registry_1.json --new <GAME_REPO>/migration/dumps/registry_HEAD.json
+[2/13] lbm_ledger         ERROR    manifest: <GAME_REPO>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
+    manifest: <GAME_REPO>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
   rerun: devkit migration manifest --ledger check
 [3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
     UNCOVERED against the newest dump: 2
     `m:chained` (node): alias chain to m:final (chain via m:hop): the engine resolves one hop
     `m:dangling` (node): alias target missing: m:nowhere
-  rerun: devkit migration manifest --diff <ROOT>/migration/dumps/registry_1.json <ROOT>/migration/dumps/registry_HEAD.json
+  rerun: devkit migration manifest --diff <GAME_REPO>/migration/dumps/registry_1.json <GAME_REPO>/migration/dumps/registry_HEAD.json
 [4/13] history_coverage   info     UNCOVERED 2 (--strict fails)
 [5/13] index              ok       migration/index/MIGRATION_INDEX.md
 [6/13] bake               ok       no baked mod
 [7/13] python_tests       skipped  --no-tests
 [8/13] lua_specs          skipped  no specs
-[9/13] report_stamps      ok       Report stamps: no report directory at <ROOT>/migration/reports; nothing to check.
+[9/13] report_stamps      ok       Report stamps: no report directory at <GAME_REPO>/migration/reports; nothing to check.
 [10/13] aliases            FINDINGS Alias chains (1); Alias targets that do not exist (1); Aliases to air / empty name (1)
     ## Alias targets that do not exist (1)
     
@@ -1107,15 +1107,15 @@ exit 2
     ## Not checked
     
     Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
-  rerun: devkit migration manifest --check --old <ROOT>/migration/dumps/registry_1.json --new <ROOT>/migration/dumps/registry_HEAD.json
-[2/13] lbm_ledger         ERROR    manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
-    manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
+  rerun: devkit migration manifest --check --old <GAME_REPO>/migration/dumps/registry_1.json --new <GAME_REPO>/migration/dumps/registry_HEAD.json
+[2/13] lbm_ledger         ERROR    manifest: <GAME_REPO>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
+    manifest: <GAME_REPO>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
   rerun: devkit migration manifest --ledger check
 [3/13] registry_coverage  FINDINGS Removed or stubbed names: 9 (UNCOVERED 2, declared 2, dropped 0, aliased 2, stubbed entity 1, LBM 2)
     UNCOVERED against the newest dump: 2
     `m:chained` (node): alias chain to m:final (chain via m:hop): the engine resolves one hop
     `m:dangling` (node): alias target missing: m:nowhere
-  rerun: devkit migration manifest --diff <ROOT>/migration/dumps/registry_1.json <ROOT>/migration/dumps/registry_HEAD.json
+  rerun: devkit migration manifest --diff <GAME_REPO>/migration/dumps/registry_1.json <GAME_REPO>/migration/dumps/registry_HEAD.json
 [4/13] history_coverage   FINDINGS UNCOVERED 2
     ## UNCOVERED (2)
     
@@ -1129,7 +1129,7 @@ exit 2
 [6/13] bake               ok       no baked mod
 [7/13] python_tests       skipped  --no-tests
 [8/13] lua_specs          skipped  no specs
-[9/13] report_stamps      ok       Report stamps: no report directory at <ROOT>/migration/reports; nothing to check.
+[9/13] report_stamps      ok       Report stamps: no report directory at <GAME_REPO>/migration/reports; nothing to check.
 [10/13] aliases            FINDINGS Alias chains (1); Alias targets that do not exist (1); Aliases to air / empty name (1)
     ## Alias targets that do not exist (1)
     
@@ -1188,12 +1188,12 @@ exit 2
   rerun: devkit migration lint compat
 Result: 5 with findings, 1 failed to run, 2 skipped.
 
-$ manifest --root . --ledger
+$ manifest --game-repo . --ledger
 exit 2
 --- stderr
-manifest: <ROOT>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
+manifest: <GAME_REPO>/migration/lbm_ledger.txt does not exist; run `devkit migration manifest --ledger write`
 
-$ manifest --root . --ledger write
+$ manifest --game-repo . --ledger write
 exit 0
 --- stdout
 Ledger: migration/lbm_ledger.txt written, 0 names added.
@@ -1206,7 +1206,7 @@ Ledger: migration/lbm_ledger.txt written, 0 names added.
 # A line may end with the converter's source hash (`name sha256:...`); a
 # changed converter under the same name warns `converter_changed_same_rev`.
 
-$ manifest --root . --ledger check
+$ manifest --game-repo . --ledger check
 exit 0
 --- stdout
 # LBM ledger
@@ -1215,7 +1215,7 @@ Ledger: migration/lbm_ledger.txt (0 names); manifests register 0.
 
 No changes.
 
-$ bake --root .
+$ bake --game-repo .
 exit 0
 --- stdout
 no baked mod (no migrate_baked.lua under mods/)
@@ -1373,12 +1373,12 @@ exit 0
 --- stdout
 baked mods/legacy_content: 5 names, game_version 49
 
-$ bake --root .
+$ bake --game-repo .
 exit 0
 --- stdout
 baked mod legacy_content: 5 names; source_hash matches
 
-$ bake --root . --hash
+$ bake --game-repo . --hash
 exit 0
 --- stdout
 sha256:10219630cd7104f4522c00c7891434a47b3d3bf3fe79ffaca4d2f908fcc210b3
@@ -1408,7 +1408,7 @@ return {
     },
 }
 
-$ manifest --root . --import m --dumps migration/dumps --new migration/dumps/registry_HEAD.json
+$ manifest --game-repo . --import m --dumps migration/dumps --new migration/dumps/registry_HEAD.json
 exit 0
 --- stdout
 -- DRAFT from `devkit migration manifest --import m`. Review every entry before committing.

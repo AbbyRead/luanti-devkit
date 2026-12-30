@@ -39,15 +39,15 @@ class Run:
 
     def __init__(self, game, commit, tmp):
         self.tmp = tmp
-        self.root = os.path.join(tmp, "game")
+        self.game_repo = os.path.join(tmp, "game")
         self.env = golden.clean_env()
         self.env.update(TMPDIR=tmp, DEVKIT_CACHE=os.path.join(tmp, "cache"))
         self.log = []
-        self.git("clone", "-q", "--no-checkout", game, self.root, cwd=tmp)
+        self.git("clone", "-q", "--no-checkout", game, self.game_repo, cwd=tmp)
         self.git("checkout", "-q", "--detach", commit)
 
     def git(self, *args, cwd=None):
-        res = subprocess.run(["git"] + list(args), cwd=cwd or self.root, env=self.env,
+        res = subprocess.run(["git"] + list(args), cwd=cwd or self.game_repo, env=self.env,
                              check=True, capture_output=True, text=True)
         return res.stdout
 
@@ -62,7 +62,7 @@ class Run:
         else:
             cmd = [sys.executable, ENTRY, "migration"]
             label = "devkit migration"
-        res = subprocess.run(cmd + list(argv), cwd=self.root, env=self.env,
+        res = subprocess.run(cmd + list(argv), cwd=self.game_repo, env=self.env,
                              capture_output=True, timeout=TIMEOUT)
         out = ["$ %s %s" % (label, " ".join(argv)), "exit %d" % res.returncode]
         for title, data in (("stdout", res.stdout), ("stderr", res.stderr)):
@@ -75,7 +75,7 @@ class Run:
             if line[3:] not in keep:
                 out.append("--- unexpected change: %s" % line)
         for rel in keep:
-            path = os.path.join(self.root, rel)
+            path = os.path.join(self.game_repo, rel)
             if not os.path.isfile(path):
                 out.append("--- missing %s" % rel)
                 continue
@@ -88,7 +88,7 @@ class Run:
 
     def text(self):
         text = "\n\n".join(self.log) + "\n"
-        for path, mark in ((self.root, "<ROOT>"), (self.tmp, "<TMP>"), (DEVKIT, "<DEVKIT>")):
+        for path, mark in ((self.game_repo, "<GAME_REPO>"), (self.tmp, "<TMP>"), (DEVKIT, "<DEVKIT>")):
             text = text.replace(path, mark)
         luanti = self.env.get("LUANTI_BIN")
         if luanti:
@@ -132,12 +132,12 @@ def history_coverage(r):
 
 def legacy_tips(r):
     # There is no devkit command for this report.
-    res = subprocess.run(["bash", os.path.join(TOOLS, "headless", "legacy_tips.sh"), r.root],
-                         cwd=r.root, env=r.env, capture_output=True, text=True, timeout=TIMEOUT)
+    res = subprocess.run(["bash", os.path.join(TOOLS, "headless", "legacy_tips.sh"), r.game_repo],
+                         cwd=r.game_repo, env=r.env, capture_output=True, text=True, timeout=TIMEOUT)
     out = ["$ legacy_tips.sh", "exit %d" % res.returncode]
     if res.returncode:
         out.append(res.stderr.rstrip("\n"))
-    with open(os.path.join(r.root, REPORTS, "legacy_tooltips.md"), encoding="utf-8") as f:
+    with open(os.path.join(r.game_repo, REPORTS, "legacy_tooltips.md"), encoding="utf-8") as f:
         out += ["--- file %s/legacy_tooltips.md" % REPORTS, f.read().rstrip("\n")]
     r.log.append("\n".join(out))
 
@@ -153,7 +153,7 @@ def load(r):
 
 def probe(r):
     report = REPORTS + "/engine_probes.md"
-    r.run("verify", "probe", "--refs", TAGS, r.root, os.path.join(r.tmp, "probe"),
+    r.run("verify", "probe", "--refs", TAGS, r.game_repo, os.path.join(r.tmp, "probe"),
           keep=(report,), quiet=True)
 
 

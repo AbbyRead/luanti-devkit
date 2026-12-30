@@ -105,7 +105,7 @@ folder. Without one, those checks are skipped. See
 ## Suites That Need a Mod
 
 A `-- needs: mod NAME` header line hides the suite from `devkit suites` (not
-from `--all`) when ROOT lacks the mod, and `run` exits 64 when REF lacks it.
+from `--all`) when GAME_REPO lacks the mod, and `run` exits 64 when REF lacks it.
 
 ## Need Input First
 

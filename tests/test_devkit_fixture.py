@@ -64,9 +64,9 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = os.path.join(self.tmp.name, "repo")
-        os.makedirs(os.path.join(self.root, "dumps"))
-        self.project = paths.Project(self.root, None, {"dumps": "dumps", "headless_suites": "h/suites"})
+        self.game_repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(os.path.join(self.game_repo, "dumps"))
+        self.project = paths.Project(self.game_repo, None, {"dumps": "dumps", "headless_suites": "h/suites"})
         self.cache = os.path.join(self.tmp.name, "cache")
         self.dump_calls = []
         real = df.fixture_names.main
@@ -74,12 +74,12 @@ class Base(unittest.TestCase):
         self.addCleanup(setattr, df.fixture_names, "main", real)
 
     def put_dump(self, label, commit="abc123"):
-        with open(os.path.join(self.root, "dumps", "registry_%s.json" % label), "w") as f:
+        with open(os.path.join(self.game_repo, "dumps", "registry_%s.json" % label), "w") as f:
             json.dump({"meta": {"commit": commit}}, f)
 
     def fake_run(self, outcome="ok", with_dump=True):
         """A run_fn that behaves like `devkit run REF dump`."""
-        def run_fn(root, ref, suite, extra, timeout, out_dir, **kw):
+        def run_fn(game_repo, ref, suite, extra, timeout, out_dir, **kw):
             self.dump_calls.append((ref, suite, timeout))
             if with_dump:
                 d = os.path.join(out_dir, dr.safe_stem(ref, suite) + ".files")
@@ -90,7 +90,7 @@ class Base(unittest.TestCase):
         return run_fn
 
     def go(self, ex, git=None, ref="v1", run_fn=None, rebuild=False, env=None):
-        return df.run(self.root, ref, 60, self.cache, rebuild, git_fn=git or FakeGit(), exec_fn=ex,
+        return df.run(self.game_repo, ref, 60, self.cache, rebuild, git_fn=git or FakeGit(), exec_fn=ex,
                       env=env or {"PATH": "/usr/bin"}, project=self.project, run_fn=run_fn or self.fake_run())
 
 
@@ -203,7 +203,7 @@ class AllTagsTest(Base):
         out = io.StringIO()
         with mock.patch.object(df.releases, "release_tags", return_value=(list(tags), list(unparsed))), \
                 contextlib.redirect_stdout(out):
-            rc = df.main(argv + ["--cache", self.cache], root=self.root, git_fn=FakeGit(refs=("v1", "v2", "HEAD")),
+            rc = df.main(argv + ["--cache", self.cache], game_repo=self.game_repo, git_fn=FakeGit(refs=("v1", "v2", "HEAD")),
                          exec_fn=ex, env={"PATH": "/usr/bin"}, project=self.project, run_fn=self.fake_run())
         return rc, out.getvalue()
 
@@ -277,7 +277,7 @@ class OutcomeTest(Base):
         res = self.go(ex)
         self.assertEqual(ex.cmd[0], df.FIXTURE_SH)
         self.assertEqual(ex.cmd[1], "v1")
-        self.assertEqual(ex.cwd, os.path.abspath(self.root))
+        self.assertEqual(ex.cwd, os.path.abspath(self.game_repo))
         self.assertTrue(os.path.isfile(res["log"]))
 
 
@@ -291,7 +291,7 @@ class InterruptTest(Base):
         kw.setdefault("run_fn", self.fake_run())
         try:
             with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                rc = df.main(["--cache", self.cache, "v1"], root=self.root, git_fn=git,
+                rc = df.main(["--cache", self.cache, "v1"], game_repo=self.game_repo, git_fn=git,
                              env={"PATH": os.environ["PATH"]}, project=self.project, **kw)
             self.assertEqual(signal.getsignal(signal.SIGINT), signal.SIG_IGN)
         finally:
@@ -307,7 +307,7 @@ class InterruptTest(Base):
     def test_during_the_dump_removes_the_work_dir(self):
         seen = {}
 
-        def run_fn(root, ref, suite, extra, timeout, out_dir, **kw):
+        def run_fn(game_repo, ref, suite, extra, timeout, out_dir, **kw):
             seen["work"] = os.path.dirname(out_dir)
             self.interrupt()
 

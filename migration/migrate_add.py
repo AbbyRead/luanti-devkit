@@ -76,7 +76,7 @@ def synth(snap):
 def lint(ctx, manifests):
     """Set of (level, code, message) findings with the dumps applied."""
     old = [synth(s) for s in ctx.snaps[:-1]]
-    found = manifest.lint(manifests, ctx.root, None, old, synth(ctx.head))
+    found = manifest.lint(manifests, ctx.game_repo, None, old, synth(ctx.head))
     return {(lv, code, msg) for lv, _, code, msg in found}
 
 
@@ -114,11 +114,11 @@ class Plan:
 
     def dest(self, tmod):
         """(Manifest or None, rel path) for TMOD; raise when it cannot take entries."""
-        root = self.ctx.root
-        moddir = manifest.find_mod_dir(root, tmod)
+        game_repo = self.ctx.game_repo
+        moddir = manifest.find_mod_dir(game_repo, tmod)
         if moddir is None:
             raise AddError("no mod directory mods/**/%s (needs mod.conf or init.lua), so there is no manifest to write" % tmod)
-        rel = os.path.relpath(os.path.join(moddir, "migrations.lua"), root).replace(os.sep, "/")
+        rel = os.path.relpath(os.path.join(moddir, "migrations.lua"), game_repo).replace(os.sep, "/")
         have = [m for m in self.manifests if m.source == rel]
         if not have:
             return None, rel
@@ -135,7 +135,7 @@ class Plan:
     def text_of(self, rel):
         if rel in self.texts:
             return self.texts[rel]
-        path = os.path.join(self.ctx.root, rel)
+        path = os.path.join(self.ctx.game_repo, rel)
         if not os.path.exists(path):
             return None
         with open(path, encoding="utf-8", newline="") as f:
@@ -172,7 +172,7 @@ class Plan:
 
     def write(self):
         for rel in sorted(self.texts):
-            path = os.path.join(self.ctx.root, rel)
+            path = os.path.join(self.ctx.game_repo, rel)
             tmp = path + ".tmp"
             with open(tmp, "w", encoding="utf-8", newline="") as f:
                 f.write(self.texts[rel])
@@ -221,7 +221,7 @@ def check_rename(ctx, plan, frm, to):
     for outcome in ("lbm", "stub"):
         if frm in manifest.adopted_names(entries, outcome):
             raise AddError("%s is already adopted (%s) by %s" % (frm, outcome, manifest.adopted_names(entries, outcome)[frm].label))
-    if frm in manifest.literal_alias_names(ctx.root):
+    if frm in manifest.literal_alias_names(ctx.game_repo):
         raise AddError("%s already has a literal register_alias in mods/" % frm)
     for e in entries:
         if e.spec["mech"] == "alias" and e.to() == frm:
@@ -327,7 +327,7 @@ def check_inert(ctx, plan, name):
     for outcome in ("lbm", "stub"):
         if name in manifest.adopted_names(entries, outcome):
             raise AddError("%s is already adopted (%s) by %s" % (name, outcome, manifest.adopted_names(entries, outcome)[name].label))
-    if name in manifest.literal_alias_names(ctx.root):
+    if name in manifest.literal_alias_names(ctx.game_repo):
         raise AddError("%s already has a literal register_alias in mods/" % name)
     if name in plan.froms:
         raise AddError("%s is already part of this run" % name)
@@ -510,9 +510,9 @@ def plan_rename(ctx, plan, frm, to, since=None, note=None):
     return out + "".join("\n  note: " + n for n in notes)
 
 
-def run_manifest(root):
-    """Last 'Findings:' line of manifest.py run on ROOT."""
-    res = subprocess.run([sys.executable, os.path.join(MIG_DIR, "manifest.py"), "--root", root], capture_output=True, text=True)
+def run_manifest(game_repo):
+    """Last 'Findings:' line of manifest.py run on GAME_REPO."""
+    res = subprocess.run([sys.executable, os.path.join(MIG_DIR, "manifest.py"), "--game-repo", game_repo], capture_output=True, text=True)
     for line in res.stdout.splitlines():
         if line.startswith("Findings:"):
             return line
@@ -545,7 +545,7 @@ def finish(ctx, plan, write, lines):
         return 0
     plan.write()
     print("wrote: " + ", ".join(sorted(plan.texts)))
-    print("devkit migration manifest --check: " + run_manifest(ctx.root))
+    print("devkit migration manifest --check: " + run_manifest(ctx.game_repo))
     return 0
 
 

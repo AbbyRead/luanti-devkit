@@ -22,7 +22,7 @@
 # Env: LUANTI_BIN (server binary), LUANTI_ROOT (its bin/ is searched next),
 # DEVKIT_HEADLESS_PORT (default: a free UDP port),
 # DEVKIT_HEADLESS_CONF (extra settings, one "key = value" per line), TMPDIR,
-# PYTHON, DEVKIT_ROOT, DEVKIT_PROJECT. Old MIGRATE_* names still work.
+# PYTHON, DEVKIT_GAME_REPO, DEVKIT_PROJECT. Old DEVKIT_ROOT and MIGRATE_* names still work.
 # DEVKIT_DUMP_EXTRA (":"-separated absolute paths): more Lua files returning
 # `{ dump_extra = function(dump, lib) ... end }`, run after the adapter's.
 # DEVKIT_SUITES_PATH (":"-separated absolute dirs): more suites (and _defs files),

@@ -28,9 +28,9 @@ class DumpTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
-        self.root = os.path.join(self.tmp, "game")
+        self.game_repo = os.path.join(self.tmp, "game")
         self.out = os.path.join(self.tmp, "out")
-        os.makedirs(os.path.join(self.root, "mods"))
+        os.makedirs(os.path.join(self.game_repo, "mods"))
         self.git("init", "-q", "-b", "main")
         self.commit("one")
         self.git("tag", "1.0")
@@ -39,16 +39,16 @@ class DumpTest(unittest.TestCase):
         self.failing = {}
 
     def git(self, *args):
-        return subprocess.run(["git", "-C", self.root] + list(args), env=GIT_ENV, check=True,
+        return subprocess.run(["git", "-C", self.game_repo] + list(args), env=GIT_ENV, check=True,
                               capture_output=True, text=True).stdout.strip()
 
     def commit(self, text):
-        with open(os.path.join(self.root, "game.conf"), "w") as f:
+        with open(os.path.join(self.game_repo, "game.conf"), "w") as f:
             f.write("title = %s\n" % text)
         self.git("add", "-A")
         self.git("commit", "-q", "-m", text)
 
-    def fake_run(self, root, ref, suite, timeout, out_dir, env, project):
+    def fake_run(self, game_repo, ref, suite, timeout, out_dir, env, project):
         """Stand in for devkit_run.run: write what the suite would leave."""
         self.runs.append({"ref": ref, "suite": suite, "timeout": timeout, "env": env})
         outcome = self.failing.get(ref, "ok")
@@ -64,12 +64,12 @@ class DumpTest(unittest.TestCase):
     def call(self, *words, env=None):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = dump.main(["--out", self.out] + list(words), root=self.root, run_fn=self.fake_run,
+            rc = dump.main(["--out", self.out] + list(words), game_repo=self.game_repo, run_fn=self.fake_run,
                            env={} if env is None else env)
         return rc, out.getvalue(), err.getvalue()
 
     def dumps(self, name=None):
-        folder = os.path.join(self.root, "migration", "dumps")
+        folder = os.path.join(self.game_repo, "migration", "dumps")
         if name is None:
             return sorted(os.listdir(folder)) if os.path.isdir(folder) else []
         with open(os.path.join(folder, name)) as f:
@@ -88,10 +88,10 @@ class DumpTest(unittest.TestCase):
         self.assertIn("HEAD: wrote ", out)
 
     def test_project_dumps_folder(self):
-        with open(os.path.join(self.root, "devkit_project.json"), "w") as f:
+        with open(os.path.join(self.game_repo, "devkit_project.json"), "w") as f:
             json.dump({"dumps": "util/dumps"}, f)
         self.assertEqual(self.call("HEAD")[0], 0)
-        self.assertEqual(os.listdir(os.path.join(self.root, "util", "dumps")), ["registry_HEAD.json"])
+        self.assertEqual(os.listdir(os.path.join(self.game_repo, "util", "dumps")), ["registry_HEAD.json"])
 
     def test_branch_name_is_made_a_label(self):
         self.git("branch", "feat/x")
@@ -143,7 +143,7 @@ class GroupTest(unittest.TestCase):
         self.assertIs(devkit.COMMANDS["migration"], migration.main)
         rc, out, _ = self.call(["migration", "--help"])
         self.assertEqual(rc, 0)
-        self.assertIn("usage: devkit migration [--root DIR] COMMAND", out)
+        self.assertIn("usage: devkit migration [--game-repo DIR] COMMAND", out)
         self.assertRegex(out, r"(?m)^  dump ")
 
     def test_missing_or_unknown_subcommand(self):

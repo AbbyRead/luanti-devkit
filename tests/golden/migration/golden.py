@@ -107,7 +107,7 @@ class Scenario:
         self.src = src
         self.tests = os.path.join(DEVKIT, "migration", "tests")
         self.tmp = tmp
-        self.root = os.path.join(tmp, "repo")
+        self.game_repo = os.path.join(tmp, "repo")
         self.env = clean_env()
         self.commits = []
         self.log = []
@@ -115,10 +115,10 @@ class Scenario:
     # ------------------------------------------------------------ setup
 
     def copy_repo(self, name):
-        shutil.copytree(os.path.join(self.tests, name), self.root, dirs_exist_ok=True)
+        shutil.copytree(os.path.join(self.tests, name), self.game_repo, dirs_exist_ok=True)
 
     def put(self, rel, text):
-        path = os.path.join(self.root, rel)
+        path = os.path.join(self.game_repo, rel)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
@@ -142,13 +142,13 @@ class Scenario:
             self.put("mods/migrate/api.lua", f.read())
 
     def git(self, *args):
-        res = subprocess.run(["git", "-C", self.root] + list(args), env=self.env,
+        res = subprocess.run(["git", "-C", self.game_repo] + list(args), env=self.env,
                              check=True, capture_output=True, text=True)
         return res.stdout.strip()
 
     def commit(self, message):
-        if not os.path.isdir(os.path.join(self.root, ".git")):
-            os.makedirs(self.root, exist_ok=True)
+        if not os.path.isdir(os.path.join(self.game_repo, ".git")):
+            os.makedirs(self.game_repo, exist_ok=True)
             self.git("init", "-q", "-b", "main")
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", message)
@@ -159,10 +159,10 @@ class Scenario:
 
     def run(self, *argv):
         argv = list(argv)
-        before = snapshot(self.root)
-        res = subprocess.run(command(self.src, argv), cwd=self.root, env=self.env,
+        before = snapshot(self.game_repo)
+        res = subprocess.run(command(self.src, argv), cwd=self.game_repo, env=self.env,
                              capture_output=True, timeout=120)
-        after = snapshot(self.root)
+        after = snapshot(self.game_repo)
         out = ["$ %s" % " ".join(argv), "exit %d" % res.returncode]
         for title, data in (("stdout", res.stdout), ("stderr", res.stderr)):
             if data:
@@ -177,7 +177,7 @@ class Scenario:
 
     def text(self):
         text = "\n\n".join(self.log) + "\n"
-        for path, mark in ((self.root, "<ROOT>"), (self.tmp, "<TMP>"), (self.src, "<SRC>")):
+        for path, mark in ((self.game_repo, "<GAME_REPO>"), (self.tmp, "<TMP>"), (self.src, "<SRC>")):
             text = text.replace(path, mark)
         for n, full in enumerate(self.commits, 1):
             text = re.sub(r"\b%s[0-9a-f]{0,33}\b" % full[:7], "<HEAD%d>" % n, text)
@@ -195,10 +195,10 @@ def manifest_repo(s):
     old, new = "migration/dumps/registry_1.json", "migration/dumps/registry_HEAD.json"
 
     # Report
-    s.run("manifest", "--root", ".")
-    s.run("manifest", "--root", ".", "--old", old, "--new", new)
-    s.run("manifest", "--root", ".", "--version", "47")
-    s.run("manifest", "--root", ".", "--gates-on", "--old", old, "--new", new)
+    s.run("manifest", "--game-repo", ".")
+    s.run("manifest", "--game-repo", ".", "--old", old, "--new", new)
+    s.run("manifest", "--game-repo", ".", "--version", "47")
+    s.run("manifest", "--game-repo", ".", "--gates-on", "--old", old, "--new", new)
 
     # Status, todo, why
     s.run("migrate", "status")
@@ -208,11 +208,11 @@ def manifest_repo(s):
         s.run("migrate", "why", name)
 
     # History
-    s.run("history_names", "--root", ".", "--dumps", "migration/dumps")
-    s.run("history_names", "--root", ".", "--dumps", "migration/dumps", "--all")
-    s.run("history_names", "--root", ".", "--dumps", "migration/dumps", "--gates-on")
-    s.run("history_names", "--root", ".", "--dumps", "migration/dumps", "--no-manifests")
-    s.run("dead_names", "--root", ".", "--dumps", "migration/dumps", "--stdout")
+    s.run("history_names", "--game-repo", ".", "--dumps", "migration/dumps")
+    s.run("history_names", "--game-repo", ".", "--dumps", "migration/dumps", "--all")
+    s.run("history_names", "--game-repo", ".", "--dumps", "migration/dumps", "--gates-on")
+    s.run("history_names", "--game-repo", ".", "--dumps", "migration/dumps", "--no-manifests")
+    s.run("dead_names", "--game-repo", ".", "--dumps", "migration/dumps", "--stdout")
 
     # Index
     s.run("migrate", "index", "--check")
@@ -220,34 +220,34 @@ def manifest_repo(s):
     s.run("migrate", "index", "--check")
 
     # Registry diff
-    s.run("registry_diff", old, new, "--root", ".")
-    s.run("registry_diff", "migration/dumps", "--root", ".", "--strict-desc")
+    s.run("registry_diff", old, new, "--game-repo", ".")
+    s.run("registry_diff", "migration/dumps", "--game-repo", ".", "--strict-desc")
 
     # Lints and check
-    s.run("converter_lint", "--root", ".")
-    s.run("converter_lint", "--root", ".", "--strict")
-    s.run("alias_lint", "--root", ".")
-    s.run("alias_lint", new, "--root", ".")
-    s.run("leftover_names", "--manifests", "--root", ".")
-    s.run("compat_inventory", old, new, "--root", ".")
+    s.run("converter_lint", "--game-repo", ".")
+    s.run("converter_lint", "--game-repo", ".", "--strict")
+    s.run("alias_lint", "--game-repo", ".")
+    s.run("alias_lint", new, "--game-repo", ".")
+    s.run("leftover_names", "--manifests", "--game-repo", ".")
+    s.run("compat_inventory", old, new, "--game-repo", ".")
     s.run("migrate", "check", "--no-tests")
     s.run("migrate", "check", "--no-tests", "--strict")
 
     # Ledger and bake
-    s.run("manifest", "--root", ".", "--ledger")
-    s.run("manifest", "--root", ".", "--ledger", "write")
-    s.run("manifest", "--root", ".", "--ledger", "check")
-    s.run("bake", "--root", ".")
+    s.run("manifest", "--game-repo", ".", "--ledger")
+    s.run("manifest", "--game-repo", ".", "--ledger", "write")
+    s.run("manifest", "--game-repo", ".", "--ledger", "check")
+    s.run("bake", "--game-repo", ".")
     s.install_api()
     s.run("migrate", "bake", "--game-version", "49", "--dry-run")
     s.run("migrate", "bake", "--game-version", "49")
     s.run("migrate", "bake", "--game-version", "49", "--allow-partial")
-    s.run("bake", "--root", ".")
-    s.run("bake", "--root", ".", "--hash")
+    s.run("bake", "--game-repo", ".")
+    s.run("bake", "--game-repo", ".", "--hash")
 
     # Drafting
     s.run("manifest", "--scaffold")
-    s.run("manifest", "--root", ".", "--import", "m", "--dumps", "migration/dumps", "--new", new)
+    s.run("manifest", "--game-repo", ".", "--import", "m", "--dumps", "migration/dumps", "--new", new)
 
 
 def tutorial_repo(s):
@@ -259,10 +259,10 @@ def tutorial_repo(s):
     s.run("migrate", *dumps, "status")
     s.run("migrate", *dumps, "todo")
     s.run("migrate", *dumps, "why", "tutorial_old:glow_lamp")
-    s.run("history_names", "--root", ".", *dumps)
-    s.run("registry_diff", "dumps", "--root", ".")
-    s.run("registry_diff", "dumps", "--root", ".", "--pairs", "consecutive")
-    s.run("registry_diff", "dumps", "--root", ".", "--pairs", "ends")
+    s.run("history_names", "--game-repo", ".", *dumps)
+    s.run("registry_diff", "dumps", "--game-repo", ".")
+    s.run("registry_diff", "dumps", "--game-repo", ".", "--pairs", "consecutive")
+    s.run("registry_diff", "dumps", "--game-repo", ".", "--pairs", "ends")
 
     add = ("add", "rename", "tutorial_old:glow_lamp", "tutorial_lamps:glow_lamp")
     s.run("migrate", *dumps, *add, "--dry-run")
@@ -272,7 +272,7 @@ def tutorial_repo(s):
     s.run("migrate", *dumps, "add", "swap", "tutorial_old:glow_lamp", "--inert", "--as", "node",
           "--mod", "tutorial_lamps", "--dry-run")
     s.run("migrate", *dumps, *add)
-    s.run("manifest", "--root", ".", "--version", "3", "--old", "dumps/registry_1.json",
+    s.run("manifest", "--game-repo", ".", "--version", "3", "--old", "dumps/registry_1.json",
           "--old", "dumps/registry_2.json", "--new", new)
     s.run("migrate", *dumps, "why", "tutorial_old:glow_lamp")
     s.run("migrate", *dumps, "todo")
@@ -282,7 +282,7 @@ def tutorial_repo(s):
 
     s.install_api()
     s.run("migrate", *dumps, "bake", "--game-version", "3")
-    s.run("bake", "--root", ".")
+    s.run("bake", "--game-repo", ".")
     s.run("migrate", *dumps, "check", "--no-tests")
 
 
@@ -290,18 +290,18 @@ def alias_repo(s):
     s.copy_repo("alias_repo")
     s.put_test_file("alias_dump.json", "alias_dump.json")
     s.commit("fixture")
-    s.run("alias_lint", "--root", ".")
-    s.run("alias_lint", "alias_dump.json", "--root", ".")
+    s.run("alias_lint", "--game-repo", ".")
+    s.run("alias_lint", "alias_dump.json", "--game-repo", ".")
 
 
 def clean_repo(s):
     s.copy_repo("clean_repo")
     s.put_test_file("leftover_names.txt", "names.txt")
     s.commit("fixture")
-    s.run("alias_lint", "--root", ".")
-    s.run("converter_lint", "--root", ".")
-    s.run("leftover_names", "names.txt", "--root", ".")
-    s.run("compat_inventory", "--root", ".")
+    s.run("alias_lint", "--game-repo", ".")
+    s.run("converter_lint", "--game-repo", ".")
+    s.run("leftover_names", "names.txt", "--game-repo", ".")
+    s.run("compat_inventory", "--game-repo", ".")
 
 
 def compat_repo(s):
@@ -310,12 +310,12 @@ def compat_repo(s):
     s.put_test_file("compat_dump_new.json", "dumps/registry_new.json")
     s.commit("fixture")
     old, new = "dumps/registry_old.json", "dumps/registry_new.json"
-    s.run("compat_inventory", "--root", ".")
-    s.run("compat_inventory", old, new, "--root", ".", "--keep-order")
-    s.run("compat_inventory", old, new, "--root", ".", "--keep-order", "--include-tests")
-    s.run("compat_inventory", old, new, "--root", ".", "--keep-order", "--strict-physical")
-    s.run("registry_diff", old, new, "--root", ".", "--keep-order")
-    s.run("alias_lint", "--root", ".")
+    s.run("compat_inventory", "--game-repo", ".")
+    s.run("compat_inventory", old, new, "--game-repo", ".", "--keep-order")
+    s.run("compat_inventory", old, new, "--game-repo", ".", "--keep-order", "--include-tests")
+    s.run("compat_inventory", old, new, "--game-repo", ".", "--keep-order", "--strict-physical")
+    s.run("registry_diff", old, new, "--game-repo", ".", "--keep-order")
+    s.run("alias_lint", "--game-repo", ".")
 
 
 def leftover_repo(s):
@@ -324,11 +324,11 @@ def leftover_repo(s):
     s.put_test_file("leftover_ignore.txt", "ignore.txt")
     s.put_test_file("leftover_dump.json", "aliases.json")
     s.commit("fixture")
-    s.run("leftover_names", "names.txt", "--root", ".")
-    s.run("leftover_names", "names.txt", "--root", ".", "--ignore", "ignore.txt")
-    s.run("leftover_names", "names.txt", "--root", ".", "--show-compat", "--context")
-    s.run("leftover_names", "names.txt", "--root", ".", "--exclude", "docs")
-    s.run("leftover_names", "aliases.json", "--root", ".")
+    s.run("leftover_names", "names.txt", "--game-repo", ".")
+    s.run("leftover_names", "names.txt", "--game-repo", ".", "--ignore", "ignore.txt")
+    s.run("leftover_names", "names.txt", "--game-repo", ".", "--show-compat", "--context")
+    s.run("leftover_names", "names.txt", "--game-repo", ".", "--exclude", "docs")
+    s.run("leftover_names", "aliases.json", "--game-repo", ".")
 
 
 def bake_fixtures(s):
@@ -338,26 +338,26 @@ def bake_fixtures(s):
         s.put_test_file("fixtures/%s_%s.lua" % (stem, kind), "mods/%s/migrations.lua" % mod)
     for mod, stem in (("i", "bake_item"), ("c", "bake_converter")):
         s.put_test_file("fixtures/%s_code.lua" % stem, "mods/%s/migrations_code.lua" % mod)
-    os.makedirs(os.path.join(s.root, "migration"))  # --ledger write does not create it
+    os.makedirs(os.path.join(s.game_repo, "migration"))  # --ledger write does not create it
     s.commit("fixture")
     # Item converters copy sweep.lua out of the game's mod.
     with open(os.path.join(s.src, "sweep.lua"), encoding="utf-8") as f:
         s.put("mods/migrate/sweep.lua", f.read())
     s.install_api()
-    s.run("manifest", "--root", ".")
-    s.run("converter_lint", "--root", ".")
-    s.run("manifest", "--root", ".", "--ledger", "write")
+    s.run("manifest", "--game-repo", ".")
+    s.run("converter_lint", "--game-repo", ".")
+    s.run("manifest", "--game-repo", ".", "--ledger", "write")
     s.run("migrate", "bake", "--game-version", "3", "--dry-run")
     s.run("migrate", "bake", "--game-version", "3")
-    s.run("bake", "--root", ".")
+    s.run("bake", "--game-repo", ".")
     s.run("migrate", "bake", "--game-version", "3", "--allow-partial")
-    s.run("bake", "--root", ".")
+    s.run("bake", "--game-repo", ".")
     glue = {"recycle": "register_recycle($name, $type, $outputs)"}
     s.put("migrate_project.json", json.dumps({"baked_glue": glue}) + "\n")
     s.run("migrate", "bake", "--game-version", "3")
-    s.run("bake", "--root", ".")
+    s.run("bake", "--game-repo", ".")
     s.run("migrate", "bake", "--game-version", "3", "--no-guard")
-    s.run("bake", "--root", ".")
+    s.run("bake", "--game-repo", ".")
 
 
 def report_stamps(s):

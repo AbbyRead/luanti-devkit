@@ -115,10 +115,10 @@ def read_dump(path):
     return keep, len(aliases) - len(keep)
 
 
-def manifest_names(root, gates_on):
+def manifest_names(game_repo, gates_on):
     """Old names declared in active manifests (froms, adopted alias/stub names, dropped names)."""
     names = []
-    for e in manifest.active(manifest.find_manifests(root), gates_on):
+    for e in manifest.active(manifest.find_manifests(game_repo), gates_on):
         if e.kind == "retire":
             continue  # still registered, so not an old name
         names.extend(e.froms())
@@ -376,9 +376,9 @@ def scan_text(rel, text, regex):
     return hits
 
 
-def walk(root, excludes):
-    for base, dirs, files in os.walk(root):
-        rel_base = os.path.relpath(base, root).replace(os.sep, "/")
+def walk(game_repo, excludes):
+    for base, dirs, files in os.walk(game_repo):
+        rel_base = os.path.relpath(base, game_repo).replace(os.sep, "/")
         rel_base = "" if rel_base == "." else rel_base
         dirs[:] = sorted(
             d for d in dirs
@@ -392,7 +392,7 @@ def tool_dirs(proj):
     """Repo-relative dirs holding migration data or tools; never scanned."""
     out = []
     # The mod still holds a frozen copy of the tools.
-    mod_tools = os.path.join(devroot.mod_dir(proj.root), "tools")
+    mod_tools = os.path.join(devroot.mod_dir(proj.game_repo), "tools")
     for d in (os.path.dirname(proj.dumps), os.path.dirname(proj.ignore), proj.tools, mod_tools):
         rel = proj.rel(d)
         if not rel.startswith("..") and rel != "." and rel not in out:
@@ -400,9 +400,9 @@ def tool_dirs(proj):
     return out
 
 
-def scan_repo(root, regex, excludes):
+def scan_repo(game_repo, regex, excludes):
     hits, nfiles = [], 0
-    for full, rel in walk(root, excludes):
+    for full, rel in walk(game_repo, excludes):
         ext = os.path.splitext(rel)[1].lower()
         if ext in SKIP_EXT:
             continue
@@ -466,28 +466,28 @@ def main(argv=None):
     ap.add_argument("inputs", nargs="*", metavar="INPUT", help="names file (one per line) or /dump_registry .json (alias table); optional with --manifests")
     ap.add_argument("--manifests", action="store_true", help="also take old names from mods/*/migrations.lua")
     ap.add_argument("--gates-on", action="store_true", help="with --manifests, read manifests gated by `when_setting` too")
-    ap.add_argument("--root", default=None, help="repo root to scan (default: .)")
-    ap.add_argument("--ignore", help="ignore file (default: ROOT/util/migration/ignore.txt if present)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo to scan (default: .)")
+    ap.add_argument("--ignore", help="ignore file (default: GAME_REPO/util/migration/ignore.txt if present)")
     ap.add_argument("--exclude", action="append", default=[], metavar="DIR", help="repo-relative dir to skip; repeatable (util/migration always skipped)")
     ap.add_argument("--show-compat", action="store_true", help="also list alias calls, LBMs and entity stubs")
     ap.add_argument("--context", action="store_true", help="add the source line to each row")
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
 
-    if not os.path.isdir(args.root):
-        fail("no such directory: %s" % args.root)
+    if not os.path.isdir(args.game_repo):
+        fail("no such directory: %s" % args.game_repo)
     names, skipped = load_names(args.inputs)
     if args.manifests:
-        names = sorted(set(names) | set(manifest_names(args.root, args.gates_on)))
+        names = sorted(set(names) | set(manifest_names(args.game_repo, args.gates_on)))
     if not names:
         fail("no names to look for")
 
-    proj = paths.load(root=args.root)
+    proj = paths.load(game_repo=args.game_repo)
     ign_path = args.ignore or proj.ignore
     rules = read_ignore(ign_path)
     excludes = [e.strip("/").replace(os.sep, "/") + "/" for e in tool_dirs(proj) + args.exclude]
 
-    hits, nfiles = scan_repo(args.root, build_regex(names), excludes)
+    hits, nfiles = scan_repo(args.game_repo, build_regex(names), excludes)
     kept = [h for h in hits if not ignored(rules, h)]
     ign = len(hits) - len(kept)
     hidden, hidden_names = 0, set()

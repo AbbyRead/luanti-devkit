@@ -36,7 +36,7 @@ def rows(out):
 
 class LeftoverTest(unittest.TestCase):
     def setUp(self):
-        self.code, self.out = run(DUMP, NAMES, "--root", REPO, "--ignore", IGNORE, "--show-compat")
+        self.code, self.out = run(DUMP, NAMES, "--game-repo", REPO, "--ignore", IGNORE, "--show-compat")
         self.rows = rows(self.out)
 
     def kind(self, name, loc):
@@ -94,7 +94,7 @@ class LeftoverTest(unittest.TestCase):
 
 class HiddenCompatTest(unittest.TestCase):
     def test_default_hides_compat(self):
-        _, out = run(NAMES, "--root", REPO, "--ignore", IGNORE)
+        _, out = run(NAMES, "--game-repo", REPO, "--ignore", IGNORE)
         kinds = set(rows(out).values())
         for hidden in ("alias call", "lbm", "entity registration", "register helper call"):
             self.assertNotIn(hidden, kinds)
@@ -104,29 +104,29 @@ class HiddenCompatTest(unittest.TestCase):
 
 class ContextAndMtsTest(unittest.TestCase):
     def test_context_column(self):
-        _, out = run(NAMES, "--root", REPO, "--ignore", IGNORE, "--context")
+        _, out = run(NAMES, "--game-repo", REPO, "--ignore", IGNORE, "--context")
         self.assertIn("| Source |", out)
         self.assertIn('node.name == "m_a:old_node"', out)
 
     def test_mts_count(self):
-        _, out = run(NAMES, "--root", REPO, "--ignore", IGNORE, "--context")
+        _, out = run(NAMES, "--game-repo", REPO, "--ignore", IGNORE, "--context")
         self.assertIn("2 nodes", out)
 
     def test_clean_repo(self):
-        code, out = run(NAMES, "--root", os.path.join(HERE, "clean_repo"), "--ignore", IGNORE)
+        code, out = run(NAMES, "--game-repo", os.path.join(HERE, "clean_repo"), "--ignore", IGNORE)
         self.assertEqual(code, 0)
         self.assertIn("References: 0.", out)
 
 
 class ModToolsTest(unittest.TestCase):
     def test_the_mods_tools_copy_is_not_scanned(self):
-        with tempfile.TemporaryDirectory() as root:
-            names = os.path.join(root, "migration", "names.txt")
-            for path, text in ((names, "m:old\n"), (os.path.join(root, "mods", "migrate", "tools", "x.lua"), 'x = "m:old"\n')):
+        with tempfile.TemporaryDirectory() as game_repo:
+            names = os.path.join(game_repo, "migration", "names.txt")
+            for path, text in ((names, "m:old\n"), (os.path.join(game_repo, "mods", "migrate", "tools", "x.lua"), 'x = "m:old"\n')):
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(text)
-            self.assertIn("References: 0.", run(names, "--root", root)[1])
+            self.assertIn("References: 0.", run(names, "--game-repo", game_repo)[1])
 
 
 class BadInputTest(unittest.TestCase):
@@ -139,16 +139,16 @@ class BadInputTest(unittest.TestCase):
         self.assertNotIn("Traceback", err.getvalue())
 
     def test_bad_dump(self):
-        self.fails(os.path.join(HERE, "fixture_old.json"), "--root", REPO)
+        self.fails(os.path.join(HERE, "fixture_old.json"), "--game-repo", REPO)
 
     def test_unreadable_dump(self):
-        self.fails(os.path.join(HERE, "nope.json"), "--root", REPO)
+        self.fails(os.path.join(HERE, "nope.json"), "--game-repo", REPO)
 
     def test_missing_names_file(self):
-        self.fails(os.path.join(HERE, "nope.txt"), "--root", REPO)
+        self.fails(os.path.join(HERE, "nope.txt"), "--game-repo", REPO)
 
-    def test_missing_root(self):
-        self.fails(os.path.join(HERE, "leftover_names.txt"), "--root", os.path.join(HERE, "nodir"))
+    def test_missing_game_repo(self):
+        self.fails(os.path.join(HERE, "leftover_names.txt"), "--game-repo", os.path.join(HERE, "nodir"))
 
 
 if __name__ == "__main__":

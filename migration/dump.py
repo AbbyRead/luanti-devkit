@@ -25,7 +25,7 @@ import devkit_run as dr
 import paths
 
 SUITE = "dump"
-USAGE = "devkit migration dump [--root DIR] [options] REF..."
+USAGE = "devkit migration dump [--game-repo DIR] [options] REF..."
 # dump.lua accepts no longer label.
 LABEL_MAX = 64
 
@@ -44,7 +44,7 @@ def build_parser():
     ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)"
                     % ", ".join(devkit_compat.available()))
     ap.add_argument("--out", metavar="DIR", help="run logs (default $TMPDIR/devkit_out)")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
 
@@ -70,7 +70,7 @@ def label_of(ref):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", ref)[:LABEL_MAX]
 
 
-def resolve(root, refs, git_fn):
+def resolve(game_repo, refs, git_fn):
     """Return [(ref, label, tag, commit)]; raise UsageError before any run."""
     found, labels = [], {}
     for ref in dict.fromkeys(refs):
@@ -78,11 +78,11 @@ def resolve(root, refs, git_fn):
         if label in labels:
             raise dr.UsageError("%s and %s would both write registry_%s.json" % (labels[label], ref, label))
         labels[label] = ref
-        rc, out = git_fn(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+        rc, out = git_fn(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
         if rc != 0:
             raise dr.UsageError(dr.unknown_ref_text(ref))
         commit = out.strip().splitlines()[-1]
-        is_tag = git_fn(root, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref)[0] == 0
+        is_tag = git_fn(game_repo, "rev-parse", "--verify", "--quiet", "refs/tags/" + ref)[0] == 0
         found.append((ref, label, ref if is_tag else "", commit))
     return found
 
@@ -104,10 +104,10 @@ def store(source, target):
     os.replace(partial, target)
 
 
-def dump_ref(root, item, out_dir, project, args, env, run_fn):
+def dump_ref(game_repo, item, out_dir, project, args, env, run_fn):
     """Dump one resolved ref; print its line and return the exit code."""
     ref, label, tag, commit = item
-    res = run_fn(root, ref, SUITE, timeout=args.timeout, out_dir=out_dir,
+    res = run_fn(game_repo, ref, SUITE, timeout=args.timeout, out_dir=out_dir,
                  env=suite_env(env, label, tag, commit), project=project)
     stem = dr.safe_stem(ref, SUITE)
     name = "registry_%s.json" % label
@@ -128,7 +128,7 @@ def dump_ref(root, item, out_dir, project, args, env, run_fn):
     return res["exit"]
 
 
-def main(argv, root=None, run_fn=dr.run, git_fn=dr.git, env=None, project=None):
+def main(argv, game_repo=None, run_fn=dr.run, git_fn=dr.git, env=None, project=None):
     """CLI entry; return the exit code."""
     env = dict(os.environ if env is None else env)
     restore = None
@@ -136,13 +136,13 @@ def main(argv, root=None, run_fn=dr.run, git_fn=dr.git, env=None, project=None):
         args = parse_args(argv)
         if args.compat is not None:
             env[devkit_compat.ENV] = args.compat
-        root = os.path.abspath(paths.resolve_root(root))
-        items = resolve(root, args.refs, git_fn)
-        project = project or paths.load(root=root)
+        game_repo = os.path.abspath(paths.resolve_game_repo(game_repo))
+        items = resolve(game_repo, args.refs, git_fn)
+        project = project or paths.load(game_repo=game_repo)
         out_dir = os.path.abspath(args.out or dr.default_out_dir())
         restore = dr.install_handlers()
-        dr.sweep_stale(root, git_fn)
-        codes = [dump_ref(root, item, out_dir, project, args, env, run_fn) for item in items]
+        dr.sweep_stale(game_repo, git_fn)
+        codes = [dump_ref(game_repo, item, out_dir, project, args, env, run_fn) for item in items]
     except SystemExit as e:  # --help
         return e.code
     except dr.UsageError as e:

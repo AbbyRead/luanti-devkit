@@ -2,14 +2,15 @@
 """Front door for the devkit commands. Run from the game repo, or name it.
 
 `devkit help` lists the commands. `devkit help COMMAND` and `devkit COMMAND --help`
-show the options of one command; neither needs a valid ROOT. `devkit help scan index`
+show the options of one command; neither needs a valid GAME_REPO. `devkit help scan index`
 works too. An unknown command is named on stderr and exits 64.
 
-`--root DIR` or `--root=DIR` works anywhere before a `--`, for every command;
-words after `--` are left alone. Giving it twice or empty is a usage error.
+`--game-repo DIR` or `--game-repo=DIR` works anywhere before a `--`, for every command;
+words after `--` are left alone. Giving it twice or empty is a usage error. The old
+`--root` means the same.
 
-The game repo (ROOT) is `--root DIR`, else $DEVKIT_ROOT, else
-the dir of $DEVKIT_PROJECT, else found upward from the current directory.
+The game repo (GAME_REPO) is `--game-repo DIR`, else $DEVKIT_GAME_REPO
+(or the old $DEVKIT_ROOT), else the dir of $DEVKIT_PROJECT, else found upward from the current directory.
 """
 
 import contextlib
@@ -31,8 +32,9 @@ import world_scan  # noqa: E402
 import migration  # noqa: E402
 import paths  # noqa: E402
 
-SHORT_USAGE = "usage: devkit [--root DIR] COMMAND ..."
+SHORT_USAGE = "usage: devkit [--game-repo DIR] COMMAND ..."
 HELP_FLAGS = ("-h", "--help")
+GAME_REPO_FLAGS = ("--game-repo", "--root")
 # One line per help topic, in the order shown.
 DESCRIPTIONS = (
     ("run", "run a headless suite (default boot) on any git ref"),
@@ -46,7 +48,7 @@ DESCRIPTIONS = (
     ("sweep", "boot and mapgen on every release tag, in one table"),
     ("fetch", "cache the submodule commits of refs (uses the network)"),
     ("engine", "fetch and build a Luanti tag or commit"),
-    ("sync", "update ROOT's submodules (may use the network)"),
+    ("sync", "update GAME_REPO's submodules (may use the network)"),
     ("migration", "migration tools: dump, manifest, lint, check, verify"),
     ("help", "show this list, or the options of COMMAND"),
 )
@@ -56,14 +58,14 @@ USAGE = """%s
 Commands:
 %s
 
-ROOT (the game repo under test) is the first of:
-  --root DIR or --root=DIR, anywhere before `--`
-  $DEVKIT_ROOT
+GAME_REPO (the game repo under test) is the first of:
+  --game-repo DIR or --game-repo=DIR, anywhere before `--` (old name: --root)
+  $DEVKIT_GAME_REPO (old name: $DEVKIT_ROOT)
   the folder of $DEVKIT_PROJECT
   a search upward from the current directory, then from the devkit folder
   the current directory
 
-LUANTI_ROOT (not ROOT) is your Luanti install or user data folder:
+LUANTI_ROOT (not GAME_REPO) is your Luanti install or user data folder:
   its bin/ server is used when $LUANTI_BIN is unset
   `release` installs into it; `remove` and `update` accept it
   unset, `release` uses Luanti's own user folder
@@ -87,37 +89,37 @@ COMMANDS = {
 }
 
 
-def split_root(words):
-    """Return (ROOT or None, remaining words); take --root from anywhere before `--`.
+def split_game_repo(words):
+    """Return (GAME_REPO or None, remaining words); take --game-repo/--root from anywhere before `--`.
 
-    Raise ValueError when --root is repeated or has no directory.
+    Raise ValueError when --game-repo is repeated or has no directory.
     """
     cut = words.index("--") if "--" in words else len(words)
-    root, rest = None, []
+    game_repo, rest = None, []
     before = iter(words[:cut])
     for word in before:
         name, equals, value = word.partition("=")
-        if name != "--root":
+        if name not in GAME_REPO_FLAGS:
             rest.append(word)
             continue
         if not equals:
             value = next(before, "")
-        # A second --root in the value position is a repeat, not a directory.
-        if root is not None or (not equals and value.partition("=")[0] == "--root"):
-            raise ValueError("--root given more than once")
+        # A second --game-repo in the value position is a repeat, not a directory.
+        if game_repo is not None or (not equals and value.partition("=")[0] in GAME_REPO_FLAGS):
+            raise ValueError("%s given more than once" % name)
         if not value:
-            raise ValueError("--root needs a directory")
-        root = value
-    return root, rest + words[cut:]
+            raise ValueError("%s needs a directory" % name)
+        game_repo = value
+    return game_repo, rest + words[cut:]
 
 
 @contextlib.contextmanager
-def pinned_root(root):
-    """Export ROOT so that child scripts use it, and drop another project's config."""
-    saved = {key: os.environ.get(key) for key in (paths.ROOT_ENV, paths.ENV)}
-    os.environ[paths.ROOT_ENV] = root
+def pinned_game_repo(game_repo):
+    """Export GAME_REPO so that child scripts use it, and drop another project's config."""
+    saved = {key: os.environ.get(key) for key in paths.GAME_REPO_ENVS + (paths.ENV,)}
+    os.environ.update(paths.game_repo_vars(game_repo))
     config = saved[paths.ENV]
-    if config and os.path.realpath(os.path.dirname(os.path.abspath(config))) != os.path.realpath(root):
+    if config and os.path.realpath(os.path.dirname(os.path.abspath(config))) != os.path.realpath(game_repo):
         del os.environ[paths.ENV]
     try:
         yield
@@ -144,9 +146,9 @@ def unknown_command(word):
 
 
 def command_help(words):
-    """Run the help path of a command; it needs no ROOT."""
+    """Run the help path of a command; it needs no GAME_REPO."""
     try:
-        return COMMANDS[words[0]](words[1:], root=None)
+        return COMMANDS[words[0]](words[1:], game_repo=None)
     except SystemExit as e:  # scan lets argparse exit
         return e.code
 
@@ -167,11 +169,11 @@ def help_main(topic):
     return command_help(topic + ["--help"])
 
 
-def main(argv=None, root=None):
+def main(argv=None, game_repo=None):
     """Dispatch ARGV to a command; return the exit code."""
     words = list(sys.argv[1:] if argv is None else argv)
     try:
-        flag, words = split_root(words)
+        flag, words = split_game_repo(words)
     except ValueError as e:
         print("devkit: %s\n%s" % (e, USAGE), file=sys.stderr)
         return devkit_run.EXIT["usage"]
@@ -188,17 +190,17 @@ def main(argv=None, root=None):
     options = words[topic_length(words):]
     if len(options) == 1 and options[0] in HELP_FLAGS:
         return command_help(words)
-    named = flag or os.environ.get(paths.ROOT_ENV)
+    named = flag or paths.env_game_repo()
     if flag:
-        root = flag
+        game_repo = flag
     if not named:
-        return COMMANDS[words[0]](words[1:], root=paths.resolve_root(root))
-    root = paths.resolve_root(root or named)
-    if not os.path.exists(os.path.join(root, ".git")):
-        print("devkit: ROOT is not a git repo: %s" % root, file=sys.stderr)
+        return COMMANDS[words[0]](words[1:], game_repo=paths.resolve_game_repo(game_repo))
+    game_repo = paths.resolve_game_repo(game_repo or named)
+    if not os.path.exists(os.path.join(game_repo, ".git")):
+        print("devkit: GAME_REPO is not a git repo: %s" % game_repo, file=sys.stderr)
         return devkit_run.EXIT["usage"]
-    with pinned_root(root):
-        return COMMANDS[words[0]](words[1:], root=root)
+    with pinned_game_repo(game_repo):
+        return COMMANDS[words[0]](words[1:], game_repo=game_repo)
 
 
 def cli():

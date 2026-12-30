@@ -9,8 +9,8 @@ TOOLS=$(cd "$HERE/.." && pwd -P)
 PY=${PYTHON:-python3}
 . "$HERE/lib.sh"
 P() { "$PY" "$TOOLS/../paths.py" --get "$@"; }
-ROOT=$(P root) || { echo "recycle_truth.sh: cannot resolve the project root" >&2; exit 2; }
-GAME=${1:-$ROOT}
+GAME_REPO=$(P game_repo) || { echo "recycle_truth.sh: cannot resolve the game repo" >&2; exit 2; }
+GAME=${1:-$GAME_REPO}
 rc=0
 for v in false true; do
     echo "== migrate_ported_manifests = $v"

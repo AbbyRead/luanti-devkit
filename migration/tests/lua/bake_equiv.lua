@@ -1,8 +1,8 @@
 -- Live vs baked equivalence (T12). Run by test_bake_equiv.py under LuaJIT, no engine.
 --
---   luajit bake_equiv.lua --migrate DIR --root ROOT --init FILE --mods a,b [options]
+--   luajit bake_equiv.lua --migrate DIR --game-repo GAME_REPO --init FILE --mods a,b [options]
 --
--- Registers the manifests under ROOT live (real api.lua, register.lua, retire.lua) and
+-- Registers the manifests under GAME_REPO live (real api.lua, register.lua, retire.lua) and
 -- runs the generated init.lua, each against its own fake core. Then compares:
 -- registered nodes, items and entities, registration order, log lines, recycle calls,
 -- and what every legacy entity does on activation (including rate-limited failure
@@ -53,7 +53,7 @@ local function set(s)
 end
 
 local migrate_dir = assert(args.migrate, "--migrate")
-local root = assert(args.root, "--root")
+local game_repo = assert(args["game-repo"], "--game-repo")
 local init_path = assert(args.init, "--init")
 local mods = list(args.mods)
 local settings = set(args.settings)
@@ -416,7 +416,7 @@ local function run_live()
         log = c.log, now = function() return clock end, ItemStack = item_stack,
         setting = function(name) return settings[name] or false end,
         modnames = function() return mods end,
-        modpath = function(m) return root .. "/mods/" .. m end,
+        modpath = function(m) return game_repo .. "/mods/" .. m end,
         current_mod = function() return nil end,
         read_file = function(path)
             local f = io.open(path, "rb")
@@ -426,7 +426,7 @@ local function run_live()
             return text
         end,
         load_code = function(mod)
-            local chunk = loadfile(root .. "/mods/" .. mod .. "/migrations_code.lua")
+            local chunk = loadfile(game_repo .. "/mods/" .. mod .. "/migrations_code.lua")
             return chunk and chunk() or nil
         end,
         container_group = args["container-group"],

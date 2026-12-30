@@ -2,7 +2,7 @@
 
 [Index](../README.md) | [Suites](SUITES.md) | [Outcomes and Output Files](OUTCOMES.md)
 
-Save it in ROOT as `migration/headless/suites/<name>.lua`, or under
+Save it in GAME_REPO as `migration/headless/suites/<name>.lua`, or under
 `util_headless/suites/` if the project has that folder ([Setup](SETUP.md));
 letters, digits, `_`, not ending in `_defs`. It is read from your working tree, so it need not be
 committed or exist in REF.

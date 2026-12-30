@@ -60,16 +60,16 @@ class Gen(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
-        self.root = self._tmp.name
+        self.game_repo = self._tmp.name
         self.put("m", M)
         self.put("g", G)
-        self.dest = os.path.join(self.root, "mods", "legacy_content")
+        self.dest = os.path.join(self.game_repo, "mods", "legacy_content")
 
     def put(self, mod, text):
-        write(os.path.join(self.root, "mods", mod, "migrations.lua"), text)
+        write(os.path.join(self.game_repo, "mods", mod, "migrations.lua"), text)
 
     def bake(self, **kw):
-        return bake.bake(self.root, self.dest, 50, **kw)
+        return bake.bake(self.game_repo, self.dest, 50, **kw)
 
     def read(self, name):
         with open(os.path.join(self.dest, name), encoding="utf-8") as f:
@@ -106,9 +106,9 @@ class Golden(Gen):
 
     def test_marker_is_valid_and_fresh(self):
         self.bake()
-        b = bake.read(self.root)
+        b = bake.read(self.game_repo)
         self.assertEqual(b.problems, [])
-        self.assertEqual(bake.staleness(self.root, b), [])
+        self.assertEqual(bake.staleness(self.game_repo, b), [])
         self.assertEqual(b.marker["names"], ["g:x", "m:a", "m:b", "m:c", "m:old_cable", "m:rm"])
         self.assertEqual(b.marker["game_version"], 50)
         for fname in ("init.lua", bake.FILE):
@@ -148,33 +148,33 @@ class RemoveEntries(Gen):
 
     def test_remove_names_are_in_marker_and_fresh(self):
         self.bake()
-        b = bake.read(self.root)
+        b = bake.read(self.game_repo)
         self.assertEqual(b.problems, [])
         for n in ("m:rm_node", "m:rm_a", "m:rm_b"):
             self.assertIn(n, b.marker["names"])
-        self.assertEqual(bake.staleness(self.root, b), [])
+        self.assertEqual(bake.staleness(self.game_repo, b), [])
 
     def test_removed_flag_changes_source_hash(self):
         self.bake()
         self.put("m", REMOVED.replace(", removed = true, lossy", ", lossy"))
-        why = bake.staleness(self.root)
+        why = bake.staleness(self.game_repo)
         self.assertTrue(any("source_hash differs" in w for w in why), why)
 
 
 class Refusals(Gen):
     def test_check_fails_after_manifest_edit_until_rebake(self):
         self.bake()
-        self.assertEqual(bake.staleness(self.root), [])
+        self.assertEqual(bake.staleness(self.game_repo), [])
         self.put("m", M.replace('to = "m:cable"', 'to = "m:cable2"'))
-        why = bake.staleness(self.root)
+        why = bake.staleness(self.game_repo)
         self.assertTrue(any("source_hash differs" in w for w in why), why)
         self.bake()
-        self.assertEqual(bake.staleness(self.root), [])
+        self.assertEqual(bake.staleness(self.game_repo), [])
 
     def test_note_edit_keeps_bake_fresh(self):
         self.bake()
         self.put("m", M.replace('note = "n"', 'note = "other"'))
-        self.assertEqual(bake.staleness(self.root), [])
+        self.assertEqual(bake.staleness(self.game_repo), [])
 
     def test_unbakeable_entries_refuse_unless_partial(self):
         self.put("m", INERT)
@@ -226,19 +226,19 @@ class Refusals(Gen):
 class Cli(Gen):
     def setUp(self):
         super().setUp()
-        modsrc.install_api(self.root)
-        subprocess.run(["git", "init", "-q", self.root], check=True)
+        modsrc.install_api(self.game_repo)
+        subprocess.run(["git", "init", "-q", self.game_repo], check=True)
 
     def run_cli(self, *args):
-        return subprocess.run(frontdoor.command("--root", self.root, *args), capture_output=True, text=True)
+        return subprocess.run(frontdoor.command("--game-repo", self.game_repo, *args), capture_output=True, text=True)
 
     def test_bake_command_and_stale_check_line(self):
         res = self.run_cli("bake", "--game-version", "50")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("6 names", res.stdout)
-        self.assertEqual(bake.staleness(self.root), [])
+        self.assertEqual(bake.staleness(self.game_repo), [])
         self.put("m", M.replace('to = "m:cable"', 'to = "m:cable2"'))
-        self.assertTrue(bake.staleness(self.root))
+        self.assertTrue(bake.staleness(self.game_repo))
 
     def test_needs_game_version(self):
         res = self.run_cli("bake")
@@ -246,8 +246,8 @@ class Cli(Gen):
         self.assertIn("--game-version", res.stderr)
 
     def test_version_file(self):
-        write(os.path.join(self.root, "migration", "game_version.lua"), "return { version = 51, is_version_dev = true }\n")
-        self.assertEqual(bake.read_game_version(os.path.join(self.root, "migration", "game_version.lua")), 51)
+        write(os.path.join(self.game_repo, "migration", "game_version.lua"), "return { version = 51, is_version_dev = true }\n")
+        self.assertEqual(bake.read_game_version(os.path.join(self.game_repo, "migration", "game_version.lua")), 51)
 
     def test_refusal_exit_code(self):
         self.put("m", INERT)

@@ -1,4 +1,4 @@
-$ leftover_names names.txt --root .
+$ leftover_names names.txt --game-repo .
 exit 1
 --- stdout
 # Leftover old names
@@ -77,7 +77,7 @@ none
 
 none
 
-$ leftover_names names.txt --root . --ignore ignore.txt
+$ leftover_names names.txt --game-repo . --ignore ignore.txt
 exit 1
 --- stdout
 # Leftover old names
@@ -152,7 +152,7 @@ none
 
 none
 
-$ leftover_names names.txt --root . --show-compat --context
+$ leftover_names names.txt --game-repo . --show-compat --context
 exit 1
 --- stdout
 # Leftover old names
@@ -239,7 +239,7 @@ none
 
 none
 
-$ leftover_names names.txt --root . --exclude docs
+$ leftover_names names.txt --game-repo . --exclude docs
 exit 1
 --- stdout
 # Leftover old names
@@ -316,7 +316,7 @@ none
 
 none
 
-$ leftover_names aliases.json --root .
+$ leftover_names aliases.json --game-repo .
 exit 1
 --- stdout
 # Leftover old names

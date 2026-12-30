@@ -32,12 +32,12 @@ def skipped(why):
 
 
 class Game:
-    """The project at ROOT and its dumps, oldest first. Raise DumpError."""
+    """The project at GAME_REPO and its dumps, oldest first. Raise DumpError."""
 
-    def __init__(self, root, dumps=None):
-        self.root = root
-        self.proj = paths.load(root=root)
-        # A relative DIR starts from the caller's folder; the tools run in ROOT.
+    def __init__(self, game_repo, dumps=None):
+        self.game_repo = game_repo
+        self.proj = paths.load(game_repo=game_repo)
+        # A relative DIR starts from the caller's folder; the tools run in GAME_REPO.
         self.dumps = os.path.abspath(dumps) if dumps else self.proj.dumps
         self.files = []
         # A leftover full/ folder is passed on too, so dumplib can refuse it.
@@ -46,10 +46,10 @@ class Game:
             self.files = [path for _, path in ordered]
 
     def run(self, cmd, env=None, cwd=None):
-        """Run CMD in CWD (default ROOT); return (rc, stdout, stderr)."""
-        env = dict(os.environ if env is None else env, **{paths.ROOT_ENV: self.root})
+        """Run CMD in CWD (default GAME_REPO); return (rc, stdout, stderr)."""
+        env = dict(os.environ if env is None else env, **paths.game_repo_vars(self.game_repo))
         try:
-            res = subprocess.run(cmd, cwd=cwd or self.root, env=env, capture_output=True, text=True, errors="replace")
+            res = subprocess.run(cmd, cwd=cwd or self.game_repo, env=env, capture_output=True, text=True, errors="replace")
         except OSError as err:
             return 127, "", str(err)
         return res.returncode, res.stdout, res.stderr

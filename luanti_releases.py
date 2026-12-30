@@ -185,13 +185,13 @@ def candidates_cell(items, limit=6):
     return text + (" (+%d more)" % (len(items) - limit) if len(items) > limit else "")
 
 
-def at_release(root, refs, releases):
-    """Return {ref: info} for REFS of the game repo ROOT.
+def at_release(game_repo, refs, releases):
+    """Return {ref: info} for REFS of the game repo GAME_REPO.
 
     info: commit, date (both None unless REF is a tag), releases, reason.
     """
     try:
-        tags, failure = tag_commits(root), None
+        tags, failure = tag_commits(game_repo), None
     except OSError as e:
         tags, failure = {}, str(e)
     out = {}

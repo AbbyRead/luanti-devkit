@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run one headless suite on ANY git ref (branch, tag, commit): `devkit run`.
 
-    devkit run [--root DIR] [--timeout SEC] [--out DIR] [--keep-world DIR]
+    devkit run [--game-repo DIR] [--timeout SEC] [--out DIR] [--keep-world DIR]
                [--from-world DIR] REF [SUITE] [ARGS...] [-- ARGS...]
 
 REF is checked out as a throwaway `git worktree` (the working tree is never
@@ -104,9 +104,9 @@ SKIP_FILES = ("world.mt", "debug.txt", "dump.lua", "node_grid.lua", "adapter.lua
               "luaentities", "playereffects.mt", "*_areastore", "*_data", "areas.dat", "homes",
               "mod_travelnet.data*")
 NEEDS_RE = re.compile(r"^needs:\s*(world-file|setting|mod)\s+(\S+)\s*(?:;\s*run:\s*(.+?))?\s*$")
-USAGE = ("devkit run [--root DIR] [--timeout SEC] [--out DIR] [--keep-world DIR] [--from-world DIR] "
+USAGE = ("devkit run [--game-repo DIR] [--timeout SEC] [--out DIR] [--keep-world DIR] [--from-world DIR] "
          "REF [SUITE] [ARGS...] [-- ARGS...]")
-SUITES_USAGE = "devkit suites [--root DIR] [--all]"
+SUITES_USAGE = "devkit suites [--game-repo DIR] [--all]"
 # Suites a project may carry that only make sense with a mod the game may lack.
 # A suite can also declare `-- needs: mod NAME` in its header.
 KEEP_WORLD_FILES = ("world.mt", "world_grid_summary.json", "world_grid_nodes.txt", "node_grid_positions.txt")
@@ -131,7 +131,7 @@ def build_parser():
     ap.add_argument("ref", metavar="REF", nargs="?", help="branch, tag or commit")
     ap.add_argument("suite", metavar="SUITE", nargs="?", help="see `devkit suites --all` (default %s)" % DEFAULT_SUITE)
     ap.add_argument("args", metavar="ARGS", nargs=argparse.REMAINDER, help="words for the suite; put any starting with - after --")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     ap.add_argument_group("server", paths.SERVER_NOTE)
     return ap
 
@@ -242,11 +242,11 @@ def game_mods(paths_in_game):
     return {p[-2] for p in parts if len(p) >= 3 and p[0] == "mods" and p[-1] == "init.lua"}
 
 
-def tree_mods(root):
-    """Mod names in the working tree of the game at ROOT."""
+def tree_mods(game_repo):
+    """Mod names in the working tree of the game at GAME_REPO."""
     found = []
-    for d, _, files in os.walk(os.path.join(root, "mods"), followlinks=True):
-        found += [os.path.relpath(os.path.join(d, f), root).replace(os.sep, "/") for f in files if f == "init.lua"]
+    for d, _, files in os.walk(os.path.join(game_repo, "mods"), followlinks=True):
+        found += [os.path.relpath(os.path.join(d, f), game_repo).replace(os.sep, "/") for f in files if f == "init.lua"]
     return game_mods(found)
 
 
@@ -286,11 +286,11 @@ def check_needs(suite, path, ref, from_world, env):
         raise UsageError(msg)
 
 
-def suites_main(argv, root=None, project=None):
+def suites_main(argv, game_repo=None, project=None):
     """`devkit suites`: print each suite, its header line and its needs.
 
     Without --all, skip suites that read a world file another command writes
-    (`-- needs: world-file`) and suites whose mod ROOT lacks.
+    (`-- needs: world-file`) and suites whose mod GAME_REPO lacks.
     """
     if list(argv) in (["-h"], ["--help"]):
         print("usage: %s\n\nList suites, their one-line headers and needed inputs.\n\n"
@@ -298,15 +298,15 @@ def suites_main(argv, root=None, project=None):
               "  -h, --help  show this help and exit\n"
               "  --all       also list suites that need a prepared world or a missing mod\n\n"
               "game selection:\n%s" % (SUITES_USAGE, textwrap.fill(
-                  paths.ROOT_NOTE, 78, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)))
+                  paths.GAME_REPO_NOTE, 78, initial_indent="  ", subsequent_indent="  ", break_on_hyphens=False)))
         return 0
     if list(argv) not in ([], ["--all"]):
         print("usage: " + SUITES_USAGE, file=sys.stderr)
         return EXIT["usage"]
     show_all = bool(argv)
-    project = project or paths.load(root=paths.resolve_root(root))
+    project = project or paths.load(game_repo=paths.resolve_game_repo(game_repo))
     found = suite_dirs(project)
-    mods = tree_mods(project.root)
+    mods = tree_mods(project.game_repo)
     for name in sorted(found):
         path = os.path.join(found[name], name + ".lua")
         info = suite_info(path)
@@ -354,13 +354,13 @@ def checkout_path(base):
     return os.path.join(base, "games", "game")
 
 
-def drop_worktree(root, base, game, git_fn=None):
+def drop_worktree(game_repo, base, game, git_fn=None):
     """Remove the temp worktree GAME, its base dir and stale worktree records."""
     git_fn = git_fn or git
     # Twice --force: a killed `worktree add` leaves the entry locked.
-    git_fn(root, "worktree", "remove", "--force", "--force", game)
+    git_fn(game_repo, "worktree", "remove", "--force", "--force", game)
     shutil.rmtree(base, ignore_errors=True)
-    git_fn(root, "worktree", "prune")
+    git_fn(game_repo, "worktree", "prune")
 
 
 OWNER_FILE = "owner.pid"
@@ -383,11 +383,11 @@ def _alive(pid):
     return True
 
 
-def sweep_stale(root, git_fn=None):
+def sweep_stale(game_repo, git_fn=None):
     """Remove temp worktrees whose run died without cleaning up (SIGKILL, power
     loss). Only dirs with a dead owner are touched; return the removed paths."""
     git_fn = git_fn or git
-    rc, out = git_fn(root, "worktree", "list", "--porcelain")
+    rc, out = git_fn(game_repo, "worktree", "list", "--porcelain")
     removed = []
     if rc:
         return removed
@@ -404,7 +404,7 @@ def sweep_stale(root, git_fn=None):
         except (OSError, ValueError):
             continue
         if pid > 0 and not _alive(pid):
-            drop_worktree(root, base, game, git_fn)
+            drop_worktree(game_repo, base, game, git_fn)
             removed.append(game)
     return removed
 
@@ -423,9 +423,9 @@ def clear_outputs(out_dir, stem):
             os.remove(path)
 
 
-def git(root, *argv):
-    """Return (status, output) of git -C ROOT ARGV."""
-    p = subprocess.run(["git", "-C", root] + list(argv), stdout=subprocess.PIPE,
+def git(game_repo, *argv):
+    """Return (status, output) of git -C GAME_REPO ARGV."""
+    p = subprocess.run(["git", "-C", game_repo] + list(argv), stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, universal_newlines=True)
     return p.returncode, p.stdout
 
@@ -567,23 +567,23 @@ def keep_world_files(info, keep_dir, stem):
     return dest
 
 
-def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
+def run(game_repo, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         git_fn=git, exec_fn=exec_runner, env=None, project=None, keep_world=None, from_world=None):
     """Run SUITE on REF; return a result dict with outcome, kind, reason, exit."""
-    root = os.path.abspath(root)
-    project = project or paths.load(root=root)
+    game_repo = os.path.abspath(game_repo)
+    project = project or paths.load(game_repo=game_repo)
     suites = suite_dirs(project, env)
     if suite not in suites:
         raise UsageError("unknown suite: %s (have: %s)" % (suite, ", ".join(sorted(suites))))
     check_needs(suite, os.path.join(suites[suite], suite + ".lua"), ref, from_world,
                 os.environ if env is None else env)
-    rc, out = git_fn(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
+    rc, out = git_fn(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
     if rc != 0:
         raise UsageError(unknown_ref_text(ref))
     commit = out.strip().splitlines()[-1] if out.strip() else ""
     path = os.path.join(suites[suite], suite + ".lua")
     if any(need[0] == "mod" for need in suite_info(path)["needs"]):
-        rc, out = git_fn(root, "ls-tree", "-r", "--name-only", commit or ref)
+        rc, out = git_fn(game_repo, "ls-tree", "-r", "--name-only", commit or ref)
         missing = missing_mods(path, game_mods(out.splitlines() if rc == 0 else ()))
         if missing:
             raise UsageError("suite %s needs mod %s, which %s does not have" % (suite, ", ".join(missing), ref))
@@ -607,13 +607,13 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
 
     try:
         added = True  # remove and prune below cope with a half-made worktree
-        rc, out = git_fn(root, "worktree", "add", "--detach", "--force", game, ref)
+        rc, out = git_fn(game_repo, "worktree", "add", "--detach", "--force", game, ref)
         if rc != 0:
             res["reason"] = "cannot check out %s: %s" % (ref, (out.strip().splitlines() or ["?"])[-1][:160])
             return res
-        missing = devkit_submodules.populate(root, commit, game)
+        missing = devkit_submodules.populate(game_repo, commit, game)
         if missing:
-            res["reason"] = devkit_submodules.missing_text(root, ref, missing)
+            res["reason"] = devkit_submodules.missing_text(game_repo, ref, missing)
             return res
 
         # run.sh reads one suites dir: merge the generic devkit one in when needed.
@@ -632,7 +632,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
 
         run_env = dict(os.environ if env is None else env)
         run_env["TMPDIR"] = base  # run.sh leaves its world here; one rmtree removes it
-        # run.sh starts in ROOT, so resolve a relative path against the caller's folder.
+        # run.sh starts in GAME_REPO, so resolve a relative path against the caller's folder.
         if paths.explicit_luanti_root(run_env):
             run_env[paths.LUANTI_ENV] = paths.explicit_luanti_root(run_env)
         if run_env.get(devkit_compat.ENV):
@@ -643,7 +643,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
         if conf:
             run_env["DEVKIT_HEADLESS_CONF"] = "\n".join(conf)
         try:
-            exec_fn(cmd, run_env, root, timeout + RUNNER_SLACK, run_txt)
+            exec_fn(cmd, run_env, game_repo, timeout + RUNNER_SLACK, run_txt)
         except subprocess.TimeoutExpired:
             read_engine()
             res["reason"] = "runner exceeded %d s" % (timeout + RUNNER_SLACK)
@@ -662,7 +662,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
                 res["compat_hint"] = hint
         res["files"] = collect(info, out_dir, stem)
         res["world_files"] = collect_world_files(info, out_dir, stem, from_world,
-                                                 devkit_profile.load(root).skip_files)
+                                                 devkit_profile.load(game_repo).skip_files)
         if keep_world:
             res["world"] = keep_world_files(info, keep_world, stem)
         if os.path.isfile(run_txt):
@@ -676,7 +676,7 @@ def run(root, ref, suite, extra=(), timeout=DEFAULT_TIMEOUT, out_dir=None,
     finally:
         with deferred_signals():  # a second signal must not cut cleanup short
             if added:
-                drop_worktree(root, base, game, git_fn)
+                drop_worktree(game_repo, base, game, git_fn)
             else:
                 shutil.rmtree(base, ignore_errors=True)
             res["exit"] = EXIT[res["outcome"]]
@@ -705,7 +705,7 @@ def install_handlers(handler=None):
     return restore
 
 
-def main(argv, root=None, **kw):
+def main(argv, game_repo=None, **kw):
     """CLI entry; return the exit code."""
     try:
         args = parse_args(argv)
@@ -714,13 +714,13 @@ def main(argv, root=None, **kw):
     except UsageError as e:
         print("devkit run: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return EXIT["usage"]
-    root = paths.resolve_root(root)
+    game_repo = paths.resolve_game_repo(game_repo)
     if args.compat is not None:
         os.environ[devkit_compat.ENV] = args.compat
     restore = install_handlers()
     try:
-        sweep_stale(root)
-        res = run(root, args.ref, args.suite, args.args, args.timeout, args.out,
+        sweep_stale(game_repo)
+        res = run(game_repo, args.ref, args.suite, args.args, args.timeout, args.out,
                   keep_world=args.keep_world, from_world=args.from_world, **kw)
     except UsageError as e:
         print("devkit run: %s" % e, file=sys.stderr)

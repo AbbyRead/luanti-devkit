@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Make installed games and laid-out worlds of releases: `devkit release`.
 
-    devkit release [--root DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
+    devkit release [--game-repo DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
                    [--timeout SEC] [--browser] [--no-freeze] [--light] [NAMING] REF... | --all
-    devkit release [--root DIR] [--into DIR] --game-only [NAMING] REF... | --all
+    devkit release [--game-repo DIR] [--into DIR] --game-only [NAMING] REF... | --all
 
 NAMING: [--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check]
 
@@ -66,7 +66,7 @@ import free_port  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
-USAGE = ("devkit release [--root DIR] [--into DIR] [--layout NAME] [--center X,Y,Z] [--timeout SEC] "
+USAGE = ("devkit release [--game-repo DIR] [--into DIR] [--layout NAME] [--center X,Y,Z] [--timeout SEC] "
          "[--browser] [--no-freeze] [--light] [--game-only] "
          "[--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check] [--all | REF...]")
 INTO_ENV = "DEVKIT_INTO"
@@ -132,17 +132,17 @@ class MissingSubmodules(Exception):
     pass
 
 
-def export_game(root, ref, dest, profile, git_fn=subprocess.check_output, name=None):
+def export_game(game_repo, ref, dest, profile, git_fn=subprocess.check_output, name=None):
     """Unpack REF into DEST and title it; return the mapgen to build with."""
-    data = git_fn(["git", "-C", root, "archive", "--format=tar", ref + "^{commit}"])
+    data = git_fn(["git", "-C", game_repo, "archive", "--format=tar", ref + "^{commit}"])
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
         if hasattr(tarfile, "data_filter"):
             tar.extractall(dest, filter="data")
         else:
             tar.extractall(dest)
-    missing = devkit_submodules.populate(root, ref + "^{commit}", dest)
+    missing = devkit_submodules.populate(game_repo, ref + "^{commit}", dest)
     if missing:
-        raise MissingSubmodules(devkit_submodules.missing_text(root, ref, missing))
+        raise MissingSubmodules(devkit_submodules.missing_text(game_repo, ref, missing))
     conf = os.path.join(dest, "game.conf")
     name = name or devkit_profile.install_name(ref, profile)
     text = read_text(conf)
@@ -215,7 +215,7 @@ def build_conf(mapgen, center, layout="diagonal", options=()):
             + "".join("showcase_%s = true\n" % name for name in options))
 
 
-def stage_game(root, ref, into, profile, magick=None, name=None, semver=False):
+def stage_game(game_repo, ref, into, profile, magick=None, name=None, semver=False):
     """Export REF into a fresh staging folder; return (stage, game, picked mapgen).
 
     With MAGICK, a version REF is also drawn on the game's icon."""
@@ -225,7 +225,7 @@ def stage_game(root, ref, into, profile, magick=None, name=None, semver=False):
     game = os.path.join(stage, "games", profile.prefix + name)
     os.makedirs(game)
     try:
-        picked = export_game(root, ref, game, profile, name=name)
+        picked = export_game(game_repo, ref, game, profile, name=name)
     except MissingSubmodules:
         shutil.rmtree(stage, ignore_errors=True)
         raise
@@ -236,12 +236,12 @@ def stage_game(root, ref, into, profile, magick=None, name=None, semver=False):
     return stage, game, picked
 
 
-def install_game(root, ref, into, magick=None, name=None, semver=False, tag_format=None):
+def install_game(game_repo, ref, into, magick=None, name=None, semver=False, tag_format=None):
     """Install only the game of REF; return the report line ("OK ..." or "FAIL ...")."""
-    profile = load_profile(root, tag_format)
+    profile = load_profile(game_repo, tag_format)
     name = name or devkit_profile.install_name(ref, profile, semver=semver)
     try:
-        stage, game, _ = stage_game(root, ref, into, profile, magick, name, semver)
+        stage, game, _ = stage_game(game_repo, ref, into, profile, magick, name, semver)
     except MissingSubmodules as e:
         return "FAIL %s" % e
     dest = install_paths(into, name, profile)[0]
@@ -250,16 +250,16 @@ def install_game(root, ref, into, magick=None, name=None, semver=False, tag_form
     return "OK installed " + dest
 
 
-def build(root, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_runner,
+def build(game_repo, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_runner,
           layout="diagonal", options=(), magick=None, mapgen=None, name=None, semver=False, tag_format=None):
     """Make the game and world of REF; return the report line ("OK ..." or "FAIL ...").
 
     With MAGICK, a version REF is also drawn on the game's icon."""
-    profile = load_profile(root, tag_format)
+    profile = load_profile(game_repo, tag_format)
     name = name or devkit_profile.install_name(ref, profile, semver=semver)
     game_name, world_name = profile.prefix + name, profile.world_prefix + name
     try:
-        stage, game, picked = stage_game(root, ref, into, profile, magick, name, semver)
+        stage, game, picked = stage_game(game_repo, ref, into, profile, magick, name, semver)
     except MissingSubmodules as e:
         return "FAIL %s" % e
     world = os.path.join(stage, "worlds", world_name)
@@ -363,10 +363,10 @@ def resolve_into(flag):
     return os.path.abspath(os.path.expanduser(flag)) if flag else None
 
 
-def load_profile(root, tag_format=None):
+def load_profile(game_repo, tag_format=None):
     """devkit_profile.load(), with TAG_FORMAT (from --tag-format) winning."""
     try:
-        profile = devkit_profile.load(root)
+        profile = devkit_profile.load(game_repo)
     except ValueError as e:  # bad devkit_project.json or tag_format
         raise dr.UsageError(str(e))
     return profile._replace(tag_format=tag_format) if tag_format else profile
@@ -396,7 +396,7 @@ def build_parser():
     ap.add_argument("--semver", action="store_true", help="read and name versions as MAJOR.MINOR.PATCH[-PRE]")
     ap.add_argument("--tag-format", metavar="FORMAT", help="how tags are written, such as 'release-{version}' (* = any text)")
     ap.add_argument("refs", metavar="REF", nargs="*", help="tags, branches or commits")
-    ap.add_argument_group("game selection", paths.ROOT_NOTE)
+    ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     return ap
 
 
@@ -476,7 +476,7 @@ def parse_args(argv):
     return args
 
 
-def run(root, args):
+def run(game_repo, args):
     """Do what ARGS ask; return the exit code."""
     into = args.into
     if args.into_guessed and not args.check:
@@ -484,16 +484,16 @@ def run(root, args):
               file=sys.stderr, flush=True)
     if args.compat is not None:
         os.environ[devkit_compat.ENV] = args.compat
-    root = os.path.abspath(root)
-    profile = load_profile(root, args.tag_format)
+    game_repo = os.path.abspath(game_repo)
+    profile = load_profile(game_repo, args.tag_format)
     refs = args.refs
     if args.all:
-        refs = subprocess.check_output(["git", "-C", root, "tag", "--sort=v:refname"],
+        refs = subprocess.check_output(["git", "-C", game_repo, "tag", "--sort=v:refname"],
                                        universal_newlines=True).split()
     for ref in refs:  # fail before any build
-        if dr.git(root, "rev-parse", "--verify", "--quiet", ref + "^{commit}")[0]:
+        if dr.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")[0]:
             raise dr.UsageError(dr.unknown_ref_text(ref))
-    rc, listed = dr.git(root, "tag")
+    rc, listed = dr.git(game_repo, "tag")
     tags = listed.split() if rc == 0 else []
     scanned = list(dict.fromkeys(tags + refs))
     widths = devkit_profile.pad_widths(scanned, profile, args.semver, args.min_digits) if args.pad else ()
@@ -539,9 +539,9 @@ def run(root, args):
             continue
         try:
             if args.game_only:
-                result = install_game(root, ref, into, magick, name, args.semver, args.tag_format)
+                result = install_game(game_repo, ref, into, magick, name, args.semver, args.tag_format)
             else:
-                result = build(root, ref, into, binary, flag, args.center, args.timeout,
+                result = build(game_repo, ref, into, binary, flag, args.center, args.timeout,
                                layout=args.layout, magick=magick, mapgen=args.mapgen,
                                options=[o for o in OPTIONS if getattr(args, o)],
                                name=name, semver=args.semver, tag_format=args.tag_format)
@@ -561,14 +561,14 @@ def run(root, args):
     return EXIT["unsupported"] if failed else EXIT["ok"]
 
 
-def main(argv, root=None):
+def main(argv, game_repo=None):
     """CLI entry; return the exit code."""
     try:
         args = parse_args(argv)
-        root = paths.resolve_root(root)
+        game_repo = paths.resolve_game_repo(game_repo)
         restore = dr.install_handlers()
         try:
-            return run(root, args)
+            return run(game_repo, args)
         finally:
             restore()
     except SystemExit as e:  # --help

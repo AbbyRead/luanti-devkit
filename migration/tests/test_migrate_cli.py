@@ -49,18 +49,18 @@ def dump(label, nodes, aliases=None):
 class MigTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
-        root = self.tmp.name
-        layout.write_config(root)
-        subprocess.run(["git", "init", "-q", root], check=True)
-        modsrc.install_api(root)
-        self.dumps = os.path.join(root, "util", "migration", "dumps")
+        game_repo = self.tmp.name
+        layout.write_config(game_repo)
+        subprocess.run(["git", "init", "-q", game_repo], check=True)
+        modsrc.install_api(game_repo)
+        self.dumps = os.path.join(game_repo, "util", "migration", "dumps")
         os.makedirs(self.dumps)
         for mod, text in (("b", MANIFEST), ("g", GATED)):
-            os.makedirs(os.path.join(root, "mods", mod))
+            os.makedirs(os.path.join(game_repo, "mods", mod))
             self.touch("mods/%s/mod.conf" % mod, "name = %s\n" % mod)
-            with open(os.path.join(root, "mods", mod, "migrations.lua"), "w") as f:
+            with open(os.path.join(game_repo, "mods", mod, "migrations.lua"), "w") as f:
                 f.write(text)
-        with open(os.path.join(root, "settingtypes.txt"), "w") as f:
+        with open(os.path.join(game_repo, "settingtypes.txt"), "w") as f:
             f.write("g_ported (Ported) bool false\n")
         self.write("1", ["a:battery", "a:pipe", "a:lost", "a:solo", "a:old_alias_src"])
         self.write("2", ["a:solo"], {"a:old_alias_src": "b:thing"})
@@ -95,7 +95,7 @@ class MigTest(unittest.TestCase):
         return out
 
     def run_mig(self, *args, cwd=None):
-        return subprocess.run(frontdoor.command("--root", self.tmp.name, *args), capture_output=True, text=True, cwd=cwd)
+        return subprocess.run(frontdoor.command("--game-repo", self.tmp.name, *args), capture_output=True, text=True, cwd=cwd)
 
     def refused(self, *args, expect, code=2):
         before = self.tree()
@@ -115,7 +115,7 @@ class MigTest(unittest.TestCase):
             json.dump({"meta": {"label": label}, "names": [[n, "node", n.split(":")[0]] for n in names], "aliases": {}}, f)
 
     def migrate(self, *args):
-        res = subprocess.run(frontdoor.command("--root", self.tmp.name, *args), capture_output=True, text=True)
+        res = subprocess.run(frontdoor.command("--game-repo", self.tmp.name, *args), capture_output=True, text=True)
         self.assertEqual(res.stderr, "", res.stderr)
         return res
 
@@ -150,7 +150,7 @@ class MigTest(unittest.TestCase):
         self.assertIn("c:lost", res.stdout)
 
     def test_why_rejects_bad_name(self):
-        res = subprocess.run(frontdoor.command("--root", self.tmp.name, "why", "nocolon"), capture_output=True, text=True)
+        res = subprocess.run(frontdoor.command("--game-repo", self.tmp.name, "why", "nocolon"), capture_output=True, text=True)
         self.assertEqual(res.returncode, 2)
 
     def test_todo_groups_by_mod_and_uses_old_alias_target(self):
@@ -193,7 +193,7 @@ class MigTest(unittest.TestCase):
         self.write("2", [])
         self.write("HEAD", ["a:back"])
         self.touch("mods/b/use.lua", 'local x = "a:back"\nlocal y = "a:gone"\n')
-        res = subprocess.run([sys.executable, frontdoor.ENTRY, "--root", self.tmp.name, "migration", "lint", "leftovers"],
+        res = subprocess.run([sys.executable, frontdoor.ENTRY, "--game-repo", self.tmp.name, "migration", "lint", "leftovers"],
                              capture_output=True, text=True)
         self.assertIn("`a:gone`", res.stdout, res.stderr)
         self.assertNotIn("`a:back`", res.stdout)
@@ -287,7 +287,7 @@ class MigTest(unittest.TestCase):
         os.makedirs(os.path.join(self.dumps, "full"))
         with open(os.path.join(self.dumps, "full", "registry_1.json"), "w") as f:
             f.write("{}")
-        res = subprocess.run(frontdoor.command("--root", self.tmp.name, "why", "a:lost"),
+        res = subprocess.run(frontdoor.command("--game-repo", self.tmp.name, "why", "a:lost"),
                              capture_output=True, text=True)
         self.assertEqual(res.returncode, 2, res.stdout)
         self.assertIn("old dump layout", res.stderr)

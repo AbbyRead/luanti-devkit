@@ -29,7 +29,7 @@ class FakeGit:
     def __init__(self, refs=("v1", "HEAD"), add_rc=0):
         self.refs, self.add_rc, self.calls = set(refs), add_rc, []
 
-    def __call__(self, root, *argv):
+    def __call__(self, game_repo, *argv):
         self.calls.append(argv)
         if argv[0] == "rev-parse":
             ref = argv[-1].split("^")[0]
@@ -96,17 +96,17 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = os.path.join(self.tmp.name, "repo")
-        suites = os.path.join(self.root, "suites")
+        self.game_repo = os.path.join(self.tmp.name, "repo")
+        suites = os.path.join(self.game_repo, "suites")
         os.makedirs(suites)
         for name in ("census.lua", "census_defs.lua"):
             open(os.path.join(suites, name), "w").close()
-        self.project = paths.Project(self.root, None, {"headless_suites": "suites"})
+        self.project = paths.Project(self.game_repo, None, {"headless_suites": "suites"})
         self.out = os.path.join(self.tmp.name, "out")
 
     def go(self, ex, git=None, ref="v1", suite="census", extra=(), timeout=60):
         git = git or FakeGit()
-        res = dr.run(self.root, ref, suite, extra, timeout, self.out, git_fn=git, exec_fn=ex,
+        res = dr.run(self.game_repo, ref, suite, extra, timeout, self.out, git_fn=git, exec_fn=ex,
                      env={"PATH": "/usr/bin"}, project=self.project)
         return res, git
 
@@ -166,7 +166,7 @@ class ParseTest(unittest.TestCase):
 
     def test_default_suite_exists(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertIn(dr.DEFAULT_SUITE, dr.suite_dirs(dr.paths.load(root=tmp)))
+            self.assertIn(dr.DEFAULT_SUITE, dr.suite_dirs(dr.paths.load(game_repo=tmp)))
 
     def test_missing_ref(self):
         for argv, msg in (([], "REF"), (["--timeout", "20"], "REF"), (["--"], "REF")):
@@ -552,7 +552,7 @@ class CleanupTest(Base):
     def test_main_interrupt_exit(self):
         ex, git = FakeExec(raises=KeyboardInterrupt()), FakeGit()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            rc = dr.main(["--out", self.out, "v1", "census"], root=self.root, git_fn=git,
+            rc = dr.main(["--out", self.out, "v1", "census"], game_repo=self.game_repo, git_fn=git,
                          exec_fn=ex, env={}, project=self.project)
         self.assertEqual(rc, dr.EXIT["interrupted"])
         self.assert_clean(ex, git)
@@ -566,7 +566,7 @@ class CleanupTest(Base):
         old = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-                rc = dr.main(["--out", self.out, "v1", "census"], root=self.root, git_fn=git,
+                rc = dr.main(["--out", self.out, "v1", "census"], game_repo=self.game_repo, git_fn=git,
                              exec_fn=runner, env={}, project=self.project)
             self.assertEqual(signal.getsignal(signal.SIGINT), signal.SIG_IGN)
         finally:
@@ -639,7 +639,7 @@ class InjectionTest(Base):
     def test_passthrough_args_and_conf(self):
         ex = FakeExec({"ok": True})
         ex.env = None
-        res = dr.run(self.root, "v1", "census", ["a", "--b", "c"], 60, self.out, git_fn=FakeGit(), exec_fn=ex,
+        res = dr.run(self.game_repo, "v1", "census", ["a", "--b", "c"], 60, self.out, git_fn=FakeGit(), exec_fn=ex,
                      env={"DEVKIT_HEADLESS_CONF": "x = 1"}, project=self.project)
         self.assertEqual(res["outcome"], "ok")
         self.assertEqual(ex.env["DEVKIT_HEADLESS_CONF"].splitlines(), ["x = 1", "devkit_selftest_args = a --b c"])
@@ -763,7 +763,7 @@ class NoProcTest(unittest.TestCase):
                      "printf '  10     1\\n  11    10\\n  12    11\\n  13     1\\njunk\\n'\n")
         self.assertEqual(sorted(dr.descendants(10)), [10, 11, 12])
 
-    def test_missing_or_failing_ps_keeps_the_root(self):
+    def test_missing_or_failing_ps_keeps_the_game_repo(self):
         for body in (None, "exit 1\n"):
             self.with_ps(body)
             self.assertEqual(dr.descendants(10), [10])
@@ -831,7 +831,7 @@ class LogPathTest(Base):
     def main_output(self, ex):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            dr.main(["--out", self.out, "v1", "census"], root=self.root, git_fn=FakeGit(), exec_fn=ex,
+            dr.main(["--out", self.out, "v1", "census"], game_repo=self.game_repo, git_fn=FakeGit(), exec_fn=ex,
                     env={}, project=self.project)
         return buf.getvalue()
 
@@ -841,8 +841,8 @@ class LogPathTest(Base):
         self.assertNotIn(line, self.main_output(FakeExec({"ok": True})))
 
 
-def write_suite(root, name, header):
-    d = os.path.join(root, "suites")
+def write_suite(game_repo, name, header):
+    d = os.path.join(game_repo, "suites")
     with open(os.path.join(d, name + ".lua"), "w") as f:
         f.write(header + "\nreturn function() end\n")
 
@@ -862,7 +862,7 @@ class WorldFilesTest(Base):
                  "stube_data", "areas.dat", "homes", "sbz_ui_home.home", "mod_travelnet.data")
         output = ["fixture_manifest.json", "node_grid_positions.txt", "registry_data.json",
                   "world_grid_nodes.txt", "world_grid_summary.json", "world_reopen_summary.json"]
-        with open(os.path.join(self.root, "game.conf"), "w") as f:
+        with open(os.path.join(self.game_repo, "game.conf"), "w") as f:
             f.write("name = skyblock_zero\n")  # its profile hides sbz_ui_home.home
         res, _ = self.go(FakeExec({"ok": True}, files=dict.fromkeys(state + tuple(output), "x")))
         self.assertEqual(res["world_files"], output)
@@ -879,7 +879,7 @@ class WorldFilesTest(Base):
             with open(os.path.join(start, n), "w") as f:
                 f.write(t)
         files = {"same.json": "a", "changed.json": "new", "fresh.json": "n"}
-        res = dr.run(self.root, "v1", "census", (), 60, self.out, git_fn=FakeGit(),
+        res = dr.run(self.game_repo, "v1", "census", (), 60, self.out, git_fn=FakeGit(),
                      exec_fn=FakeExec({"ok": True}, files=files), env={}, project=self.project, from_world=start)
         self.assertEqual(res["world_files"], ["changed.json", "fresh.json"])
 
@@ -893,22 +893,22 @@ class WorldFilesTest(Base):
 
 class SuiteInfoTest(Base):
     def test_summary_and_needs(self):
-        write_suite(self.root, "fx", "-- Suite fx: build a thing. Second sentence.\n--\n-- More.\n"
+        write_suite(self.game_repo, "fx", "-- Suite fx: build a thing. Second sentence.\n--\n-- More.\n"
                     "-- needs: world-file a.json; run: devkit fixture {ref}\n"
                     "-- needs: setting k_key\n")
-        info = dr.suite_info(os.path.join(self.root, "suites", "fx.lua"))
+        info = dr.suite_info(os.path.join(self.game_repo, "suites", "fx.lua"))
         self.assertEqual(info["summary"], "build a thing")
         self.assertEqual(info["needs"], [("world-file", "a.json", "devkit fixture {ref}"),
                                          ("setting", "k_key", "")])
 
     def test_question_header_and_no_header(self):
-        write_suite(self.root, "q", "-- Suite q (HEAD): which things work? Needs more.")
-        write_suite(self.root, "bare", "local x = 1")
-        self.assertEqual(dr.suite_info(os.path.join(self.root, "suites", "q.lua"))["summary"], "which things work?")
-        self.assertEqual(dr.suite_info(os.path.join(self.root, "suites", "bare.lua")), {"summary": "", "needs": []})
+        write_suite(self.game_repo, "q", "-- Suite q (HEAD): which things work? Needs more.")
+        write_suite(self.game_repo, "bare", "local x = 1")
+        self.assertEqual(dr.suite_info(os.path.join(self.game_repo, "suites", "q.lua"))["summary"], "which things work?")
+        self.assertEqual(dr.suite_info(os.path.join(self.game_repo, "suites", "bare.lua")), {"summary": "", "needs": []})
 
     def test_real_suites_declare_their_inputs(self):
-        found = dr.suite_dirs(paths.load(root=TOOLS))
+        found = dr.suite_dirs(paths.load(game_repo=TOOLS))
         visual = os.path.join(TOOLS, "games", "skyblock_zero", "util_headless", "suites", "visual.lua")
         self.assertTrue(dr.suite_info(visual)["needs"])
         for name in ("fixture_build", "fixture_verify", "load", "world_reopen"):
@@ -923,8 +923,8 @@ class SuiteInfoTest(Base):
         for name in ("from_path", "fx"):
             with open(os.path.join(extra, name + ".lua"), "w", encoding="utf-8") as f:
                 f.write("return true\n")
-        write_suite(self.root, "fx", "-- Suite fx: the project's.")
-        write_suite(self.root, "fixture_data", "return {}")
+        write_suite(self.game_repo, "fx", "-- Suite fx: the project's.")
+        write_suite(self.game_repo, "fixture_data", "return {}")
         found = dr.suite_dirs(self.project, {"DEVKIT_SUITES_PATH": extra})
         self.assertEqual(found["from_path"], extra)
         self.assertEqual(found["fx"], self.project.headless_suites)
@@ -935,16 +935,16 @@ class SuiteInfoTest(Base):
         for name in ("world_grid", "world_reopen", "devkit_probe"):
             self.assertEqual(found[name], dr.DEVKIT_SUITES, name)
 
-    def listing(self, argv, root=None, project=None):
+    def listing(self, argv, game_repo=None, project=None):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            self.assertEqual(dr.suites_main(argv, root=root or self.root,
+            self.assertEqual(dr.suites_main(argv, game_repo=game_repo or self.game_repo,
                                             project=project or self.project), 0)
         return buf.getvalue()
 
     def test_suites_command_hides_world_file_needs(self):
-        write_suite(self.root, "fx", "-- Suite fx: build a thing.\n-- needs: world-file a.json")
-        write_suite(self.root, "st", "-- Suite st: x.\n-- needs: setting k_key")
+        write_suite(self.game_repo, "fx", "-- Suite fx: build a thing.\n-- needs: world-file a.json")
+        write_suite(self.game_repo, "st", "-- Suite st: x.\n-- needs: setting k_key")
         out = self.listing([])
         self.assertNotIn("fx", out)
         self.assertNotIn("a.json", out)
@@ -954,10 +954,10 @@ class SuiteInfoTest(Base):
         self.assertIn("needs: a.json in --from-world DIR", out)
         with contextlib.redirect_stderr(io.StringIO()):
             for argv in (["x"], ["--all", "x"]):
-                self.assertEqual(dr.suites_main(argv, root=self.root), dr.EXIT["usage"])
+                self.assertEqual(dr.suites_main(argv, game_repo=self.game_repo), dr.EXIT["usage"])
 
     def test_real_suites_hidden_by_default(self):
-        project = paths.Project(self.root, None, {"headless_suites": "none"})
+        project = paths.Project(self.game_repo, None, {"headless_suites": "none"})
 
         def names(argv):
             return {ln.split()[0] for ln in self.listing(argv, project=project).splitlines()
@@ -969,13 +969,13 @@ class SuiteInfoTest(Base):
                           "boot_ported", "migrate_status"})
 
     def test_run_accepts_a_hidden_suite(self):
-        write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: world-file a.json")
-        start = os.path.join(self.root, "start")
+        write_suite(self.game_repo, "fx", "-- Suite fx: x.\n-- needs: world-file a.json")
+        start = os.path.join(self.game_repo, "start")
         os.makedirs(start)
         for name in ("world.mt", "a.json"):
             open(os.path.join(start, name), "w").close()
         ex = FakeExec()
-        dr.run(self.root, "v1", "fx", git_fn=FakeGit(), exec_fn=ex, out_dir=self.out,
+        dr.run(self.game_repo, "v1", "fx", git_fn=FakeGit(), exec_fn=ex, out_dir=self.out,
                env={}, project=self.project, from_world=start)
         self.assertIn("fx", ex.cmd)
 
@@ -983,12 +983,12 @@ class SuiteInfoTest(Base):
 class ModNeedsTest(Base):
     def setUp(self):
         super().setUp()
-        write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: mod helper")
+        write_suite(self.game_repo, "fx", "-- Suite fx: x.\n-- needs: mod helper")
 
     def listed(self, *argv):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            dr.suites_main(list(argv), root=self.root, project=self.project)
+            dr.suites_main(list(argv), game_repo=self.game_repo, project=self.project)
         return [ln.split()[0] for ln in buf.getvalue().splitlines() if not ln.startswith(" ")]
 
     def test_suites_hidden_without_the_mod(self):
@@ -996,7 +996,7 @@ class ModNeedsTest(Base):
         self.assertIn("fx", self.listed("--all"))
 
     def test_suites_listed_with_the_mod(self):
-        mod = os.path.join(self.root, "mods", "pack", "helper")
+        mod = os.path.join(self.game_repo, "mods", "pack", "helper")
         os.makedirs(mod)
         open(os.path.join(mod, "init.lua"), "w").close()
         self.assertIn("fx", self.listed())
@@ -1009,7 +1009,7 @@ class ModNeedsTest(Base):
 class NeedsTest(Base):
     def setUp(self):
         super().setUp()
-        write_suite(self.root, "fx", "-- Suite fx: x.\n-- needs: world-file a.json; run: devkit fixture {ref}\n"
+        write_suite(self.game_repo, "fx", "-- Suite fx: x.\n-- needs: world-file a.json; run: devkit fixture {ref}\n"
                     "-- needs: setting my_key; run: set my_key for {ref}")
 
     def test_unmet_fails_before_any_git_call(self):
@@ -1024,7 +1024,7 @@ class NeedsTest(Base):
     def test_main_exit_64_prints_command(self):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
-            code = dr.main(["v1", "fx"], root=self.root, env={}, project=self.project)
+            code = dr.main(["v1", "fx"], game_repo=self.game_repo, env={}, project=self.project)
         self.assertEqual(code, dr.EXIT["usage"])
         self.assertIn("supply it: devkit fixture v1", err.getvalue())
 
@@ -1032,21 +1032,21 @@ class NeedsTest(Base):
         start = os.path.join(self.tmp.name, "w")
         os.makedirs(start)
         with self.assertRaisesRegex(dr.UsageError, "no a.json in"):
-            dr.check_needs("fx", os.path.join(self.root, "suites", "fx.lua"), "v1", start, {})
+            dr.check_needs("fx", os.path.join(self.game_repo, "suites", "fx.lua"), "v1", start, {})
 
     def test_met_needs_pass(self):
         start = os.path.join(self.tmp.name, "w")
         os.makedirs(start)
         open(os.path.join(start, "a.json"), "w").close()
         env = {"DEVKIT_HEADLESS_CONF": "x = 1\nmy_key = 2"}
-        dr.check_needs("fx", os.path.join(self.root, "suites", "fx.lua"), "v1", start, env)
+        dr.check_needs("fx", os.path.join(self.game_repo, "suites", "fx.lua"), "v1", start, env)
 
     def test_missing_setting_is_unmet(self):
         start = os.path.join(self.tmp.name, "w")
         os.makedirs(start)
         open(os.path.join(start, "a.json"), "w").close()
         with self.assertRaisesRegex(dr.UsageError, "my_key is not set"):
-            dr.check_needs("fx", os.path.join(self.root, "suites", "fx.lua"), "v1", start, {})
+            dr.check_needs("fx", os.path.join(self.game_repo, "suites", "fx.lua"), "v1", start, {})
 
 
 class KeepWorldTest(unittest.TestCase):

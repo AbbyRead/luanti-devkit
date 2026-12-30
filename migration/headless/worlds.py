@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Legacy worlds for the checks that replay them.
 
-    worlds.py [--root DIR] [--refs A,B | --worlds DIR] [--jobs N] [--budget SEC]
+    worlds.py [--game-repo DIR] [--refs A,B | --worlds DIR] [--jobs N] [--budget SEC]
 
 By default the world of every release (git tags that read as versions, oldest
 first) comes from `devkit fixture`, which builds it inside that release and
@@ -65,19 +65,19 @@ def split_results(data):
     return worlds, skipped, failed
 
 
-def fixture_worlds(root, refs=None, jobs=1, budget=None):
-    """split_results() of `devkit fixture` for REFS (default: every release) of ROOT."""
+def fixture_worlds(game_repo, refs=None, jobs=1, budget=None):
+    """split_results() of `devkit fixture` for REFS (default: every release) of GAME_REPO."""
     if not refs:
-        tags, odd = dumplib.release_tags(root)
+        tags, odd = dumplib.release_tags(game_repo)
         if odd:
             sys.stderr.write("not version tags (ignored): %s\n" % ", ".join(odd))
         if not tags:
-            sys.stderr.write("no release tags in %s: no worlds to replay\n" % root)
+            sys.stderr.write("no release tags in %s: no worlds to replay\n" % game_repo)
             return [], [], []
-    env = runner.runner_env(os.environ, root)
+    env = runner.runner_env(os.environ, game_repo)
     with tempfile.TemporaryDirectory(prefix="migrate_worlds.") as tmp:
         report = os.path.join(tmp, "fixtures.json")
-        cmd = [sys.executable, runner.ENTRY, "--root", root, "fixture",
+        cmd = [sys.executable, runner.ENTRY, "--game-repo", game_repo, "fixture",
                "--json", report, "--jobs", str(jobs)]
         cmd += ["--budget", str(budget)] if budget is not None else []
         cmd += list(refs) if refs else ["--all-tags"]
@@ -91,7 +91,7 @@ def fixture_worlds(root, refs=None, jobs=1, budget=None):
     return split_results(data)
 
 
-def resolve(root, refs=None, folder=None, jobs=None, budget=None):
+def resolve(game_repo, refs=None, folder=None, jobs=None, budget=None):
     """(worlds, skipped, failed) as the options and $MIGRATE_WORLD* ask."""
     refs = refs or os.environ.get("MIGRATE_WORLD_REFS")
     folder = folder or os.environ.get("MIGRATE_WORLDS")
@@ -104,7 +104,7 @@ def resolve(root, refs=None, folder=None, jobs=None, budget=None):
             missing = [(n, "no world in %s" % folder) for n in names if n not in have]
             return [(n, have[n]) for n in names if n in have], [], missing
         return found, [], []
-    return fixture_worlds(root, names, jobs, budget)
+    return fixture_worlds(game_repo, names, jobs, budget)
 
 
 def report(worlds, skipped, failed, out=None):
@@ -118,11 +118,11 @@ def report(worlds, skipped, failed, out=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--root", help="game repo (default: found)")
+    ap.add_argument("--game-repo", "--root", help="game repo (default: found)")
     add_arguments(ap)
     a = ap.parse_args(argv)
     try:
-        worlds, skipped, failed = resolve(paths.resolve_root(a.root), a.refs, a.worlds, a.jobs, a.budget)
+        worlds, skipped, failed = resolve(paths.resolve_game_repo(a.game_repo), a.refs, a.worlds, a.jobs, a.budget)
     except (WorldsError, dumplib.DumpError, OSError, ValueError) as err:
         sys.stderr.write("worlds.py: %s\n" % err)
         return 2

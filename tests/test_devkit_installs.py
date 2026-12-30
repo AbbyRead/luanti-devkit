@@ -42,14 +42,14 @@ class Repo(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.parent = os.path.join(self.tmp.name, "games")
-        self.root = os.path.join(self.parent, "skyblock_zero")
-        os.makedirs(self.root)
-        sh(self.root, "init", "-q")
-        with open(os.path.join(self.root, "game.conf"), "w") as f:
+        self.game_repo = os.path.join(self.parent, "skyblock_zero")
+        os.makedirs(self.game_repo)
+        sh(self.game_repo, "init", "-q")
+        with open(os.path.join(self.game_repo, "game.conf"), "w") as f:
             f.write("title = Skyblock: Zero\nname = skyblock_zero\n")
-        sh(self.root, "add", ".")
-        sh(self.root, "commit", "-q", "-m", "one")
-        sh(self.root, "tag", "v1")
+        sh(self.game_repo, "add", ".")
+        sh(self.game_repo, "commit", "-q", "-m", "one")
+        sh(self.game_repo, "tag", "v1")
 
 
 for name in (rel.INTO_ENV, "LUANTI_ROOT", "LUANTI_USER_PATH", "MINETEST_USER_PATH"):
@@ -76,12 +76,12 @@ class Base(Repo):
     def worktree(self, name):
         """A worktree of v1 in DIR/games, such as an old checkout the user kept."""
         folder = os.path.join(self.into, "games", name)
-        sh(self.root, "worktree", "add", "--detach", folder, "v1")
+        sh(self.game_repo, "worktree", "add", "--detach", folder, "v1")
         return folder
 
     def remove(self, *refs):
         out, err = io.StringIO(), io.StringIO()
-        rc = di.remove(self.root, self.into, refs, out=out, err=err)
+        rc = di.remove(self.game_repo, self.into, refs, out=out, err=err)
         return rc, out.getvalue(), err.getvalue()
 
     def assert_refused(self, text, *kept, ref="v1"):
@@ -103,7 +103,7 @@ class GameOnlyTest(Base):
         with mock.patch.object(rel, "find_server", no_server), \
                 mock.patch.object(rel.dr, "exec_runner", no_server), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = devkit.main(["--root", self.root, "release", "--into", self.into,
+            rc = devkit.main(["--game-repo", self.game_repo, "release", "--into", self.into,
                               "--game-only"] + list(argv))
         return rc, out.getvalue(), err.getvalue()
 
@@ -126,15 +126,15 @@ class GameOnlyTest(Base):
     def test_into_from_the_env_var(self):
         with mock.patch.dict(os.environ, {rel.INTO_ENV: self.into}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(devkit.main(["--root", self.root, "release", "--game-only", "v1"]), 0)
+            self.assertEqual(devkit.main(["--game-repo", self.game_repo, "release", "--game-only", "v1"]), 0)
         self.assertTrue(os.path.isdir(self.game()))
 
     def test_version_is_padded_and_drawn_on_the_icon(self):
-        os.makedirs(os.path.join(self.root, "menu"))
-        open(os.path.join(self.root, "menu", "icon.png"), "w").close()
-        sh(self.root, "add", "menu")
-        sh(self.root, "commit", "-q", "-m", "icon")
-        sh(self.root, "tag", "3")
+        os.makedirs(os.path.join(self.game_repo, "menu"))
+        open(os.path.join(self.game_repo, "menu", "icon.png"), "w").close()
+        sh(self.game_repo, "add", "menu")
+        sh(self.game_repo, "commit", "-q", "-m", "icon")
+        sh(self.game_repo, "tag", "3")
         drawn = []
         with mock.patch.object(rel.devkit_icon, "find_magick", lambda: "magick"), \
                 mock.patch.object(rel.devkit_icon, "stamp", lambda *a: drawn.append(a)):
@@ -143,7 +143,7 @@ class GameOnlyTest(Base):
         self.assertEqual([(a[0], a[2]) for a in drawn], [("magick", "3")])
 
     def test_all_installs_every_tag(self):
-        sh(self.root, "tag", "v2")
+        sh(self.game_repo, "tag", "v2")
         self.assertEqual(self.release("--all")[0], 0)
         self.assertEqual(sorted(os.listdir(self.game(""))), ["sbz_v1", "sbz_v2"])
 
@@ -151,7 +151,7 @@ class GameOnlyTest(Base):
         folder = self.worktree("sbz_v1")
         world = os.path.join(self.into, "worlds", "SBZ_v2")
         os.makedirs(world)
-        sh(self.root, "tag", "v2")
+        sh(self.game_repo, "tag", "v2")
         rc, out, _ = self.release("v1", "v2")
         self.assertEqual(rc, 0)
         self.assertIn("v1: skipped, %s exists" % folder, out)
@@ -160,7 +160,7 @@ class GameOnlyTest(Base):
         self.assertEqual(os.listdir(self.game("")), ["sbz_v1"])
 
     def test_old_unpadded_worktree_is_left_to_the_user(self):
-        sh(self.root, "tag", "3")
+        sh(self.game_repo, "tag", "3")
         folder = self.worktree("sbz_3")
         with mock.patch.object(rel.devkit_icon, "find_magick", lambda: "magick"):
             _, out, _ = self.release("--min-digits", "2", "3")
@@ -259,25 +259,25 @@ class ReleaseTest(Base):
         self.assertFalse(any(os.path.exists(p) for p in install))
 
 
-class RootInUserFolderTest(Base):
-    """ROOT in DIR/games/."""
+class GameRepoInUserFolderTest(Base):
+    """GAME_REPO in DIR/games/."""
 
     def setUp(self):
         super().setUp()
         self.use(self.tmp.name)  # self.parent is <tmp>/games
 
-    def test_release_copy_is_removed_and_root_kept(self):
+    def test_release_copy_is_removed_and_game_repo_kept(self):
         install = self.installed("v1")
         self.assertEqual(self.remove("v1")[0], 0)
         self.assertFalse(any(os.path.exists(p) for p in install))
-        self.assertTrue(os.path.isfile(os.path.join(self.root, "game.conf")))
+        self.assertTrue(os.path.isfile(os.path.join(self.game_repo, "game.conf")))
 
 class CliTest(Base):
     def main(self, *argv, env=None):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.dict(os.environ, env or {}), contextlib.redirect_stdout(out), \
                 contextlib.redirect_stderr(err):
-            rc = devkit.main(["--root", self.root] + list(argv))
+            rc = devkit.main(["--game-repo", self.game_repo] + list(argv))
         return rc, out.getvalue(), err.getvalue()
 
     def test_remove_takes_into_from_flag_or_env(self):

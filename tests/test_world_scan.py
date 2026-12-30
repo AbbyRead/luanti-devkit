@@ -313,19 +313,19 @@ class GitRefsTest(unittest.TestCase):
             out = os.path.join(d, "o")
             buf = io.StringIO()
             with redirect_stdout(buf):
-                ws.main(["--dry-run", "--no-reopen", "--out", out], root=d)
-                ws.main(["--dry-run", "--no-reopen", "--out", out, "HEAD"], root=d)
+                ws.main(["--dry-run", "--no-reopen", "--out", out], game_repo=d)
+                ws.main(["--dry-run", "--no-reopen", "--out", out, "HEAD"], game_repo=d)
             self.assertEqual(buf.getvalue(), "grid 2\ngrid 10\ngrid HEAD\n")
             buf = io.StringIO()
             with redirect_stdout(buf):
-                ws.main(["--dry-run", "--out", out, "--scope", "all", "--settle", "15", "2"], root=d)
+                ws.main(["--dry-run", "--out", out, "--scope", "all", "--settle", "15", "2"], game_repo=d)
             self.assertEqual(buf.getvalue(), "grid 2\nreopen 2 (if grid ok)\n")
             self.assertFalse(os.path.exists(out), "a dry run writes nothing")
 
     def test_bad_settle_is_a_usage_error(self):
         err = io.StringIO()
         with self.assertRaises(SystemExit), redirect_stderr(err):
-            ws.main(["--settle", "31"], root=".")
+            ws.main(["--settle", "31"], game_repo=".")
         self.assertIn("usage: devkit scan", err.getvalue())
         self.assertIn("devkit scan: error:", err.getvalue())
         self.assertNotIn("world_scan", err.getvalue())
@@ -343,7 +343,7 @@ class DryRunTest(unittest.TestCase):
     def listed(self, *argv):
         buf = io.StringIO()
         with redirect_stdout(buf), mock.patch.object(ws, "run_tag") as run_tag:
-            self.assertEqual(ws.main(["--dry-run", "--out", self.out, *argv], root="."), 0)
+            self.assertEqual(ws.main(["--dry-run", "--out", self.out, *argv], game_repo="."), 0)
         run_tag.assert_not_called()
         return buf.getvalue().splitlines()
 
@@ -383,14 +383,14 @@ class DryRunTest(unittest.TestCase):
         listed = [line.replace(" (if grid ok)", "") for line in self.listed("1", "2", "3")]
         ran = []
 
-        def run_tag(root, tag, out, timeout, runner, mode, settle, scope, **kw):
+        def run_tag(game_repo, tag, out, timeout, runner, mode, settle, scope, **kw):
             ran.append("%s %s" % (mode, tag))
             rec = ws.build_record(tag, {"outcome": "ok"}, ws.parse_summary(summary()),
                                   grid_run_id=kw.get("grid_run_id"))
             return rec, ""
 
         with mock.patch.object(ws, "run_tag", run_tag), redirect_stdout(io.StringIO()):
-            self.assertEqual(ws.main(["--out", self.out, "1", "2", "3"], root="."), 0)
+            self.assertEqual(ws.main(["--out", self.out, "1", "2", "3"], game_repo="."), 0)
         self.assertEqual(ran, listed)
         self.assertEqual(self.listed("1", "2", "3"), [])
 
@@ -405,7 +405,7 @@ class RemovedWordTest(unittest.TestCase):
                 err = io.StringIO()
                 with self.subTest(argv=argv), redirect_stderr(err), mock.patch.object(ws, "scan") as scan, \
                         mock.patch.object(ws, "bad_ref_text") as check:
-                    self.assertEqual(ws.main(argv, root="."), 64)
+                    self.assertEqual(ws.main(argv, game_repo="."), 64)
                     self.assertIn("`%s` was removed; use %s" % (word, form), err.getvalue())
                     scan.assert_not_called()
                     check.assert_not_called()
@@ -534,7 +534,7 @@ class ExitCodeTest(unittest.TestCase):
     def call(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            rc = ws.main([*argv, "--out", self.out], root=".")
+            rc = ws.main([*argv, "--out", self.out], game_repo=".")
         return rc, out.getvalue(), err.getvalue()
 
     def test_tool_error_exits_70_after_the_remaining_refs(self):
@@ -543,7 +543,7 @@ class ExitCodeTest(unittest.TestCase):
         for mode in ("grid", "reopen"):
             ran = []
 
-            def run_tag(root, tag, out, timeout, runner, mode, *args, **kw):
+            def run_tag(game_repo, tag, out, timeout, runner, mode, *args, **kw):
                 ran.append((mode, tag))
                 return None, "error: checkout"
 
@@ -560,7 +560,7 @@ class ExitCodeTest(unittest.TestCase):
         old = {t: {"tag": t, "outcome": "ok", "run_id": t, "settle": 9, "scope": "accessible"} for t in ("1", "2")}
         ran = []
 
-        def run_tag(root, tag, out, timeout, runner, mode, *args, **kw):
+        def run_tag(game_repo, tag, out, timeout, runner, mode, *args, **kw):
             ran.append((mode, tag))
             if (mode, tag) == ("grid", "1"):
                 return None, "error: checkout"
@@ -583,7 +583,7 @@ class ExitCodeTest(unittest.TestCase):
         now = [1000.0]
         ran = []
 
-        def run_tag(root, tag, out, timeout, runner, mode, *args, **kw):
+        def run_tag(game_repo, tag, out, timeout, runner, mode, *args, **kw):
             ran.append((mode, tag))
             now[0] += 10
             rec = ws.build_record(tag, {"outcome": "ok"}, ws.parse_summary(summary()),
@@ -617,7 +617,7 @@ class ExitCodeTest(unittest.TestCase):
     def test_interrupt_wins_over_tool_errors(self):
         got = []
 
-        def run_tag(root, tag, *args, **kw):
+        def run_tag(game_repo, tag, *args, **kw):
             if got:
                 os.kill(os.getpid(), ws.signal.SIGINT)
             got.append(tag)
@@ -677,7 +677,7 @@ class UnknownRefTest(unittest.TestCase):
     def call(self, *argv):
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
-            rc = ws.main([*argv], root=self.repo)
+            rc = ws.main([*argv], game_repo=self.repo)
         return rc, out.getvalue(), err.getvalue()
 
     def test_scan_and_dry_run_name_the_unknown_ref_and_exit_64(self):

@@ -38,8 +38,8 @@ DROP_ALIAS = '{ since = 3, swap = { "m:dropped_alias", "m:only_mid", "m:ent_mid"
 class MultiTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
-        self.root = self._tmp.name
-        self.dumps = os.path.join(self.root, "dumps")
+        self.game_repo = self._tmp.name
+        self.dumps = os.path.join(self.game_repo, "dumps")
         os.makedirs(self.dumps)
         self.addCleanup(self._tmp.cleanup)
 
@@ -50,7 +50,7 @@ class MultiTest(unittest.TestCase):
         return path
 
     def manifest(self, body):
-        path = os.path.join(self.root, "mods", "m")
+        path = os.path.join(self.game_repo, "mods", "m")
         os.makedirs(path, exist_ok=True)
         with open(os.path.join(path, "migrations.lua"), "w") as f:
             f.write("return { schema = 2, migrations = { %s } }\n" % body)
@@ -58,7 +58,7 @@ class MultiTest(unittest.TestCase):
     def run_diff(self, *args):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = registry_diff.main([*args, "--root", self.root])
+            code = registry_diff.main([*args, "--game-repo", self.game_repo])
         return code, buf.getvalue()
 
     def history(self, lost_all=True):

@@ -60,7 +60,7 @@ class FixtureShTest(unittest.TestCase):
 
     def fixture(self, fail=""):
         env = dict(os.environ, LUANTI_BIN=self.fake, FAKE_FAIL=fail, TMPDIR=self.tmp,
-                   DEVKIT_ROOT=self.game, DEVKIT_FIXTURE_NAMES=write(os.path.join(self.tmp, "n.json"), "{}"))
+                   DEVKIT_GAME_REPO=self.game, DEVKIT_FIXTURE_NAMES=write(os.path.join(self.tmp, "n.json"), "{}"))
         p = subprocess.run([df.FIXTURE_SH, "v1", self.game, os.path.join(self.tmp, "out")], env=env,
                            capture_output=True, text=True, timeout=120)
         return p.returncode, p.stdout + p.stderr
@@ -83,7 +83,7 @@ class RecordedPassTest(unittest.TestCase):
 
     def test_rules_change_the_cache_key(self):
         with tempfile.TemporaryDirectory() as d:
-            project = paths.load(root=d)
+            project = paths.load(game_repo=d)
             before = df.suite_hash(project, {})
             self.addCleanup(setattr, ro, "RULES", ro.RULES)
             df.dr.run_outcome.RULES = ro.RULES + 1

@@ -549,17 +549,17 @@ def main(argv=None):
                     help="keep the given order instead of sorting by label (also kept when a label is not a version)")
     ap.add_argument("--strict-desc", action="store_true", help="count the appended mod-label line as a description change")
     manifest.add_manifest_args(ap)
-    ap.add_argument("--root", default=None, help="repo root holding mods/ (default: .)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo holding mods/ (default: .)")
     ap.add_argument("--max-changed", type=int, default=200, metavar="N", help="cap the changed list (0 = no cap, default 200)")
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
 
     dumps, why = load_all(args.dumps, args.keep_order)
     if len(dumps) < 2:
         fail("need at least two dumps (or a directory holding them), got %d" % len(dumps))
     entries = []
-    if not args.no_manifests and os.path.isdir(os.path.join(args.root, "mods")):
-        entries = bake.with_managed(args.root, manifest.active(manifest.find_manifests(args.root), args.gates_on))
+    if not args.no_manifests and os.path.isdir(os.path.join(args.game_repo, "mods")):
+        entries = bake.with_managed(args.game_repo, manifest.active(manifest.find_manifests(args.game_repo), args.gates_on))
 
     n = len(dumps)
     plan = pair_plan(n, args.pairs)

@@ -109,7 +109,7 @@ class IndexTest(Base):
     def index(self, *args):
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
-            code = ws.main(["index", "--out", self.out, *args], root=self.game)
+            code = ws.main(["index", "--out", self.out, *args], game_repo=self.game)
         return code, buf.getvalue()
 
     def test_markdown(self):
@@ -192,7 +192,7 @@ class MatchEngineTest(Base):
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             argv = list(args)
             at = 1 if argv[:1] == ["index"] else 0
-            code = ws.main(argv[:at] + ["--out", self.out] + argv[at:], root=self.game)
+            code = ws.main(argv[:at] + ["--out", self.out] + argv[at:], game_repo=self.game)
         return code, buf.getvalue()
 
     def test_no_build_prints_the_command(self):

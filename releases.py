@@ -56,14 +56,14 @@ def split(tags, tag_format="", game=""):
     return good, sorted(set(tags) - set(good))
 
 
-def release_tags(root):
-    """split() of ROOT's git tags; raise OSError when git cannot list them."""
-    proc = subprocess.run(["git", "-C", root, "tag"], capture_output=True, text=True, check=False)
+def release_tags(game_repo):
+    """split() of GAME_REPO's git tags; raise OSError when git cannot list them."""
+    proc = subprocess.run(["git", "-C", game_repo, "tag"], capture_output=True, text=True, check=False)
     if proc.returncode != 0:
-        raise OSError("git tag failed in %s: %s" % (root, proc.stderr.strip()))
+        raise OSError("git tag failed in %s: %s" % (game_repo, proc.stderr.strip()))
     import devkit_profile  # here, as devkit_profile imports this module
 
-    profile = devkit_profile.load(root)
+    profile = devkit_profile.load(game_repo)
     return split(proc.stdout.split(), profile.tag_format, profile.name)
 
 

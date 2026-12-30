@@ -79,7 +79,7 @@ class ScanSignalTest(unittest.TestCase):
         write(fake, FAKE_SERVER, 0o755)
         self.env = dict(os.environ, LUANTI_BIN=fake, FAKE_PIDS=self.pids, TMPDIR=self.work,
                         PYTHON=sys.executable, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
-        for key in ("DEVKIT_ROOT", "DEVKIT_PROJECT", "DEVKIT_HEADLESS_CONF", "DEVKIT_HEADLESS_PORT"):
+        for key in ("DEVKIT_GAME_REPO", "DEVKIT_ROOT", "DEVKIT_PROJECT", "DEVKIT_HEADLESS_CONF", "DEVKIT_HEADLESS_PORT"):
             self.env.pop(key, None)
         self.git("init", "-q")
         self.git("add", "-A")
@@ -234,7 +234,7 @@ class CleanupTest(unittest.TestCase):
     def test_signal_during_removal_is_held_until_prune(self):
         calls = []
 
-        def git(root, *argv):
+        def git(game_repo, *argv):
             calls.append(argv[1])
             if argv[1] == "remove":
                 os.kill(os.getpid(), signal.SIGINT)

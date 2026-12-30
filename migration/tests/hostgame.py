@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 import devroot  # noqa: F401,E402
 import paths  # noqa: E402
 
-ROOT = paths.find_root() or HERE
-PRESENT = os.path.isfile(os.path.join(ROOT, "mods", "sbz_base", "init.lua"))
+GAME_REPO = paths.find_game_repo() or HERE
+PRESENT = os.path.isfile(os.path.join(GAME_REPO, "mods", "sbz_base", "init.lua"))
 REASON = "needs the Skyblock Zero game files"
 needs_host = unittest.skipUnless(PRESENT, REASON)

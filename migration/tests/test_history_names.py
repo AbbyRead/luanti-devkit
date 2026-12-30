@@ -58,7 +58,7 @@ class HistoryNames(unittest.TestCase):
 
     def run_script(self, *extra):
         res = subprocess.run(
-            [sys.executable, SCRIPT, "--dumps", self.dumps, "--root", self.tmp.name, *extra],
+            [sys.executable, SCRIPT, "--dumps", self.dumps, "--game-repo", self.tmp.name, *extra],
             capture_output=True,
             text=True,
         )

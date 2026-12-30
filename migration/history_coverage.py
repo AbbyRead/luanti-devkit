@@ -21,7 +21,7 @@ import repostamp  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = paths.load()
-REPO = PROJ.root
+REPO = PROJ.game_repo
 OUT = os.path.join(PROJ.reports, "history_coverage.md")
 SCHEMA = 2
 

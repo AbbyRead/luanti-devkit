@@ -2,7 +2,7 @@
 """Read and lint migrate manifests (mods/*/migrations.lua), no game needed.
 
 Library use (the other scripts import this):
-  find_manifests(root)          -> [Manifest]       every migrations.lua under root/mods
+  find_manifests(game_repo)     -> [Manifest]       every migrations.lua under game_repo/mods
   active(manifests, gates_on)   -> [Entry]          entries that register when the game runs
   declared_items(entries)       -> {old name: Entry}
   declared_entities(entries)    -> {old name: Entry}
@@ -899,15 +899,15 @@ def skip_dirs(dirpath, dirs, extra=()):
     return sorted(d for d in dirs if d not in drop)
 
 
-def find_manifests(root):
-    """Load every mods/**/migrations.lua under root, sorted by mod name."""
+def find_manifests(game_repo):
+    """Load every mods/**/migrations.lua under game_repo, sorted by mod name."""
     out = []
-    base = os.path.join(root, "mods")
+    base = os.path.join(game_repo, "mods")
     for dirpath, dirs, files in os.walk(base):
         dirs[:] = skip_dirs(dirpath, dirs)
         if "migrations.lua" not in files:
             continue
-        rel = os.path.relpath(os.path.join(dirpath, "migrations.lua"), root).replace(os.sep, "/")
+        rel = os.path.relpath(os.path.join(dirpath, "migrations.lua"), game_repo).replace(os.sep, "/")
         try:
             with open(os.path.join(dirpath, "migrations.lua"), encoding="utf-8") as f:
                 text = f.read()
@@ -1029,9 +1029,9 @@ def add_manifest_args(ap):
 # ---------------------------------------------------------------- lint
 
 
-def converter_ids(root, mod_source):
+def converter_ids(game_repo, mod_source):
     """Ids defined in the mod's migrations_code.lua (text scan, not a Lua parser)."""
-    path = os.path.join(root, os.path.dirname(mod_source), "migrations_code.lua")
+    path = os.path.join(game_repo, os.path.dirname(mod_source), "migrations_code.lua")
     try:
         with open(path, encoding="utf-8") as f:
             text = re.sub(r"--[^\n]*", "", f.read())
@@ -1062,7 +1062,7 @@ def dump_names(dump):
     return items, ents
 
 
-def lint(manifests, root, version=None, old_dumps=(), new_dump=None):
+def lint(manifests, game_repo, version=None, old_dumps=(), new_dump=None):
     """Return [(level, where, code, message)]. Mirrors the load-time checks that need no engine."""
     out = []
 
@@ -1118,7 +1118,7 @@ def lint(manifests, root, version=None, old_dumps=(), new_dump=None):
                 if other is not None and other is not e:
                     add("error", e.where(), "chain", "%s: target entity '%s' is replaced by %s" % (e.label, e.to(), other.label))
         if e.get("convert"):
-            ids = converter_ids(root, e.source)
+            ids = converter_ids(game_repo, e.source)
             if ids is None:
                 add("error", e.where(), "converter_missing", "%s: converter '%s' but %s has no migrations_code.lua" % (e.label, e.get("convert"), os.path.dirname(e.source)))
             elif e.get("convert") not in ids:
@@ -1158,7 +1158,7 @@ def lint(manifests, root, version=None, old_dumps=(), new_dump=None):
             for n in e.froms():
                 if n not in pool:
                     add("warning", e.where(), "from_unseen", "%s: '%s' is in none of the old dumps (registered or aliased)" % (e.label, n))
-    out += inert_by_gate(manifests, root, new_dump)
+    out += inert_by_gate(manifests, game_repo, new_dump)
     out += wrong_home(manifests)
     return out
 
@@ -1167,14 +1167,14 @@ ENTITY_CALL = re.compile(r"""(?:core|minetest)\s*\.\s*register_entity\s*\(\s*(?:
 STR_CONST = re.compile(r"""\b([A-Za-z_]\w*)\s*=\s*(["'])(.*?)\2""")
 
 
-def literal_alias_names(root):
+def literal_alias_names(game_repo):
     """Names covered by hand-written code under mods/.
 
     Old names of literal register_alias calls, plus entity names passed to
     register_entity as a literal or as a same-file string constant.
     """
     out = set()
-    for dirpath, dirs, files in os.walk(os.path.join(root, "mods")):
+    for dirpath, dirs, files in os.walk(os.path.join(game_repo, "mods")):
         dirs[:] = skip_dirs(dirpath, dirs, ("spec",))
         for f in files:
             if f.endswith(".lua") and f != "migrations.lua":
@@ -1217,7 +1217,7 @@ def wrong_home(manifests):
     return out
 
 
-def inert_by_gate(manifests, root, new_dump=None):
+def inert_by_gate(manifests, game_repo, new_dump=None):
     """Warn for `from` names declared only in gated manifests.
 
     With the gate off (the default) such an entry registers nothing. A name
@@ -1234,7 +1234,7 @@ def inert_by_gate(manifests, root, new_dump=None):
         covered.update(e.dropped())
         covered.update(adopted_names([e], "stub"))
         covered.update(adopted_names([e], "lbm"))
-    covered |= literal_alias_names(root)
+    covered |= literal_alias_names(game_repo)
     live = set()
     if new_dump is not None:
         items, ents = dump_names(new_dump)
@@ -1252,7 +1252,7 @@ def inert_by_gate(manifests, root, new_dump=None):
     return out
 
 
-def render(manifests, findings, root, gates_on):
+def render(manifests, findings, game_repo, gates_on):
     entries = [e for m in manifests for e in m.entries]
     by_kind = {}
     for e in entries:
@@ -1358,9 +1358,9 @@ def strip_lua_comments(text):
     return "".join(out)
 
 
-def find_mod_dir(root, mod):
+def find_mod_dir(game_repo, mod):
     """mods/**/MOD that looks like a mod (has mod.conf or init.lua), or None."""
-    for dirpath, dirs, files in os.walk(os.path.join(root, "mods")):
+    for dirpath, dirs, files in os.walk(os.path.join(game_repo, "mods")):
         dirs[:] = skip_dirs(dirpath, dirs)
         if os.path.basename(dirpath) == mod and ("mod.conf" in files or "init.lua" in files):
             return dirpath
@@ -1380,12 +1380,12 @@ def mod_sources(moddir):
     return out
 
 
-def literal_aliases(moddir, root):
+def literal_aliases(moddir, game_repo):
     """Literal register_alias calls: [(old, new, 'file:line')] in source order."""
     out = []
     for path, text in mod_sources(moddir):
         code = strip_lua_comments(text)
-        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        rel = os.path.relpath(path, game_repo).replace(os.sep, "/")
         for m in ALIAS_CALL.finditer(code):
             line = code.count("\n", 0, m.start()) + 1
             out.append((m.group(2).lstrip(":"), m.group(4).lstrip(":"), "%s:%d" % (rel, line)))
@@ -1425,7 +1425,7 @@ def _lua_names(names, indent):
     return "{\n" + "".join("%s%s,\n" % (pad, _lua_str(n)) for n in names) + " " * indent + "}"
 
 
-def import_mod(root, mod, dump, snaps):
+def import_mod(game_repo, mod, dump, snaps):
     """Draft manifest text for MOD. Returns (text, counts).
 
     dump: the newest full registry dump (dict). snaps: history_names.Snapshot list,
@@ -1439,9 +1439,9 @@ def import_mod(root, mod, dump, snaps):
     Entities of MOD registered under another mod's namespace and the mod's own LBMs
     become `adopt` entries.
     """
-    moddir = find_mod_dir(root, mod)
+    moddir = find_mod_dir(game_repo, mod)
     if moddir is None:
-        raise ValueError("no mod directory named '%s' under %s/mods" % (mod, root))
+        raise ValueError("no mod directory named '%s' under %s/mods" % (mod, game_repo))
     nodes = set(dump.get("nodes", {}))
     items, ents = dump_names(dump)
     aliases = {k: v for k, v in dump.get("aliases", {}).items() if isinstance(k, str) and isinstance(v, str)}
@@ -1452,7 +1452,7 @@ def import_mod(root, mod, dump, snaps):
     head_version = dump.get("meta", {}).get("game_version")
 
     source = {}  # old -> where it was found
-    for old, new, where in literal_aliases(moddir, root):
+    for old, new, where in literal_aliases(moddir, game_repo):
         if NAME_PAT.match(old):
             source.setdefault(old, ("literal", where, new))
     for old, new in aliases.items():
@@ -1502,14 +1502,14 @@ def import_mod(root, mod, dump, snaps):
     adopts, undeclarable = [], []
     for name in sorted(n for n, d in dump.get("entities", {}).items() if d.get("modname") == mod and n.split(":")[0] != mod and not n.startswith("__")):
         since = label_since(next((s.label for s in snaps if s.entities.get(name) == mod), "HEAD"), head_version)
-        adopts.append(("stub", name, since, _impl_for(moddir, root, name)))
+        adopts.append(("stub", name, since, _impl_for(moddir, game_repo, name)))
     for lbm in dump.get("lbms", []):
         name = lbm.get("name", "").lstrip(":")
         if lbm.get("modname") != mod or name.startswith("migrate:"):
             continue
         since = label_since(next((s.label for s in snaps if s.full and any(l.get("name", "").lstrip(":") == name for l in s.lbms)), "HEAD"), head_version)
         if NAME_PAT.match(name):
-            adopts.append(("lbm", name, since, _impl_for(moddir, root, name)))
+            adopts.append(("lbm", name, since, _impl_for(moddir, game_repo, name)))
         else:
             undeclarable.append(name)
     for outcome, name, since, impl in adopts:
@@ -1557,9 +1557,9 @@ def import_mod(root, mod, dump, snaps):
     return text, counts
 
 
-def _impl_for(moddir, root, name):
+def _impl_for(moddir, game_repo, name):
     """First file of the mod that mentions the name as a literal, relative to mods/."""
-    mods_dir = os.path.join(root, "mods")
+    mods_dir = os.path.join(game_repo, "mods")
     for path, text in mod_sources(moddir):
         if name in text:
             return os.path.relpath(path, mods_dir).replace(os.sep, "/")
@@ -1688,7 +1688,7 @@ def main(argv=None):
         "Markdown on stdout; exit 1 on findings.",
         epilog="example: devkit migration manifest --old <dumps>/registry_OLD.json --new <dumps>/registry_HEAD.json",
     )
-    ap.add_argument("--root", default=None, help="repo root holding mods/ (default: .)")
+    ap.add_argument("--game-repo", "--root", default=None, help="game repo holding mods/ (default: .)")
     ap.add_argument("--version", type=int, help="current game version (adapter version()); entries with a newer `since` are errors")
     ap.add_argument("--old", action="append", default=[], metavar="DUMP", help="older dump; each `from` should appear in one (repeatable)")
     ap.add_argument("--new", metavar="DUMP", help="newest dump; targets must be registered in it (--import: the dump to read)")
@@ -1700,7 +1700,7 @@ def main(argv=None):
     ap.add_argument("--out", metavar="FILE", help="write the --scaffold or --import text here instead of stdout")
     ap.add_argument("--force", action="store_true", help="let --out overwrite a file")
     args = ap.parse_args(argv)
-    args.root = paths.resolve_root(args.root)
+    args.game_repo = paths.resolve_game_repo(args.game_repo)
     if args.scaffold:
         text = scaffold()
         if args.out:
@@ -1708,16 +1708,16 @@ def main(argv=None):
         else:
             sys.stdout.write(text)
         return 0
-    if not os.path.isdir(os.path.join(args.root, "mods")):
-        sys.exit("manifest: no mods/ directory under %s (run from the repo root or use --root)" % args.root)
+    if not os.path.isdir(os.path.join(args.game_repo, "mods")):
+        sys.exit("manifest: no mods/ directory under %s (run from the game repo or use --game-repo)" % args.game_repo)
     if args.import_mod:
         import history_names  # late: it imports this module
 
-        dumps = args.dumps or paths.load(root=args.root).dumps
+        dumps = args.dumps or paths.load(game_repo=args.game_repo).dumps
         snaps = history_names.load_snapshots(dumps)
         dump = load_dump(args.new or os.path.join(dumps, "registry_HEAD.json"))
         try:
-            text, c = import_mod(args.root, args.import_mod, dump, snaps)
+            text, c = import_mod(args.game_repo, args.import_mod, dump, snaps)
         except ValueError as err:
             sys.exit("manifest: %s" % err)
         if args.out:
@@ -1729,9 +1729,9 @@ def main(argv=None):
             % (args.import_mod, c["renames"], c["literal"], c["dump"], c["entries"] - c["adopt"], c["unresolved"], c["flattened"], c["adopt"], c["undeclarable"])
         )
         return 0
-    manifests = find_manifests(args.root)
+    manifests = find_manifests(args.game_repo)
     if args.ledger:
-        proj = paths.load(root=args.root)
+        proj = paths.load(game_repo=args.game_repo)
         path = proj.lbm_ledger
         label = proj.rel(path)
         bad = [m for m in manifests if m.errors]
@@ -1741,16 +1741,16 @@ def main(argv=None):
         if args.ledger == "write":
             import bake  # late: it imports this module
 
-            added = ledger_write(manifests, path, bake.lbm_hashes(args.root, manifests))
+            added = ledger_write(manifests, path, bake.lbm_hashes(args.game_repo, manifests))
             sys.stdout.write("Ledger: %s written, %d names added.\n" % (label, len(added)))
             return 0
         import bake  # late: it imports this module
 
-        code, text = ledger_check(manifests, path, label, bake.lbm_hashes(args.root, manifests))
+        code, text = ledger_check(manifests, path, label, bake.lbm_hashes(args.game_repo, manifests))
         (sys.stderr if code == 2 else sys.stdout).write(text)
         return code
-    findings = lint(manifests, args.root, args.version, [load_dump(p) for p in args.old], load_dump(args.new) if args.new else None)
-    sys.stdout.write(render(manifests, findings, args.root, args.gates_on))
+    findings = lint(manifests, args.game_repo, args.version, [load_dump(p) for p in args.old], load_dump(args.new) if args.new else None)
+    sys.stdout.write(render(manifests, findings, args.game_repo, args.gates_on))
     return 1 if any(f[0] == "error" for f in findings) else 0
 
 

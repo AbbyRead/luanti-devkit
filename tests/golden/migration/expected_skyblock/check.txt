@@ -39,7 +39,7 @@ exit 1
     ## Names with no references (after ignores) (11)
     
     `sbz_logic_devices:builder`, `sbz_logic_devices:formspec_screen`, `sbz_logic_devices:gpu`, `sbz_logic_devices:hologram_projector`, `sbz_logic_devices:luanium_attractor`, `sbz_logic_devices:memcontroller`, `sbz_logic_devices:noteblock`, `sbz_logic_devices:object_detector`, `sbz_power:reactor_core`, `sbz_power:switch_private`, `sbz_power:switch_public`
-  rerun: devkit --root <ROOT> migration lint leftovers
+  rerun: devkit --game-repo <GAME_REPO> migration lint leftovers
 [13/14] converters         ok       Findings: 0 errors, 0 warnings.
 [14/14] compat             FINDINGS Summary: LBMs 156 (every load 12, once 144), flagged 120 | stub/legacy entities 12, flagged 10 | join sweeps 4, not repeatable 0 | LBM renames 1, LBMs removed 8, LBMs re-added 3 | migrate checks flagged 0
     
@@ -67,5 +67,5 @@ exit 1
     - `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
     - Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
     - Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
-  rerun: devkit --root <ROOT> migration lint compat
+  rerun: devkit --game-repo <GAME_REPO> migration lint compat
 Result: 2 with findings, 0 failed to run, 0 skipped.

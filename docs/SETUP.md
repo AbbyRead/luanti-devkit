@@ -27,7 +27,7 @@ prints the binary and mode on stderr. Client builds are untested here.
 
 # Luanti Folder
 
-`LUANTI_ROOT` is your Luanti install or user data folder. It is not ROOT, the
+`LUANTI_ROOT` is your Luanti install or user data folder. It is not GAME_REPO, the
 game repo under test. Set it for a run-in-place build (the unpacked folder, with
 `bin/`, `games/` and `worlds/`) or for data kept somewhere unusual:
 
@@ -63,26 +63,29 @@ Expected:
 
 The engine version is that of your binary. No window should appear.
 
-# Choosing the Game (ROOT)
+# Choosing the Game (GAME_REPO)
 
-ROOT is the game repo under test. The first of these wins:
+GAME_REPO is the game repo under test. The first of these wins:
 
-1. `--root DIR` or `--root=DIR`, anywhere before a `--`
-   (`devkit scan --dry-run --root DIR`).
-2. `$DEVKIT_ROOT`.
+1. `--game-repo DIR` or `--game-repo=DIR`, anywhere before a `--`
+   (`devkit scan --dry-run --game-repo DIR`).
+2. `$DEVKIT_GAME_REPO`.
 3. The folder of `$DEVKIT_PROJECT`.
 4. A search upward from the current folder: any folder with
    `devkit_project.json` wins, else the nearest one with `mods/` and `.git`.
    Then the same search from the devkit folder, then the current folder.
 
-A ROOT named by 1 or 2 must be a git repo. Relative output paths stay relative
+The old names `--root` and `$DEVKIT_ROOT` still work. When both variables are
+set, `$DEVKIT_GAME_REPO` wins. devkit sets both for the processes it starts.
+
+A GAME_REPO named by 1 or 2 must be a git repo. Relative output paths stay relative
 to where you run the command.
 
-    ./devkit --root ~/games/my_game run HEAD boot
+    ./devkit --game-repo ~/games/my_game run HEAD boot
 
 # Project Files
 
-All are optional. Paths are relative to ROOT:
+All are optional. Paths are relative to GAME_REPO:
 
 | `devkit_project.json` key | Default name | Used for |
 | --- | --- | --- |
