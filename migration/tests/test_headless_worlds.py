@@ -10,12 +10,14 @@ INJECTED = ("suites_extra", "dump.lua", "node_grid.lua", "adapter.lua")
 
 
 def project_path(key):
+    # Fail on a broken lookup: a skip would hide it.
     out = subprocess.run(
-        [sys.executable, os.path.join(TOOLS, "paths.py"), "--get", key],
+        [sys.executable, os.path.join(os.path.dirname(TOOLS), "paths.py"), "--get", key],
         capture_output=True,
         text=True,
+        check=True,
     )
-    return out.stdout.strip() if out.returncode == 0 else None
+    return out.stdout.strip()
 
 
 class HeadlessWorldsTest(unittest.TestCase):

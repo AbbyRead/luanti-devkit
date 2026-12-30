@@ -31,6 +31,10 @@ class T15(unittest.TestCase):
         shutil.copy(os.path.join(FIX, "bake_converter_code.lua"), os.path.join(self.mod, "migrations_code.lua"))
         self.dest = os.path.join(self.root, "mods", "legacy_content")
 
+    def read_code(self):
+        with open(os.path.join(self.mod, "migrations_code.lua"), encoding="utf-8") as f:
+            return f.read()
+
     def bake(self, **kw):
         return bake.bake(self.root, self.dest, 50, **kw)
 
@@ -50,7 +54,7 @@ class T15(unittest.TestCase):
 
     def test_converter_file_is_verbatim_after_header(self):
         files = self.bake()
-        src = open(os.path.join(self.mod, "migrations_code.lua"), encoding="utf-8").read()
+        src = self.read_code()
         self.assertTrue(files["converters/c.lua"].startswith(bake.HEADER))
         self.assertTrue(files["converters/c.lua"].endswith(src))
 
@@ -63,13 +67,13 @@ class T15(unittest.TestCase):
 
     def test_changed_converter_is_stale_and_named(self):
         self.bake()
-        self.write_code(open(os.path.join(self.mod, "migrations_code.lua")).read().replace("return staticdata end", "return staticdata .. 'x' end"))
+        self.write_code(self.read_code().replace("return staticdata end", "return staticdata .. 'x' end"))
         why = " ".join(bake.staleness(self.root))
         self.assertIn("source_hash differs", why)
         self.assertIn("changed converters: c/fix_data", why)
 
     def test_only_used_converters_in_marker(self):
-        self.write_code(open(os.path.join(self.mod, "migrations_code.lua")).read().replace("\n}", "\n    unused = function() return nil end,\n}"))
+        self.write_code(self.read_code().replace("\n}", "\n    unused = function() return nil end,\n}"))
         self.bake()
         self.assertEqual(list(bake.read(self.root).marker["converters"]), ["c/fix_data"])
 
@@ -160,8 +164,10 @@ class AsteroidTypes(unittest.TestCase):
 
     def test_converter_types_match_asteroid_types(self):
         base = os.path.join(hostgame.ROOT, "mods", "sbz_asteroids")
-        types = open(os.path.join(base, "asteroid_types.lua"), encoding="utf-8").read()
-        code = open(os.path.join(base, "migrations_code.lua"), encoding="utf-8").read()
+        with open(os.path.join(base, "asteroid_types.lua"), encoding="utf-8") as f:
+            types = f.read()
+        with open(os.path.join(base, "migrations_code.lua"), encoding="utf-8") as f:
+            code = f.read()
         head = types.split("-- Keep track", 1)[0]
         want = set(re.findall(r"^    (\w+) = \{", head, re.M))
         block = code.split("local ASTEROID_TYPES = {", 1)[1].split("}", 1)[0]

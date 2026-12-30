@@ -214,10 +214,7 @@ class DroppedTest(unittest.TestCase):
 
     @hostgame.needs_host
     def test_real_declarations(self):
-        root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-        if not os.path.isdir(os.path.join(root, "mods", "migrate")):
-            self.skipTest("not inside the game repo")
-        entries = manifest.active(manifest.find_manifests(root))
+        entries = manifest.active(manifest.find_manifests(hostgame.ROOT))
         names = manifest.dropped_names(entries)
         want = ["screwdriver:screwdriver%d" % i for i in range(1, 5)]
         want += ["voxelmodel:table", "voxelmodel:voxel", "voxelmodel:cat", "sbz_power:interactor", "sbz_logic_devices:hologram"]

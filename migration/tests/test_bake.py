@@ -260,10 +260,11 @@ class ManagedTest(Repo):
 
 class CliTest(Repo):
     def check(self, *args):
-        res = subprocess.run(
-            frontdoor.command("check", "--no-tests", *args),
-            cwd=self.root, capture_output=True, text=True, env=dict(os.environ, MIGRATE_PROJECT=os.path.join(self.root, "migrate_project.json")),
-        )
+        # The caller's DEVKIT_ROOT or DEVKIT_PROJECT would point check at another game.
+        env = {k: v for k, v in os.environ.items() if k not in ("DEVKIT_ROOT", "DEVKIT_PROJECT")}
+        env["MIGRATE_PROJECT"] = os.path.join(self.root, "migrate_project.json")
+        res = subprocess.run(frontdoor.command("check", "--no-tests", *args),
+                             cwd=self.root, capture_output=True, text=True, env=env)
         line = next((x for x in res.stdout.splitlines() if "] bake " in x), "")
         return res.returncode, line
 

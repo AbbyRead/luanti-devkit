@@ -29,6 +29,16 @@ DATE = "2026-01-01T00:00:00+00:00"
 DIFF_LINES = 60
 
 
+def stale_wording(text):
+    """Give a recorded commit outside HEAD's history one wording.
+
+    report_freshness says which case applies, and that depends on the old
+    commits a clone still holds. Apply to both sides of a comparison.
+    """
+    return re.sub(r"(\brecorded [0-9a-f]+ is )not (?:a commit of this repo|an ancestor of HEAD)$",
+                  r"\1not in HEAD's history", text, flags=re.M)
+
+
 def command(src, argv):
     """Map (tool, args...) to the process that implements it."""
     if argv[0] == "migrate" and "check" in argv:

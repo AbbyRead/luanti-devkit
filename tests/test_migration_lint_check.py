@@ -159,6 +159,15 @@ class LintTest(GameTest):
         self.assertIn("mods/stuff/copy.json", out)
         self.assertNotIn("snapshots/", out)
 
+    def test_leftovers_skips_dumps_when_the_root_is_a_symlink(self):
+        write_dump(os.path.join(self.root, "snapshots"), "HEAD", aliases={"stuff:old": "stuff:a"})
+        link = os.path.join(self.tmp, "link")
+        os.symlink(self.root, link)
+        self.root = link
+        code, out, _ = self.lint("--dumps", os.path.join("game", "snapshots"), "leftovers")
+        self.assertEqual(code, 0, out)
+        self.assertIn("Names checked: 1", out)
+
     def test_leftovers_skips_the_baked_mod(self):
         write(self.root, "migration/names.txt", "stuff:old\n")
         for folder in ("legacy_content", "elsewhere"):
@@ -354,7 +363,8 @@ class CheckTest(GameTest):
             self.assertNotEqual(res.returncode, 64, line + res.stderr)
         self.assertEqual(got, [2, 1, 1, 1], lines)
         for line in (lines[2], lines[3]):
-            self.assertIn("--dumps " + snapshots, line)
+            # A relative folder comes back with symlinks resolved.
+            self.assertIn("--dumps " + os.path.realpath(snapshots), line)
 
     def test_rerun_of_the_manifest_step_keeps_the_dumps(self):
         write(self.root, "mods/stuff/migrations.lua",

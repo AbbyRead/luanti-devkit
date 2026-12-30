@@ -1,0 +1,417 @@
+$ devkit migration manifest --history
+exit 0
+--- stdout
+# History names
+
+Repo HEAD: `35b447c783fa8a5f89398302be44355563697dfc`
+
+Written by `devkit migration manifest --history` from `util/migration/dumps/`.
+
+Names across 55 snapshots (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 45.1, 46, 46.1, 47, 48, 48.1, 49, 50, 51, HEAD). HEAD is `22d907f8`.
+
+- Names that ever existed: 2793 (2719 ever registered, 74 only ever alias keys).
+- Class in HEAD: UNCOVERED 0, dropped 10, declared 0, alias 142, LBM 0, registered 2641.
+- Skipped: 19 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Snapshots with groups (for `group:` LBM matching): 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 45.1, 46, 46.1, 47, 48, 48.1, 49, 50, 51, HEAD. Others match LBMs by exact name only.
+- `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
+- Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
+
+## UNCOVERED (0)
+
+None.
+
+## Dropped (declared) (10)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `voxelmodel:table` | node | voxelmodel | 23 | 23 | game_migrate/dropped voxelmodel:table at mods/game_migrate/migrations.lua:26: test content, no recipe, hidden from creative; the cat entity never saved |
+| `sbz_power:interactor` | node | sbz_power | 12 | 35 | game_migrate/dropped sbz_power:interactor at mods/game_migrate/migrations.lua:34: deprecated cheat node, no recipe, hidden from creative |
+| `voxelmodel:cat` | craftitem | voxelmodel | 23 | 40 | game_migrate/dropped voxelmodel:table at mods/game_migrate/migrations.lua:26: test content, no recipe, hidden from creative; the cat entity never saved |
+| `voxelmodel:cat` | entity | voxelmodel | 23 | 40 | game_migrate/dropped voxelmodel:table at mods/game_migrate/migrations.lua:26: test content, no recipe, hidden from creative; the cat entity never saved |
+| `voxelmodel:voxel` | node | voxelmodel | 24 | 40 | game_migrate/dropped voxelmodel:table at mods/game_migrate/migrations.lua:26: test content, no recipe, hidden from creative; the cat entity never saved |
+| `sbz_logic_devices:hologram` | entity | sbz_logic_devices | 23 | 44 | game_migrate/dropped sbz_logic_devices:hologram at mods/game_migrate/migrations.lua:41: static_save = false: never stored in a world |
+| `screwdriver:screwdriver1` | alias only | screwdriver | 13 | 46.1 | game_migrate/dropped screwdriver:screwdriver1 at mods/game_migrate/migrations.lua:14: unused upstream holdovers, aliases only, never registered items |
+| `screwdriver:screwdriver2` | alias only | screwdriver | 13 | 46.1 | game_migrate/dropped screwdriver:screwdriver1 at mods/game_migrate/migrations.lua:14: unused upstream holdovers, aliases only, never registered items |
+| `screwdriver:screwdriver3` | alias only | screwdriver | 13 | 46.1 | game_migrate/dropped screwdriver:screwdriver1 at mods/game_migrate/migrations.lua:14: unused upstream holdovers, aliases only, never registered items |
+| `screwdriver:screwdriver4` | alias only | screwdriver | 13 | 46.1 | game_migrate/dropped screwdriver:screwdriver1 at mods/game_migrate/migrations.lua:14: unused upstream holdovers, aliases only, never registered items |
+
+## Declared by a manifest (0)
+
+None (manifests are gated off by default; `--gates-on` reads them).
+
+## LBM only (0)
+
+None.
+
+## Alias in HEAD (142)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `sbz_resources:advanced_matter_extractor` | node | sbz_resources | 2 | 10 | to sbz_power:advanced_matter_extractor |
+| `sbz_resources:battery` | node | sbz_resources | 10 | 10 | to sbz_power:battery |
+| `sbz_resources:charged_field_residue` | node | sbz_resources | 1 | 10 | to sbz_power:charged_field_residue |
+| `sbz_resources:power_pipe` | node | sbz_resources | 10 | 10 | to sbz_power:power_pipe |
+| `sbz_resources:simple_charged_field` | node | sbz_resources | 1 | 10 | to sbz_power:simple_charged_field |
+| `sbz_resources:simple_matter_extractor` | node | sbz_resources | 1 | 10 | to sbz_power:simple_matter_extractor |
+| `sbz_resources:starlight_collector` | node | sbz_resources | 10 | 10 | to sbz_power:starlight_collector |
+| `sbz_resources:dirt` | node | sbz_resources | 7 | 13 | to sbz_bio:dirt |
+| `sbz_resources:soil` | node | sbz_resources | 7 | 13 | to sbz_bio:dirt |
+| `sbz_chem:crusher` | node | sbz_chem | 11 | 14 | to sbz_chem:crusher_off |
+| `sbz_chem:simple_alloy_furnace` | node | sbz_chem | 11 | 14 | to sbz_chem:simple_alloy_furnace_off |
+| `sbz_power:simple_charge_generator` | node | sbz_power | 11 | 14 | to sbz_power:simple_charge_generator_off |
+| `sbz_resources:antimatter_slab` | node | sbz_resources | 17 | 19 | to sbz_resources:antimatter_blob_slab |
+| `sbz_resources:antimatter_stair` | node | sbz_resources | 17 | 19 | to sbz_resources:antimatter_blob_stair |
+| `sbz_resources:matter_slab` | node | sbz_resources | 12 | 19 | to sbz_resources:matter_blob_slab |
+| `sbz_resources:matter_stair` | node | sbz_resources | 11 | 19 | to sbz_resources:matter_blob_stair |
+| `sbz_resources:quick_crafting_processor` | craftitem | sbz_resources | 40 | 40 | to sbz_resources:fast_crafting_processor |
+| `sbz_logic:data_disk` | craftitem | sbz_logic | 18 | 44 | to sbz_luacontroller_devices:data_disk |
+| `sbz_logic:lua_controller_off` | node | sbz_logic | 18 | 44 | to sbz_luacontroller:luacontroller_off |
+| `sbz_logic:lua_controller_on` | node | sbz_logic | 18 | 44 | to sbz_luacontroller:luacontroller_on |
+| `sbz_logic:luacontroller_linker` | craftitem | sbz_logic | 18 | 44 | to sbz_luacontroller:luacontroller_linker |
+| `sbz_logic_devices:builder` | node | sbz_logic_devices | 18 | 44 | to sbz_luacontroller_devices:builder |
+| `sbz_logic_devices:button` | node | sbz_logic_devices | 21 | 44 | to sbz_luacontroller_devices:switch_off |
+| `sbz_logic_devices:formspec_screen` | node | sbz_logic_devices | 20 | 44 | to sbz_luacontroller_devices:formspec_screen |
+| `sbz_logic_devices:gpu` | node | sbz_logic_devices | 22 | 44 | to sbz_luacontroller_devices:gpu |
+| `sbz_logic_devices:hologram_projector` | node | sbz_logic_devices | 23 | 44 | to sbz_luacontroller_devices:hologram_projector |
+| `sbz_logic_devices:luanium_attractor` | node | sbz_logic_devices | 23 | 44 | to sbz_luacontroller_devices:luanium_attractor |
+| `sbz_logic_devices:matrix_screen` | node | sbz_logic_devices | 21 | 44 | to sbz_luacontroller_devices:screen |
+| `sbz_logic_devices:memcontroller` | node | sbz_logic_devices | 33 | 44 | to sbz_luacontroller_devices:memcontroller |
+| `sbz_logic_devices:node_db` | node | sbz_logic_devices | 22 | 44 | to sbz_luacontroller_devices:item_database |
+| `sbz_logic_devices:noteblock` | node | sbz_logic_devices | 21 | 44 | to sbz_luacontroller_devices:noteblock |
+| `sbz_logic_devices:object_detector` | node | sbz_logic_devices | 20 | 44 | to sbz_luacontroller_devices:object_detector |
+| `sbz_planets:snow_stair_inner` | node | sbz_planets | 28 | 45.1 | to sbz_planets:snow |
+| `sbz_planets:snow_stair_outer` | node | sbz_planets | 28 | 45.1 | to sbz_planets:snow |
+| `stairs:leveled_tool` | craftitem | stairs | 20 | 45.1 | to sbz_sub_blocks:leveled_node_tool |
+| `sbz_planets:snow_boot` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_checkered` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_clump` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_corner` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_cubby` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_half_stair` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_hateful_bow` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_hedgehog` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_hinge` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_lefty` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_notched` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_rabbit` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_righty` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_sconce` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_slab` | node | sbz_planets | 28 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_stair` | node | sbz_planets | 28 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_step` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_triagonal` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_triagonally_notched` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_triple_diagonal` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_planets:snow_triple_notched` | node | sbz_planets | 46 | 46.1 | to sbz_planets:snow |
+| `sbz_stairs:leveled_tool` | craftitem | sbz_stairs | 46 | 46.1 | to sbz_sub_blocks:leveled_node_tool |
+| `screwdriver:screwdriver` | tool | screwdriver | 13 | 46.1 | to sbz_screwdriver:screwdriver |
+| `sbz_abyss:muonium_glue` | craftitem | sbz_abyss | 47 | 47 | to sbz_abyss:muonium_paste |
+| `sbz_chem:enhanced_pebble` | craftitem | sbz_chem | 28 | 47 | to sbz_resources:enhanced_rock |
+| `sbz_meteorites:antineutronium` | node | sbz_meteorites | 17 | 47 | to sbz_asteroids:antineutronium |
+| `sbz_meteorites:gravitational_attractor` | node | sbz_meteorites | 12 | 47 | to sbz_asteroids:gravitational_attractor |
+| `sbz_meteorites:gravitational_repulsor` | node | sbz_meteorites | 13 | 47 | to sbz_asteroids:gravitational_repulsor |
+| `sbz_meteorites:meteoric_antimatter` | node | sbz_meteorites | 17 | 47 | to sbz_asteroids:meteoric_antimatter |
+| `sbz_meteorites:meteoric_emittrium` | node | sbz_meteorites | 12 | 47 | to sbz_asteroids:meteoric_emittrium |
+| `sbz_meteorites:meteoric_matter` | node | sbz_meteorites | 12 | 47 | to sbz_asteroids:meteoric_matter |
+| `sbz_meteorites:meteoric_metal` | node | sbz_meteorites | 12 | 47 | to sbz_asteroids:meteoric_metal |
+| `sbz_meteorites:meteorite_maker_off` | node | sbz_meteorites | 22 | 47 | to sbz_asteroids:asteroid_maker_off |
+| `sbz_meteorites:meteorite_maker_on` | node | sbz_meteorites | 22 | 47 | to sbz_asteroids:asteroid_maker_on |
+| `sbz_meteorites:meteorite_radar` | node | sbz_meteorites | 12 | 47 | to sbz_asteroids:asteroid_radar |
+| `sbz_meteorites:neutronium` | node | sbz_meteorites | 12 | 47 | to sbz_asteroids:neutronium |
+| `sbz_resources:pebble` | craftitem | sbz_resources | 7 | 47 | to sbz_resources:rock |
+| `areasprotector:display_node` | alias only | areasprotector | 15 | HEAD | to areasprotector:display_node_large |
+| `areasprotector:protector` | alias only | areasprotector | 15 | HEAD | to areasprotector:protector_large |
+| `drawers:drawer` | alias only | drawers | 27 | HEAD | to drawers:drawer1 |
+| `pipeworks:tube` | alias only | pipeworks | 13 | HEAD | to pipeworks:tube_1 |
+| `sbz_asteroids:asteroid_maker` | alias only | sbz_asteroids | 48 | HEAD | to sbz_asteroids:asteroid_maker_off |
+| `sbz_bio:dna_extractor` | alias only | sbz_bio | 28 | HEAD | to sbz_bio:dna_extractor_off |
+| `sbz_bio:electric_soil` | alias only | sbz_bio | 33 | HEAD | to sbz_bio:electric_soil_off |
+| `sbz_bio:neutron_emitter` | alias only | sbz_bio | 33 | HEAD | to sbz_bio:neutron_emitter_off |
+| `sbz_chem:centrifuge` | alias only | sbz_chem | 28 | HEAD | to sbz_chem:centrifuge_off |
+| `sbz_chem:compressor` | alias only | sbz_chem | 27 | HEAD | to sbz_chem:compressor_off |
+| `sbz_chem:cooler` | alias only | sbz_chem | 38 | HEAD | to sbz_chem:cooler_off |
+| `sbz_chem:crystal_grower` | alias only | sbz_chem | 27 | HEAD | to sbz_chem:crystal_grower_off |
+| `sbz_chem:decay_accel` | alias only | sbz_chem | 28 | HEAD | to sbz_chem:decay_accel_off |
+| `sbz_chem:engraver` | alias only | sbz_chem | 34 | HEAD | to sbz_chem:engraver_off |
+| `sbz_chem:high_density_stacking_compressor` | alias only | sbz_chem | 48 | HEAD | to sbz_chem:high_density_stacking_compressor_off |
+| `sbz_chem:high_power_electric_furnace` | alias only | sbz_chem | 15 | HEAD | to sbz_chem:high_power_electric_furnace_off |
+| `sbz_chem:infuser` | alias only | sbz_chem | 48 | HEAD | to sbz_chem:infuser_off |
+| `sbz_chem:matter_reconstructor` | alias only | sbz_chem | 48 | HEAD | to sbz_chem:matter_reconstructor_off |
+| `sbz_chem:melter` | alias only | sbz_chem | 38 | HEAD | to sbz_chem:melter_off |
+| `sbz_chem:nuclear_reactor` | alias only | sbz_chem | 28 | HEAD | to sbz_chem:nuclear_reactor_off |
+| `sbz_chem:pebble_enhancer` | alias only | sbz_chem | 28 | HEAD | to sbz_chem:pebble_enhancer_off |
+| `sbz_chem:xray` | alias only | sbz_chem | 28 | HEAD | to sbz_chem:xray_off |
+| `sbz_decor:anitmatter_ladder` | alias only | sbz_decor | 36 | HEAD | to sbz_decor:antimatter_ladder |
+| `sbz_logic:lua_controller` | alias only | sbz_logic | 18 | HEAD | to sbz_luacontroller:luacontroller_off |
+| `sbz_logic_devices:nic` | alias only | sbz_logic_devices | 45 | HEAD | to sbz_luacontroller_devices:nic |
+| `sbz_logic_devices:toggle` | alias only | sbz_logic_devices | 21 | HEAD | to sbz_luacontroller_devices:switch_off |
+| `sbz_luacontroller:luacontroller` | alias only | sbz_luacontroller | 45 | HEAD | to sbz_luacontroller:luacontroller_off |
+| `sbz_luacontroller_devices:switch` | alias only | sbz_luacontroller_devices | 45 | HEAD | to sbz_luacontroller_devices:switch_off |
+| `sbz_meteorites:meteorite_maker` | alias only | sbz_meteorites | 22 | HEAD | to sbz_asteroids:asteroid_maker_off |
+| `sbz_power:antimatter_generator` | alias only | sbz_power | 15 | HEAD | to sbz_power:antimatter_generator_off |
+| `sbz_power:compressed_charge_generator` | alias only | sbz_power | 48 | HEAD | to sbz_power:compressed_charge_generator_off |
+| `sbz_power:creative_pump` | alias only | sbz_power | 38 | HEAD | to sbz_power:creative_pump_off |
+| `sbz_power:delayer` | alias only | sbz_power | 36 | HEAD | to sbz_power:delayer_off |
+| `sbz_power:ele_fab` | alias only | sbz_power | 18 | HEAD | to sbz_power:ele_fab_off |
+| `sbz_power:fluid_capturer` | alias only | sbz_power | 16 | HEAD | to sbz_power:fluid_capturer_off |
+| `sbz_power:item_sensor` | alias only | sbz_power | 36 | HEAD | to sbz_power:item_sensor_off |
+| `sbz_power:lgate_and` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_and_off |
+| `sbz_power:lgate_buffer` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_buffer_off |
+| `sbz_power:lgate_nand` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_nand_off |
+| `sbz_power:lgate_nor` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_nor_off |
+| `sbz_power:lgate_not` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_not_off |
+| `sbz_power:lgate_or` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_or_off |
+| `sbz_power:lgate_xnor` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_xnor_off |
+| `sbz_power:lgate_xor` | alias only | sbz_power | 36 | HEAD | to sbz_power:lgate_xor_off |
+| `sbz_power:light_sensor` | alias only | sbz_power | 36 | HEAD | to sbz_power:light_sensor_off |
+| `sbz_power:luanium_fuser` | alias only | sbz_power | 45 | HEAD | to sbz_power:luanium_fuser_off |
+| `sbz_power:machine_controller` | alias only | sbz_power | 36 | HEAD | to sbz_power:machine_controller_off |
+| `sbz_power:node_sensor` | alias only | sbz_power | 36 | HEAD | to sbz_power:node_sensor_off |
+| `sbz_power:phlogiston_fuser` | alias only | sbz_power | 28 | HEAD | to sbz_power:phlogiston_fuser_off |
+| `sbz_power:phosphor` | alias only | sbz_power | 15 | HEAD | to sbz_power:phosphor_off |
+| `sbz_power:power_cable` | alias only | sbz_power | 28 | HEAD | to sbz_power:power_pipe |
+| `sbz_power:powered_lamp` | alias only | sbz_power | 20 | HEAD | to sbz_power:powered_lamp_off |
+| `sbz_power:pump` | alias only | sbz_power | 16 | HEAD | to sbz_power:pump_off |
+| `sbz_power:reactor_core` | alias only | sbz_power | 16 | HEAD | to sbz_power:reactor_core_off |
+| `sbz_power:super_powered_lamp` | alias only | sbz_power | 20 | HEAD | to sbz_power:super_powered_lamp_off |
+| `sbz_power:switch_private` | alias only | sbz_power | 36 | HEAD | to sbz_power:switch_private_off |
+| `sbz_power:switch_public` | alias only | sbz_power | 36 | HEAD | to sbz_power:switch_public_off |
+| `sbz_resources:advanced_battery` | alias only | sbz_resources | 11 | HEAD | to sbz_power:advanced_battery |
+| `sbz_resources:connector_off` | alias only | sbz_resources | 11 | HEAD | to sbz_power:connector_off |
+| `sbz_resources:connector_on` | alias only | sbz_resources | 11 | HEAD | to sbz_power:connector_on |
+| `sbz_resources:creative_battery` | alias only | sbz_resources | 11 | HEAD | to sbz_power:creative_battery |
+| `sbz_resources:infinite_storinator` | alias only | sbz_resources | 11 | HEAD | to sbz_power:infinite_storinator |
+| `sbz_resources:needlessly_expensive_crafting_processor` | alias only | sbz_resources | 41 | HEAD | to sbz_resources:extremely_fast_crafting_processor |
+| `sbz_resources:omega_quantum_black_hole_whatever_crafting_processor` | alias only | sbz_resources | 41 | HEAD | to sbz_resources:instant_crafting_processor |
+| `sbz_resources:phosphor_off` | alias only | sbz_resources | 11 | HEAD | to sbz_power:phosphor_off |
+| `sbz_resources:phosphor_on` | alias only | sbz_resources | 11 | HEAD | to sbz_power:phosphor_on |
+| `sbz_resources:switching_station` | alias only | sbz_resources | 11 | HEAD | to sbz_power:switching_station |
+| `stubes:basic_tube` | alias only | stubes | 41 | HEAD | to stubes:basic_tube_0000000 |
+| `stubes:fast_tube` | alias only | stubes | 41 | HEAD | to stubes:fast_tube_0000000 |
+| `stubes:very_fast_tube` | alias only | stubes | 41 | HEAD | to stubes:very_fast_tube_0000000 |
+
+## Registered in HEAD with a kind change or a gap (128)
+
+| Name | Kind | Mod | First | Last | Detail |
+| --- | --- | --- | --- | --- | --- |
+| `epidermis:eraser` | craftitem | sbz_base | 34 | HEAD | kind tool->craftitem |
+| `epidermis:filling_bucket` | craftitem | sbz_base | 34 | HEAD | kind tool->craftitem |
+| `epidermis:guide` | craftitem | sbz_base | 34 | HEAD | kind tool->craftitem |
+| `epidermis:line` | craftitem | sbz_base | 34 | HEAD | kind tool->craftitem |
+| `epidermis:pen` | craftitem | sbz_base | 34 | HEAD | kind tool->craftitem |
+| `epidermis:rectangle` | craftitem | sbz_base | 34 | HEAD | kind tool->craftitem |
+| `epidermis:undo_redo` | craftitem | sbz_base | 34 | HEAD | kind tool->craftitem |
+| `sbz_bio:colorium_planks_stair_inner` | node | sbz_bio | 36 | HEAD | present 36-45.1, 47-HEAD |
+| `sbz_bio:colorium_planks_stair_outer` | node | sbz_bio | 36 | HEAD | present 36-45.1, 47-HEAD |
+| `sbz_chem:aluminum_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:aluminum_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:bronze_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:bronze_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:cobalt_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:cobalt_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:copper_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:copper_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:gold_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:gold_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:invar_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:invar_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:iron_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:iron_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:lead_block_stair_inner` | node | sbz_chem | 30 | HEAD | present 30-45.1, 47-HEAD |
+| `sbz_chem:lead_block_stair_outer` | node | sbz_chem | 30 | HEAD | present 30-45.1, 47-HEAD |
+| `sbz_chem:lithium_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:lithium_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:magnesium_block_boot` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_checkered` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_chevron` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_clump` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_corner` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_cubby` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_half_stair` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_hateful_bow` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_hedgehog` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_hinge` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_lefty` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_notched` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_rabbit` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_righty` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_sconce` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_slab` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_stair` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_stair_inner` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_stair_outer` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_step` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_triagonal` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_triagonally_notched` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_triple_diagonal` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:magnesium_block_triple_notched` | node | sbz_chem | 50 | HEAD | present 50, HEAD |
+| `sbz_chem:nickel_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:nickel_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:plutonium_block_stair_inner` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_chem:plutonium_block_stair_outer` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_chem:silicon_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:silicon_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:silver_block_stair_inner` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_chem:silver_block_stair_outer` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_chem:thorium_block_stair_inner` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_chem:thorium_block_stair_outer` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_chem:tin_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:tin_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:titanium_alloy_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:titanium_alloy_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:titanium_block_stair_inner` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:titanium_block_stair_outer` | node | sbz_chem | 27 | HEAD | present 27-45.1, 47-HEAD |
+| `sbz_chem:uranium_block_stair_inner` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_chem:uranium_block_stair_outer` | node | sbz_chem | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_decor:black_wire` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:black_wire_thick` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:factory_floor_stair_inner` | node | sbz_decor | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_decor:factory_floor_stair_outer` | node | sbz_decor | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_decor:factory_floor_tiling_stair_inner` | node | sbz_decor | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_decor:factory_floor_tiling_stair_outer` | node | sbz_decor | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_decor:factory_warning_stair_inner` | node | sbz_decor | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_decor:factory_warning_stair_outer` | node | sbz_decor | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_decor:green_wire` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:green_wire_thick` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:orange_wire` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:orange_wire_thick` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:pink_wire` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:pink_wire_thick` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:purple_wire` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:purple_wire_thick` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:white_wire` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_decor:white_wire_thick` | node | legacy_content | 11 | HEAD | present 11-17, HEAD |
+| `sbz_logic:basic_editor_disk` | craftitem | legacy_content | 18 | HEAD | present 18-44, HEAD |
+| `sbz_logic:knowledge_station` | node | legacy_content | 18 | HEAD | present 18-44, HEAD |
+| `sbz_logic:linking_upgrade` | craftitem | legacy_content | 18 | HEAD | present 18-44, HEAD |
+| `sbz_logic:upgrade_template` | craftitem | legacy_content | 18 | HEAD | present 18-44, HEAD |
+| `sbz_logic_devices:matrix_screen_entity` | entity | legacy_content | 21 | HEAD | present 21-44, HEAD |
+| `sbz_logic_devices:toggle_off` | node | legacy_content | 21 | HEAD | present 21-44, HEAD |
+| `sbz_logic_devices:toggle_on` | node | legacy_content | 21 | HEAD | present 21-44, HEAD |
+| `sbz_planets:basalt_stair_inner` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:basalt_stair_outer` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:blue_stone_stair_inner` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:blue_stone_stair_outer` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:granite_stair_inner` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:granite_stair_outer` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:ice_stair_inner` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:ice_stair_outer` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:marble_stair_inner` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:marble_stair_outer` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:red_stone_stair_inner` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_planets:red_stone_stair_outer` | node | sbz_planets | 28 | HEAD | present 28-45.1, 47-HEAD |
+| `sbz_power:ele_fab_off` | node | legacy_content | 18 | HEAD | present 18-44, HEAD |
+| `sbz_power:ele_fab_on` | node | legacy_content | 18 | HEAD | present 18-44, HEAD |
+| `sbz_resources:accelerated_silicon_crafting_processor` | craftitem | legacy_content | 40 | HEAD | present 40, HEAD |
+| `sbz_resources:antimatter_annihilator` | craftitem | sbz_resources | 17 | HEAD | kind tool->craftitem |
+| `sbz_resources:antimatter_blob_stair_inner` | node | sbz_resources | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_resources:antimatter_blob_stair_outer` | node | sbz_resources | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_resources:bricks_stair_inner` | node | sbz_resources | 36 | HEAD | present 36-45.1, 47-HEAD |
+| `sbz_resources:bricks_stair_outer` | node | sbz_resources | 36 | HEAD | present 36-45.1, 47-HEAD |
+| `sbz_resources:matter_annihilator` | craftitem | sbz_resources | 1 | HEAD | kind tool->craftitem |
+| `sbz_resources:matter_blob_stair_inner` | node | sbz_resources | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_resources:matter_blob_stair_outer` | node | sbz_resources | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_resources:nuclear_crafting_processor` | craftitem | legacy_content | 40 | HEAD | present 40, HEAD |
+| `sbz_resources:organic_converter` | node | legacy_content | 4 | HEAD | present 4-13, HEAD |
+| `sbz_resources:phlogiston` | craftitem | sbz_resources | 28 | HEAD | present 28-42, 44-HEAD |
+| `sbz_resources:ram_stick_1kb` | craftitem | legacy_content | 18 | HEAD | present 18-21, HEAD |
+| `sbz_resources:ram_stick_1mb` | craftitem | legacy_content | 22 | HEAD | present 22-44, HEAD |
+| `sbz_resources:robotic_arm` | craftitem | sbz_resources | 13 | HEAD | kind tool->craftitem |
+| `sbz_resources:simple_charge_generator` | node | legacy_content | 2 | HEAD | present 2-10, HEAD |
+| `sbz_resources:stone_stair_inner` | node | sbz_resources | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `sbz_resources:stone_stair_outer` | node | sbz_resources | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `unifieddyes:colorium_blob_stair_inner` | node | unifieddyes | 20 | HEAD | present 20-45.1, 47-HEAD |
+| `unifieddyes:colorium_blob_stair_outer` | node | unifieddyes | 20 | HEAD | present 20-45.1, 47-HEAD |
+
+## Per snapshot
+
+Registered names (any kind) added and no longer registered compared with the previous snapshot.
+
+| Snapshot | Registered | Added | Gone | Alias keys |
+| --- | --- | --- | --- | --- |
+| 1 | 11 | 11 | 0 | 0 |
+| 2 | 14 | 3 | 0 | 0 |
+| 3 | 21 | 7 | 0 | 0 |
+| 4 | 23 | 2 | 0 | 0 |
+| 5 | 23 | 0 | 0 | 0 |
+| 6 | 24 | 1 | 0 | 0 |
+| 7 | 29 | 5 | 0 | 0 |
+| 8 | 29 | 0 | 0 | 0 |
+| 9 | 30 | 1 | 0 | 0 |
+| 10 | 36 | 6 | 0 | 0 |
+| 11 | 83 | 55 | 8 | 15 |
+| 12 | 94 | 11 | 0 | 15 |
+| 13 | 168 | 74 | 0 | 5 |
+| 14 | 192 | 27 | 3 | 5 |
+| 15 | 233 | 44 | 3 | 13 |
+| 16 | 252 | 19 | 0 | 16 |
+| 17 | 261 | 9 | 0 | 16 |
+| 18 | 267 | 18 | 12 | 18 |
+| 19 | 267 | 0 | 0 | 18 |
+| 20 | 310 | 47 | 4 | 24 |
+| 21 | 316 | 6 | 0 | 25 |
+| 22 | 324 | 9 | 1 | 26 |
+| 23 | 334 | 10 | 0 | 26 |
+| 24 | 334 | 1 | 1 | 26 |
+| 25 | 334 | 0 | 0 | 26 |
+| 26 | 336 | 2 | 0 | 26 |
+| 27 | 494 | 158 | 0 | 29 |
+| 28 | 659 | 165 | 0 | 38 |
+| 29 | 669 | 10 | 0 | 38 |
+| 30 | 673 | 4 | 0 | 38 |
+| 31 | 676 | 3 | 0 | 38 |
+| 32 | 676 | 0 | 0 | 38 |
+| 33 | 714 | 38 | 0 | 40 |
+| 34 | 755 | 41 | 0 | 41 |
+| 35 | 755 | 0 | 0 | 41 |
+| 36 | 806 | 52 | 1 | 57 |
+| 37 | 806 | 0 | 0 | 57 |
+| 38 | 883 | 77 | 0 | 60 |
+| 39 | 883 | 0 | 0 | 60 |
+| 40 | 891 | 8 | 0 | 60 |
+| 41 | 1495 | 610 | 6 | 66 |
+| 42 | 1499 | 4 | 0 | 66 |
+| 43 | 1503 | 5 | 1 | 66 |
+| 44 | 1504 | 1 | 0 | 66 |
+| 45 | 1506 | 28 | 26 | 82 |
+| 45.1 | 1506 | 0 | 0 | 82 |
+| 46 | 2304 | 867 | 69 | 170 |
+| 46.1 | 2305 | 1 | 0 | 170 |
+| 47 | 2503 | 221 | 23 | 79 |
+| 48 | 2587 | 98 | 14 | 98 |
+| 48.1 | 2589 | 2 | 0 | 98 |
+| 49 | 2589 | 0 | 0 | 98 |
+| 50 | 2614 | 25 | 0 | 98 |
+| 51 | 2590 | 0 | 24 | 98 |
+| HEAD | 2641 | 51 | 0 | 142 |
+
+$ dead_names --root . --dumps util/migration/dumps --stdout
+exit 0
+--- stdout
+# Dead names
+
+Repo HEAD: `35b447c783fa8a5f89398302be44355563697dfc`
+
+Written by `python3 <devkit>/migration/dead_names.py`. Do not edit.
+
+Snapshots: 55 (1 to HEAD), HEAD `22d907f8`. Engine 5.18.0.
+
+## Summary
+
+- Names that ever existed (nodes, craftitems, tools, entities, alias keys): 2793.
+- State at HEAD: registered 2614, retired 26, stub 1, dropped 10, alias 142, converter 0, NONE 0.
+- Dead (state NONE): 0.
+- Dead by kind: none.
+- Excluded from dead (only ever registered by sbz_devtools, sbz_selftest, migrate_selftest, devkit_selftest): 0.
+- Aliases with a flag (chain, loop, target_missing, empty_target): 0.
+- Dead names a gated manifest would cover: 0.
+- Names declared `dropped` have state `dropped`, so they are not dead.
+- Dead names by owning mod: none.
+
+## Dead names (0)
+
+None.
+
+## Flagged aliases (0)
+
+None.

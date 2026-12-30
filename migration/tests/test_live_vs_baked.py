@@ -58,7 +58,8 @@ class VariantTest(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(m, "migrate", "dump.lua")))
         self.assertTrue(os.path.exists(os.path.join(m, "glue", "adapter.lua")))
         self.assertTrue(os.path.exists(os.path.join(m, "legacy_content", "mod.conf")))
-        conf = open(os.path.join(m, "tools", "mod.conf")).read()
+        with open(os.path.join(m, "tools", "mod.conf")) as f:
+            conf = f.read()
         self.assertIn("depends = base\n", conf)
         self.assertIn("optional_depends = \n", conf)
         self.assertNotIn("migrate", conf.replace("name", ""))

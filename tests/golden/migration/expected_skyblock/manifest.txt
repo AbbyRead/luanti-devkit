@@ -1,0 +1,219 @@
+$ devkit migration manifest
+exit 0
+--- stdout
+# Manifest lint
+
+Manifests: 9 (mods/drawers/migrations.lua, mods/game_migrate/migrations.lua, mods/sbz_asteroids/migrations.lua, mods/sbz_bio/migrations.lua, mods/sbz_decor/migrations.lua, mods/sbz_luacontroller/migrations.lua, mods/sbz_luacontroller_devices/migrations.lua, mods/sbz_power/migrations.lua, mods/sbz_resources/migrations.lua).
+Entries: 76 (adopt 2, dropped 4, rename_item 6, rename_node 34, replace_entity 4, retire 26).
+Gated by a setting: drawers (`migrate_ported_manifests`), sbz_asteroids (`migrate_ported_manifests`), sbz_resources (`migrate_ported_manifests`). Gated manifests are skipped in the other scripts unless --gates-on is given.
+
+Findings: 0 errors, 0 warnings.
+
+## Not checked
+
+Registry checks that need the running game are not repeated here: targets of a live alias table, shadowed names, LBM names against the world ledger, retire groups and recycle outputs. The game runs them at startup. Pass `--new DUMP` for a dump-based target check and `--old DUMP` to see whether each `from` ever existed.
+
+$ devkit migration manifest --status
+exit 0
+--- stdout
+dumps      55 snapshots (1 .. HEAD)
+age        repo HEAD 35b447c7 is 1 commits ahead of the HEAD dump (22d907f8); 0 mods touched
+manifests  9 files, 76 entries: adopt 2, dropped 4, rename_item 6, rename_node 34, replace_entity 4, retire 26
+gated      migrate_ported_manifests: 25 entries in drawers, sbz_asteroids, sbz_resources; default false (inactive unless on)
+names      2793 ever: UNCOVERED 0, dropped 10, declared 0, alias 142, LBM 0, registered 2641
+
+$ devkit migration manifest --todo
+exit 0
+--- stdout
+Nothing UNCOVERED.
+
+$ devkit migration manifest --ledger check
+exit 0
+--- stdout
+# LBM ledger
+
+Ledger: util/migration/lbm_ledger.txt (0 names); manifests register 0.
+
+No changes.
+
+$ devkit migration manifest --baked-check
+exit 0
+--- stdout
+baked mod legacy_content: 71 names; source_hash matches
+
+$ devkit migration manifest --index --check
+exit 0
+--- stdout
+Migration index is up to date.
+
+$ devkit migration manifest --diff util/migration/dumps/registry_51.json util/migration/dumps/registry_HEAD.json
+exit 0
+--- stdout
+# Registry diff: 51 -> HEAD
+
+Removed or stubbed names: 1 (UNCOVERED 0, declared 0, dropped 0, aliased 0, stubbed entity 1, LBM 0)
+Changed names: 136
+
+## Removed or stubbed names
+
+| Class | Name | Kind | Detail |
+| --- | --- | --- | --- |
+| stubbed entity | `sbz_meteorites:meteorite` | entity | callbacks now: get_staticdata, on_activate; props: physical=false pointable=false is_visible=false |
+
+## Changed
+
+Most common changes: `+sbz_inventory_node=1` x131, `description` x3, `is_visible:true->false` x2, `pointable:true->false` x1, `-ip.glow` x1, `-ip.selectionbox` x1, `-ip.visual` x1, `-ip.visual_size` x1
+
+- `sbz_meteorites:gravitational_attractor_entity`: is_visible:true->false
+- `sbz_meteorites:meteorite`: pointable:true->false; is_visible:true->false; -ip.glow; -ip.selectionbox; -ip.visual; -ip.visual_size
+- `drawers:controller`: +sbz_inventory_node=1
+- `drawers:drawer1`: +sbz_inventory_node=1
+- `drawers:drawer2`: +sbz_inventory_node=1
+- `drawers:drawer4`: +sbz_inventory_node=1
+- `jumpdrive:fleet_controller`: +sbz_inventory_node=1
+- `pipeworks:autocrafter`: +sbz_inventory_node=1
+- `pipeworks:automatic_filter_injector`: +sbz_inventory_node=1
+- `pipeworks:deployer`: +sbz_inventory_node=1
+- `pipeworks:item_sorter`: +sbz_inventory_node=1
+- `pipeworks:nodebreaker`: +sbz_inventory_node=1
+- `pipeworks:pattern_storinator`: +sbz_inventory_node=1
+- `pipeworks:puncher`: +sbz_inventory_node=1
+- `sbz_abyss:loot_container`: +sbz_inventory_node=1
+- `sbz_asteroids:asteroid_maker_off`: +sbz_inventory_node=1
+- `sbz_asteroids:asteroid_maker_on`: +sbz_inventory_node=1
+- `sbz_bio:burner`: +sbz_inventory_node=1
+- `sbz_bio:dna_extractor_off`: +sbz_inventory_node=1
+- `sbz_bio:dna_extractor_on`: +sbz_inventory_node=1
+- `sbz_chem:centrifuge_off`: +sbz_inventory_node=1
+- `sbz_chem:centrifuge_on`: +sbz_inventory_node=1
+- `sbz_chem:compressor_off`: +sbz_inventory_node=1
+- `sbz_chem:compressor_on`: +sbz_inventory_node=1
+- `sbz_chem:cooler_off`: +sbz_inventory_node=1
+- `sbz_chem:cooler_on`: +sbz_inventory_node=1
+- `sbz_chem:crusher_off`: +sbz_inventory_node=1
+- `sbz_chem:crusher_on`: +sbz_inventory_node=1
+- `sbz_chem:crystal_grower_off`: +sbz_inventory_node=1
+- `sbz_chem:crystal_grower_on`: +sbz_inventory_node=1
+- `sbz_chem:decay_accel_off`: +sbz_inventory_node=1
+- `sbz_chem:decay_accel_on`: +sbz_inventory_node=1
+- `sbz_chem:engraver_off`: +sbz_inventory_node=1
+- `sbz_chem:engraver_on`: +sbz_inventory_node=1
+- `sbz_chem:high_density_stacking_compressor_off`: +sbz_inventory_node=1
+- `sbz_chem:high_density_stacking_compressor_on`: +sbz_inventory_node=1
+- `sbz_chem:high_power_electric_furnace_off`: +sbz_inventory_node=1
+- `sbz_chem:high_power_electric_furnace_on`: +sbz_inventory_node=1
+- `sbz_chem:infuser_off`: +sbz_inventory_node=1
+- `sbz_chem:infuser_on`: +sbz_inventory_node=1
+- `sbz_chem:magnesium_block`: +cnc=1; +cnc_leveled=0; description
+- `sbz_chem:matter_reconstructor_off`: +sbz_inventory_node=1
+- `sbz_chem:matter_reconstructor_on`: +sbz_inventory_node=1
+- `sbz_chem:melter_off`: +sbz_inventory_node=1
+- `sbz_chem:melter_on`: +sbz_inventory_node=1
+- `sbz_chem:nuclear_reactor_off`: +sbz_inventory_node=1
+- `sbz_chem:nuclear_reactor_on`: +sbz_inventory_node=1
+- `sbz_chem:pebble_enhancer_off`: +sbz_inventory_node=1
+- `sbz_chem:pebble_enhancer_on`: +sbz_inventory_node=1
+- `sbz_chem:simple_alloy_furnace_off`: +sbz_inventory_node=1
+- `sbz_chem:simple_alloy_furnace_on`: +sbz_inventory_node=1
+- `sbz_decor:cnc`: +sbz_inventory_node=1
+- `sbz_instatube:item_filter`: +sbz_inventory_node=1
+- `sbz_luacontroller_devices:builder`: +sbz_inventory_node=1
+- `sbz_luacontroller_devices:disk_drive`: +sbz_inventory_node=1
+- `sbz_multiblocks:blast_furnace_controller`: +sbz_inventory_node=1
+- `sbz_multiblocks:crusher_controller`: +sbz_inventory_node=1
+- `sbz_multiblocks:fissile_salt_smelter_controller`: +sbz_inventory_node=1
+- `sbz_power:advanced_matter_extractor`: +sbz_inventory_node=1
+- `sbz_power:antimatter_generator_off`: +sbz_inventory_node=1
+- `sbz_power:antimatter_generator_on`: +sbz_inventory_node=1
+- `sbz_power:compressed_charge_generator_off`: +sbz_inventory_node=1
+- `sbz_power:compressed_charge_generator_on`: +sbz_inventory_node=1
+- `sbz_power:fast_matter_extractor`: +sbz_inventory_node=1
+- `sbz_power:fluid_cell_filler`: +sbz_inventory_node=1
+- `sbz_power:item_sensor_off`: +sbz_inventory_node=1
+- `sbz_power:item_sensor_on`: +sbz_inventory_node=1
+- `sbz_power:item_vacuum`: +sbz_inventory_node=1
+- `sbz_power:luanium_fuser_off`: +sbz_inventory_node=1
+- `sbz_power:luanium_fuser_on`: +sbz_inventory_node=1
+- `sbz_power:manual_crafter`: +sbz_inventory_node=1
+- `sbz_power:phlogiston_fuser_off`: +sbz_inventory_node=1
+- `sbz_power:phlogiston_fuser_on`: +sbz_inventory_node=1
+- `sbz_power:reactor_item_input`: +sbz_inventory_node=1
+- `sbz_power:simple_charge_generator_off`: +sbz_inventory_node=1
+- `sbz_power:simple_charge_generator_on`: +sbz_inventory_node=1
+- `sbz_power:simple_matter_extractor`: +sbz_inventory_node=1
+- `sbz_power:super_powered_lamp_off`: description
+- `sbz_power:super_powered_lamp_on`: description
+- `sbz_power:turret`: +sbz_inventory_node=1
+- `sbz_resources:storinator`: +sbz_inventory_node=1
+- `sbz_resources:storinator_bronze`: +sbz_inventory_node=1
+- `sbz_resources:storinator_bronze_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_colorium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_colorium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_bronze`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_bronze_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_colorium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_colorium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_neutronium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_neutronium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_stemfruit`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_stemfruit_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_warpshroom`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_1_warpshroom_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_bronze`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_bronze_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_colorium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_colorium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_neutronium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_neutronium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_stemfruit`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_stemfruit_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_warpshroom`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_2_warpshroom_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_bronze`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_bronze_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_colorium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_colorium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_neutronium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_neutronium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_stemfruit`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_stemfruit_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_warpshroom`: +sbz_inventory_node=1
+- `sbz_resources:storinator_full_3_warpshroom_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_neutronium`: +sbz_inventory_node=1
+- `sbz_resources:storinator_neutronium_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_stemfruit`: +sbz_inventory_node=1
+- `sbz_resources:storinator_stemfruit_public`: +sbz_inventory_node=1
+- `sbz_resources:storinator_warpshroom`: +sbz_inventory_node=1
+- `sbz_resources:storinator_warpshroom_public`: +sbz_inventory_node=1
+- `smartshop:shop`: +sbz_inventory_node=1
+- `smartshop:shop_admin`: +sbz_inventory_node=1
+- `smartshop:shop_empty`: +sbz_inventory_node=1
+- `smartshop:shop_full`: +sbz_inventory_node=1
+- `smartshop:shop_used`: +sbz_inventory_node=1
+- `smartshop:storage`: +sbz_inventory_node=1
+- `smartshop:storage_has_send`: +sbz_inventory_node=1
+- `smartshop:storage_lacks_refill`: +sbz_inventory_node=1
+
+## Crafts
+
+Machine crafts: 8 added, 0 removed, 0 changed.
+
+- `sbz_chem:nickel_ingot 4` (crushing) added: +[sbz_logic:upgrade_template] x2 outputs
+- `sbz_luacontroller:luacontroller_linker` (crushing) added: +[sbz_logic:linking_upgrade] x2 outputs
+- `sbz_luacontroller_devices:data_disk` (crushing) added: +[sbz_logic:basic_editor_disk] x2 outputs
+- `sbz_power:simple_charged_field 4` (crushing) added: +[sbz_power:ele_fab_off] x4 outputs; +[sbz_resources:simple_charge_generator] x4 outputs
+- `sbz_resources:accelerated_silicon_crafting_processor 4` (crushing) added: +[sbz_resources:nuclear_crafting_processor] x4 outputs
+- `sbz_resources:fast_crafting_processor 4` (crushing) added: +[sbz_resources:accelerated_silicon_crafting_processor] x4 outputs
+- `sbz_resources:simple_circuit 4` (crushing) added: +[sbz_resources:organic_converter] x4 outputs
+- `sbz_resources:stone 7` (crushing) added: +[sbz_logic:knowledge_station] x3 outputs
+
+## Migrate section
+
+- migrate appears: 0 entries (none), 0 dropped names, 41 of 155 aliases owned by a manifest, 0 errors; the older dump has none, so nothing else is compared

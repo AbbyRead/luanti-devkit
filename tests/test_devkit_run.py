@@ -112,6 +112,12 @@ class Base(unittest.TestCase):
 
 
 class ParseTest(unittest.TestCase):
+    def test_census_all_is_forwarded_with_or_without_separator(self):
+        for argv in (["v1", "census", "all"], ["v1", "census", "--", "all"],
+                     ["v1", "--", "census", "all"], ["--", "v1", "census", "all"]):
+            a = dr.parse_args(argv)
+            self.assertEqual((a.ref, a.suite, a.args), ("v1", "census", ["all"]), argv)
+
     def test_ok_with_passthrough(self):
         a = dr.parse_args(["--timeout", "30", "v1", "census", "scope=all", "y"])
         self.assertEqual((a.ref, a.suite, a.args, a.timeout), ("v1", "census", ["scope=all", "y"], 30))

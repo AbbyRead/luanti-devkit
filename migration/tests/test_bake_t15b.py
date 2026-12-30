@@ -118,7 +118,8 @@ class Base:
         self.edit("migrations.lua", lambda t: re.sub(r"\n        \{\n.*?\n        \},", "", t, flags=re.S))
         self.edit("migrations.lua", lambda t: re.sub(r"\n        \{ swap = \"i:old_lone\".*?\},", "", t))
         self.edit("migrations.lua", lambda t: t)  # no item entries are left
-        text = open(os.path.join(self.mod, "migrations.lua"), encoding="utf-8").read()
+        with open(os.path.join(self.mod, "migrations.lua"), encoding="utf-8") as f:
+            text = f.read()
         self.assertNotIn("convert", text)
         before = bake.compute(self.root)[0]
         old = bake.sweep_path

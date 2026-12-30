@@ -1,0 +1,71 @@
+$ devkit migration check --keep-going
+exit 1
+--- stdout
+[1/14] manifest           ok       Findings: 0 errors, 0 warnings.
+[2/14] lbm_ledger         ok       Ledger: util/migration/lbm_ledger.txt (0 names); manifests register 0.
+[3/14] registry_coverage  ok       Summary: 55 dumps, 55 pairs | UNCOVERED rows 107, in pairs ending at HEAD 0 | only in consecutive pairs 107 (still UNCOVERED against HEAD: 0)
+[4/14] history_coverage   ok       UNCOVERED 0
+[5/14] index              ok       util/migration/index/MIGRATION_INDEX.md
+[6/14] bake               ok       legacy_content: 71 names, source_hash matches
+[7/14] python_tests       ok       Ran 33 tests in <T>s
+[8/14] lua_specs          ok       441 successes / 0 failures / 0 errors / 0 pending : <T> seconds
+[9/14] devkit_specs       ok       36 successes / 0 failures / 0 errors / 0 pending : <T> seconds
+[10/14] report_stamps      warn     Report stamps: 0 current, 10 stale, 0 no stamp, 0 unverifiable (HEAD 35b447c7, 10 reports)
+    STALE: recorded revision differs from HEAD; the report may describe old code (10)
+[11/14] aliases            ok       no findings
+[12/14] leftovers          FINDINGS Names checked: 152 (13 alias keys skipped: builtin or not `mod:name`). Files read: 2171.; References: 8. Hidden compat (alias call, lbm, entity or helper registration): 163. Ignored via ignore.txt: 30.
+    | Kind | Count |
+    | --- | --- |
+    | docs | 6 |
+    | comment | 2 |
+    
+    ## References
+    
+    | Old name | Location | Kind |
+    | --- | --- | --- |
+    | `sbz_logic_devices:hologram` | `docs/LEGACY_POLICY.md:24` | docs |
+    | `sbz_logic_devices:matrix_screen_entity` | `docs/LEGACY_POLICY.md:25` | docs |
+    | `sbz_power:interactor` | `docs/LEGACY_POLICY.md:23` | docs |
+    | `sbz_power:interactor` | `mods/game_migrate/migrations.lua:1` | comment |
+    | `voxelmodel:cat` | `docs/LEGACY_POLICY.md:23` | docs |
+    | `voxelmodel:cat` | `mods/game_migrate/migrations.lua:28` | comment |
+    | `voxelmodel:table` | `docs/LEGACY_POLICY.md:23` | docs |
+    | `voxelmodel:voxel` | `docs/LEGACY_POLICY.md:23` | docs |
+    
+    ## Names with only hidden compat references (135)
+    
+    `areasprotector:display_node`, `areasprotector:protector`, `drawers:drawer`, `pipeworks:tube`, `sbz_abyss:muonium_glue`, `sbz_asteroids:asteroid_maker`, `sbz_bio:dna_extractor`, `sbz_bio:electric_soil`, `sbz_bio:neutron_emitter`, `sbz_chem:centrifuge`, `sbz_chem:compressor`, `sbz_chem:cooler`, `sbz_chem:crusher`, `sbz_chem:crystal_grower`, `sbz_chem:decay_accel`, `sbz_chem:engraver`, `sbz_chem:enhanced_pebble`, `sbz_chem:high_density_stacking_compressor`, `sbz_chem:high_power_electric_furnace`, `sbz_chem:infuser`, `sbz_chem:matter_reconstructor`, `sbz_chem:melter`, `sbz_chem:nuclear_reactor`, `sbz_chem:pebble_enhancer`, `sbz_chem:simple_alloy_furnace`, `sbz_chem:xray`, `sbz_decor:anitmatter_ladder`, `sbz_logic:data_disk`, `sbz_logic:lua_controller`, `sbz_logic:lua_controller_off`, `sbz_logic:lua_controller_on`, `sbz_logic:luacontroller_linker`, `sbz_logic_devices:button`, `sbz_logic_devices:matrix_screen`, `sbz_logic_devices:nic`, `sbz_logic_devices:node_db`, `sbz_logic_devices:toggle`, `sbz_luacontroller:luacontroller`, `sbz_luacontroller_devices:switch`, `sbz_meteorites:antineutronium`, `sbz_meteorites:gravitational_attractor`, `sbz_meteorites:gravitational_repulsor`, `sbz_meteorites:meteoric_antimatter`, `sbz_meteorites:meteoric_emittrium`, `sbz_meteorites:meteoric_matter`, `sbz_meteorites:meteoric_metal`, `sbz_meteorites:meteorite_maker`, `sbz_meteorites:meteorite_maker_off`, `sbz_meteorites:meteorite_maker_on`, `sbz_meteorites:meteorite_radar`, `sbz_meteorites:neutronium`, `sbz_planets:snow_boot`, `sbz_planets:snow_checkered`, `sbz_planets:snow_clump`, `sbz_planets:snow_corner`, `sbz_planets:snow_cubby`, `sbz_planets:snow_half_stair`, `sbz_planets:snow_hateful_bow`, `sbz_planets:snow_hedgehog`, `sbz_planets:snow_hinge`, `sbz_planets:snow_lefty`, `sbz_planets:snow_notched`, `sbz_planets:snow_rabbit`, `sbz_planets:snow_righty`, `sbz_planets:snow_sconce`, `sbz_planets:snow_slab`, `sbz_planets:snow_stair`, `sbz_planets:snow_stair_inner`, `sbz_planets:snow_stair_outer`, `sbz_planets:snow_step`, `sbz_planets:snow_triagonal`, `sbz_planets:snow_triagonally_notched`, `sbz_planets:snow_triple_diagonal`, `sbz_planets:snow_triple_notched`, `sbz_power:antimatter_generator`, `sbz_power:compressed_charge_generator`, `sbz_power:creative_pump`, `sbz_power:delayer`, `sbz_power:ele_fab`, `sbz_power:fluid_capturer`, `sbz_power:item_sensor`, `sbz_power:lgate_and`, `sbz_power:lgate_buffer`, `sbz_power:lgate_nand`, `sbz_power:lgate_nor`, `sbz_power:lgate_not`, `sbz_power:lgate_or`, `sbz_power:lgate_xnor`, `sbz_power:lgate_xor`, `sbz_power:light_sensor`, `sbz_power:luanium_fuser`, `sbz_power:machine_controller`, `sbz_power:node_sensor`, `sbz_power:phlogiston_fuser`, `sbz_power:phosphor`, `sbz_power:power_cable`, `sbz_power:powered_lamp`, `sbz_power:pump`, `sbz_power:simple_charge_generator`, `sbz_power:super_powered_lamp`, `sbz_resources:advanced_battery`, `sbz_resources:advanced_matter_extractor`, `sbz_resources:antimatter_slab`, `sbz_resources:antimatter_stair`, `sbz_resources:battery`, `sbz_resources:charged_field_residue`, `sbz_resources:connector_off`, `sbz_resources:connector_on`, `sbz_resources:creative_battery`, `sbz_resources:dirt`, `sbz_resources:infinite_storinator`, `sbz_resources:matter_slab`, `sbz_resources:matter_stair`, `sbz_resources:needlessly_expensive_crafting_processor`, `sbz_resources:omega_quantum_black_hole_whatever_crafting_processor`, `sbz_resources:pebble`, `sbz_resources:phosphor_off`, `sbz_resources:phosphor_on`, `sbz_resources:power_pipe`, `sbz_resources:quick_crafting_processor`, `sbz_resources:simple_charged_field`, `sbz_resources:simple_matter_extractor`, `sbz_resources:soil`, `sbz_resources:starlight_collector`, `sbz_resources:switching_station`, `sbz_stairs:leveled_tool`, `screwdriver:screwdriver`, `screwdriver:screwdriver1`, `screwdriver:screwdriver2`, `screwdriver:screwdriver3`, `screwdriver:screwdriver4`, `stairs:leveled_tool`, `stubes:basic_tube`, `stubes:fast_tube`, `stubes:very_fast_tube`
+    
+    ## Names with no references (after ignores) (11)
+    
+    `sbz_logic_devices:builder`, `sbz_logic_devices:formspec_screen`, `sbz_logic_devices:gpu`, `sbz_logic_devices:hologram_projector`, `sbz_logic_devices:luanium_attractor`, `sbz_logic_devices:memcontroller`, `sbz_logic_devices:noteblock`, `sbz_logic_devices:object_detector`, `sbz_power:reactor_core`, `sbz_power:switch_private`, `sbz_power:switch_public`
+  rerun: devkit --root <ROOT> migration lint leftovers
+[13/14] converters         ok       Findings: 0 errors, 0 warnings.
+[14/14] compat             FINDINGS Summary: LBMs 156 (every load 12, once 144), flagged 120 | stub/legacy entities 12, flagged 10 | join sweeps 4, not repeatable 0 | LBM renames 1, LBMs removed 8, LBMs re-added 3 | migrate checks flagged 0
+    
+    | Entry | Kind | Names | Outcome or target | Dump | Where |
+    | --- | --- | --- | --- | --- | --- |
+    | game_migrate/dropped screwdriver:screwdriver1 | dropped | screwdriver:screwdriver1, screwdriver:screwdriver2, screwdriver:screwdriver3, screwdriver:screwdriver4 | unused upstream holdovers, aliases only, never registered items | absent | mods/game_migrate/migrations.lua:14 |
+    | game_migrate/dropped voxelmodel:table | dropped | voxelmodel:table, voxelmodel:voxel, voxelmodel:cat | test content, no recipe, hidden from creative; the cat entity never saved | absent | mods/game_migrate/migrations.lua:26 |
+    | game_migrate/dropped sbz_power:interactor | dropped | sbz_power:interactor | deprecated cheat node, no recipe, hidden from creative | absent | mods/game_migrate/migrations.lua:34 |
+    | game_migrate/dropped sbz_logic_devices:hologram | dropped | sbz_logic_devices:hologram | static_save = false: never stored in a world | absent | mods/game_migrate/migrations.lua:41 |
+    | game_migrate/entity sbz_logic_devices:matrix_screen_entity | replace_entity | sbz_logic_devices:matrix_screen_entity | discard | in dump | mods/game_migrate/migrations.lua:48 |
+    
+    ## Source not matched to a dump entry
+    
+    - LBM `travelnet:migrate_formspecs` in source (mods/travelnet/migrate_formspecs_lbm.lua:1), not in the last dump (conditional registration?)
+    - `register_lbm` at mods/node_visuals/lifecycle.lua:518: name is not a literal (loop or helper); its LBMs show as `no literal register_lbm`
+    - `register_lbm` at mods/sbz_sub_blocks/register.lua:240: name is not a literal (loop or helper); its LBMs show as `no literal register_lbm`
+    - `register_entity` at mods/legacy_content/init.lua:71: name is not a literal
+    - `register_entity` at mods/node_visuals/entity.lua:56: name is not a literal
+    - `register_entity` at mods/sbz_base/legacy.lua:5: name is not a literal
+    - Entity `travelnet:effect` in source (mods/travelnet/init.lua:100), not in the last dump
+    
+    ## Not verified
+    
+    - Idempotence is a keyword guess: `no` = adds/removes items, spawns, random, or counter arithmetic; `yes` = only absolute writes (set_node, set_string, set_stack, ...); `unclear` = neither seen. Helpers defined in the same file are followed one level; calls into other files are not.
+    - `ONCE-LEGACY` / `ONCE?` follow Luanti's rule that a run_at_every_load=false LBM runs once per mapblock per LBM name. Nodes that appear in a block after its pass (old items placed later, pasted schematics) are not revisited. Real worlds were not loaded here.
+    - Entity properties come from the last dump when it has them (newer dumps: the registered values, engine defaults included, shown as `(dump)`), else from source (`initial_properties`, then top-level fields). With the dump, an unset `pointable` or `is_visible` shows as `true`. `physical` unset is not flagged from source unless `--strict-physical` (engine default is false).
+    - Whether an LBM fires for an aliased or unregistered node name is not verified here. Needs in-engine test.
+  rerun: devkit --root <ROOT> migration lint compat
+Result: 2 with findings, 0 failed to run, 0 skipped.

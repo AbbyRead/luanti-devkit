@@ -72,10 +72,12 @@ def make_variant(src, dst, variant, baked_mod="legacy_content", api_mod="migrate
         for name in os.listdir(mods):
             conf = os.path.join(mods, name, "mod.conf")
             if os.path.isfile(conf):
-                text = open(conf).read()
+                with open(conf) as f:
+                    text = f.read()
                 new = strip_deps(text, set(cut))
                 if new != text:
-                    open(conf, "w").write(new)
+                    with open(conf, "w") as f:
+                        f.write(new)
     return cut
 
 
@@ -139,9 +141,14 @@ def run_suite(game, world, suite, timeout, tmp):
     files = glob.glob(os.path.join(m.group(1), "world", f"selftest_{suite}.json"))
     if not files:
         return None
-    res = json.load(open(files[0]))
+    with open(files[0]) as f:
+        res = json.load(f)
     reg = glob.glob(os.path.join(m.group(1), "world", "registry_*.json"))
-    return {"result": res, "registry": json.load(open(reg[0])) if reg and suite == "dump" else None}
+    registry = None
+    if reg and suite == "dump":
+        with open(reg[0]) as f:
+            registry = json.load(f)
+    return {"result": res, "registry": registry}
 
 
 def main(argv=None):

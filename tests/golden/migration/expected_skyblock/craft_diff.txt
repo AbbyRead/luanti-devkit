@@ -1,0 +1,368 @@
+$ craft_diff util/migration/dumps/registry_1.json util/migration/dumps/registry_HEAD.json
+exit 1
+--- stdout
+crafts: 0 before, 323 after
+only after: {"items": ["sbz_chem:copper_powder", "sbz_chem:tin_powder"], "output": "sbz_chem:bronze_powder", "outputs": 1, "type": "alloying"}
+only after: {"items": ["sbz_chem:iron_powder", "sbz_chem:nickel_powder"], "output": "sbz_chem:invar_powder", "outputs": 1, "type": "alloying"}
+only after: {"items": ["sbz_chem:titanium_powder", "sbz_chem:aluminum_powder"], "output": "sbz_chem:titanium_alloy_powder", "outputs": 1, "type": "alloying"}
+only after: {"items": ["sbz_chem:silver_ingot", "sbz_chem:aluminum_ingot 8", "sbz_chem:silicon_ingot 3"], "output": "sbz_instatube:instantinium 12", "outputs": 1, "type": "blast_furnace"}
+only after: {"items": ["sbz_chem:silver_powder", "sbz_chem:aluminum_powder 8", "sbz_chem:silicon_powder 3"], "output": "sbz_instatube:instantinium 12", "outputs": 1, "type": "blast_furnace"}
+only after: {"items": ["sbz_resources:unrefined_firmament", "sbz_resources:gravitational_lens", ""], "output": "sbz_resources:refined_firmament", "outputs": 1, "type": "blast_furnace"}
+only after: {"items": ["sbz_resources:reinforced_matter 60", "sbz_bio:shockshroom", "sbz_bio:cleargrass"], "output": "sbz_resources:sensor_casing_plate 24", "outputs": 1, "type": "blast_furnace"}
+only after: {"items": ["sbz_resources:refined_firmament 24", "sbz_instatube:instantinium 24", "sbz_resources:phlogiston_blob 24"], "output": "sbz_resources:wormhole", "outputs": 1, "type": "blast_furnace"}
+only after: {"items": ["sbz_bio:dirt"], "output": "sbz_bio:moss 3", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_chem:cobalt_powder", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:sand"], "output": "sbz_chem:gold_powder", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_chem:lithium_powder", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:sand"], "output": "sbz_chem:silicon_powder 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:dark_sand"], "output": "sbz_chem:silver_powder", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:white_sand"], "output": "sbz_chem:silver_powder", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:stone"], "output": "sbz_chem:small_pile_of_fluoride", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_chem:titanium_powder", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_matsci:quartz_sand"], "output": "sbz_matsci:silicon_dioxide_dust", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:antimatter_dust", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:dark_sand"], "output": "sbz_resources:black_sand", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:charged_particle", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:white_sand"], "output": "sbz_resources:dark_sand", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:enhanced_pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:enhanced_pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:enhanced_pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:enhanced_pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:enhanced_pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_resources:pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_resources:pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_resources:pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_resources:pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_resources:pebbles 2", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_bio:dirt"], "output": "sbz_resources:pebbles 4", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_bio:dirt"], "output": "sbz_resources:sand", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:enhanced_gravel"], "output": "sbz_resources:strange_dust", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:dust"], "output": "sbz_resources:unrefined_firmament", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_resources:sand"], "output": "sbz_resources:white_sand", "outputs": 1, "type": "centrifuging"}
+only after: {"items": ["sbz_chem:aluminum_ingot 9"], "output": "sbz_chem:aluminum_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:aluminum_powder 9"], "output": "sbz_chem:aluminum_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:bronze_ingot 9"], "output": "sbz_chem:bronze_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:bronze_powder 9"], "output": "sbz_chem:bronze_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:cobalt_ingot 9"], "output": "sbz_chem:cobalt_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:cobalt_powder 9"], "output": "sbz_chem:cobalt_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:copper_ingot 9"], "output": "sbz_chem:copper_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:copper_powder 9"], "output": "sbz_chem:copper_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:gold_ingot 9"], "output": "sbz_chem:gold_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:gold_powder 9"], "output": "sbz_chem:gold_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:invar_ingot 9"], "output": "sbz_chem:invar_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:invar_powder 9"], "output": "sbz_chem:invar_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:iron_ingot 9"], "output": "sbz_chem:iron_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:iron_powder 9"], "output": "sbz_chem:iron_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:lead_ingot 9"], "output": "sbz_chem:lead_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:lead_powder 9"], "output": "sbz_chem:lead_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:lithium_ingot 9"], "output": "sbz_chem:lithium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:lithium_powder 9"], "output": "sbz_chem:lithium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:nickel_ingot 9"], "output": "sbz_chem:nickel_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:nickel_powder 9"], "output": "sbz_chem:nickel_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:plutonium_ingot 9"], "output": "sbz_chem:plutonium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:plutonium_powder 9"], "output": "sbz_chem:plutonium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:plutonium_block 8"], "output": "sbz_chem:plutonium_fuel_rod", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:silicon_ingot 9"], "output": "sbz_chem:silicon_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:silicon_powder 9"], "output": "sbz_chem:silicon_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:silver_ingot 9"], "output": "sbz_chem:silver_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:silver_powder 9"], "output": "sbz_chem:silver_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:thorium_ingot 9"], "output": "sbz_chem:thorium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:thorium_powder 9"], "output": "sbz_chem:thorium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:thorium_block 8"], "output": "sbz_chem:thorium_fuel_rod", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:tin_ingot 9"], "output": "sbz_chem:tin_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:tin_powder 9"], "output": "sbz_chem:tin_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:titanium_alloy_ingot 9"], "output": "sbz_chem:titanium_alloy_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:titanium_alloy_powder 9"], "output": "sbz_chem:titanium_alloy_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:titanium_ingot 9"], "output": "sbz_chem:titanium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:titanium_powder 9"], "output": "sbz_chem:titanium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:uranium_ingot 9"], "output": "sbz_chem:uranium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:uranium_powder 9"], "output": "sbz_chem:uranium_block", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:uranium_block 8"], "output": "sbz_chem:uranium_fuel_rod", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_planets:snow 2"], "output": "sbz_planets:ice", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_power:simple_charged_field 9"], "output": "sbz_power:solid_charged_field", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:antimatter_dust 8"], "output": "sbz_resources:antimatter_blob", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:bomb_stick 9"], "output": "sbz_resources:bomb", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_bio:pyrograss 9"], "output": "sbz_resources:bomb_stick", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:core_dust 8"], "output": "sbz_resources:compressed_core_dust", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:enhanced_gravel 2"], "output": "sbz_resources:enhanced_stone", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:enhanced_rock 8"], "output": "sbz_resources:enhanced_stone", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:matter_dust 8"], "output": "sbz_resources:matter_blob", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:antimatter_plate 8"], "output": "sbz_resources:reinforced_antimatter", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:matter_plate 8"], "output": "sbz_resources:reinforced_matter", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:matter_blob 4"], "output": "sbz_resources:rock", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:pebbles 2"], "output": "sbz_resources:rock", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_resources:rock 8"], "output": "sbz_resources:stone", "outputs": 1, "type": "compressing"}
+only after: {"items": ["sbz_chem:aluminum_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:aluminum_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:brass_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:brass_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:bronze_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:bronze_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:calcium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:calcium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:cobalt_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:cobalt_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:copper_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:copper_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:gold_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:gold_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:invar_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:invar_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:iron_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:iron_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:lead_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:lead_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:lithium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:lithium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:magnesium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:magnesium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:mercury_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:mercury_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:nickel_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:nickel_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:platinum_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:platinum_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:plutonium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:plutonium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:silicon_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:silicon_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:silver_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:silver_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:sodium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:sodium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:thorium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:thorium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:tin_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:tin_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:titanium_alloy_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:titanium_alloy_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:titanium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:titanium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:uranium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:uranium_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:white_gold_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:white_gold_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_chem:zinc_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_chem:zinc_block", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_resources:water_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\""], "output": "sbz_planets:ice", "outputs": 1, "type": "cooling"}
+only after: {"items": ["sbz_bio:colorium_tree"], "output": "sbz_bio:colorium_leaves 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:aluminum_ingot"], "output": "sbz_chem:aluminum_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:aluminum_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:pebbles"], "output": "sbz_chem:aluminum_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:aluminum_block"], "output": "sbz_chem:aluminum_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:bronze_ingot"], "output": "sbz_chem:bronze_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:bronze_block"], "output": "sbz_chem:bronze_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:cobalt_ingot"], "output": "sbz_chem:cobalt_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:cobalt_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:cobalt_block"], "output": "sbz_chem:cobalt_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:copper_ingot"], "output": "sbz_chem:copper_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:copper_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:pebbles"], "output": "sbz_chem:copper_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:copper_block"], "output": "sbz_chem:copper_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:gold_ingot"], "output": "sbz_chem:gold_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:gold_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:gold_block"], "output": "sbz_chem:gold_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:invar_ingot"], "output": "sbz_chem:invar_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:invar_block"], "output": "sbz_chem:invar_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:iron_ingot"], "output": "sbz_chem:iron_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:iron_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:pebbles"], "output": "sbz_chem:iron_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:iron_block"], "output": "sbz_chem:iron_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:lead_ingot"], "output": "sbz_chem:lead_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:lead_block"], "output": "sbz_chem:lead_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:lithium_ingot"], "output": "sbz_chem:lithium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:lithium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:lithium_block"], "output": "sbz_chem:lithium_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_logic:upgrade_template"], "output": "sbz_chem:nickel_ingot 4", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_chem:nickel_ingot"], "output": "sbz_chem:nickel_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:nickel_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:pebbles"], "output": "sbz_chem:nickel_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:nickel_block"], "output": "sbz_chem:nickel_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:plutonium_ingot"], "output": "sbz_chem:plutonium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:plutonium_block"], "output": "sbz_chem:plutonium_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:silicon_ingot"], "output": "sbz_chem:silicon_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:silicon_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:silicon_block"], "output": "sbz_chem:silicon_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:silver_ingot"], "output": "sbz_chem:silver_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:silver_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:silver_block"], "output": "sbz_chem:silver_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:thorium_ingot"], "output": "sbz_chem:thorium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:thorium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:thorium_block"], "output": "sbz_chem:thorium_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:tin_ingot"], "output": "sbz_chem:tin_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:tin_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:pebbles"], "output": "sbz_chem:tin_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:tin_block"], "output": "sbz_chem:tin_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:titanium_alloy_ingot"], "output": "sbz_chem:titanium_alloy_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:titanium_alloy_block"], "output": "sbz_chem:titanium_alloy_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:titanium_ingot"], "output": "sbz_chem:titanium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:titanium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:titanium_block"], "output": "sbz_chem:titanium_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:uranium_ingot"], "output": "sbz_chem:uranium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:uranium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:uranium_block"], "output": "sbz_chem:uranium_powder 9", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_logic:linking_upgrade"], "output": "sbz_luacontroller:luacontroller_linker", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_logic:basic_editor_disk"], "output": "sbz_luacontroller_devices:data_disk", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_planets:ice"], "output": "sbz_planets:snow 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_power:ele_fab_off"], "output": "sbz_power:simple_charged_field 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:simple_charge_generator"], "output": "sbz_power:simple_charged_field 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:nuclear_crafting_processor"], "output": "sbz_resources:accelerated_silicon_crafting_processor 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:reinforced_antimatter"], "output": "sbz_resources:antimatter_dust 16", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:antimatter_plate"], "output": "sbz_resources:antimatter_dust 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:antimatter_platform"], "output": "sbz_resources:antimatter_dust 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_decor:antimatter_ladder"], "output": "sbz_resources:antimatter_dust 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:antimatter_blob"], "output": "sbz_resources:antimatter_dust 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_planets:dwarf_orb"], "output": "sbz_resources:crushed_dwarf_orb", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:sand"], "output": "sbz_resources:dust 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone"], "output": "sbz_resources:enhanced_gravel 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_corner"], "output": "sbz_resources:enhanced_pebbles 10", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_cubby"], "output": "sbz_resources:enhanced_pebbles 10", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_triple_notched"], "output": "sbz_resources:enhanced_pebbles 10", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_rabbit"], "output": "sbz_resources:enhanced_pebbles 12", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_stair"], "output": "sbz_resources:enhanced_pebbles 12", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_triagonally_notched"], "output": "sbz_resources:enhanced_pebbles 12", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_notched"], "output": "sbz_resources:enhanced_pebbles 14", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_rock"], "output": "sbz_resources:enhanced_pebbles 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_clump"], "output": "sbz_resources:enhanced_pebbles 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_hateful_bow"], "output": "sbz_resources:enhanced_pebbles 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_step"], "output": "sbz_resources:enhanced_pebbles 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_triagonal"], "output": "sbz_resources:enhanced_pebbles 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_boot"], "output": "sbz_resources:enhanced_pebbles 6", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_chevron"], "output": "sbz_resources:enhanced_pebbles 6", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_triple_diagonal"], "output": "sbz_resources:enhanced_pebbles 6", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_checkered"], "output": "sbz_resources:enhanced_pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_hedgehog"], "output": "sbz_resources:enhanced_pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_hinge"], "output": "sbz_resources:enhanced_pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_lefty"], "output": "sbz_resources:enhanced_pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_righty"], "output": "sbz_resources:enhanced_pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_sconce"], "output": "sbz_resources:enhanced_pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:enhanced_stone_slab"], "output": "sbz_resources:enhanced_pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:accelerated_silicon_crafting_processor"], "output": "sbz_resources:fast_crafting_processor 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone"], "output": "sbz_resources:gravel 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone"], "output": "sbz_resources:gravel 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_decor:factory_floor"], "output": "sbz_resources:matter_dust 16", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_decor:factory_floor_tiling"], "output": "sbz_resources:matter_dust 16", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:reinforced_matter"], "output": "sbz_resources:matter_dust 16", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:matter_plate"], "output": "sbz_resources:matter_dust 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:matter_platform"], "output": "sbz_resources:matter_dust 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_decor:ladder"], "output": "sbz_resources:matter_dust 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:matter_blob"], "output": "sbz_resources:matter_dust 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_corner"], "output": "sbz_resources:pebbles 10", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_cubby"], "output": "sbz_resources:pebbles 10", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_triple_notched"], "output": "sbz_resources:pebbles 10", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_rabbit"], "output": "sbz_resources:pebbles 12", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_stair"], "output": "sbz_resources:pebbles 12", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_triagonally_notched"], "output": "sbz_resources:pebbles 12", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_notched"], "output": "sbz_resources:pebbles 14", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:rock"], "output": "sbz_resources:pebbles 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_clump"], "output": "sbz_resources:pebbles 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_hateful_bow"], "output": "sbz_resources:pebbles 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_step"], "output": "sbz_resources:pebbles 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_triagonal"], "output": "sbz_resources:pebbles 4", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_boot"], "output": "sbz_resources:pebbles 6", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_chevron"], "output": "sbz_resources:pebbles 6", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_triple_diagonal"], "output": "sbz_resources:pebbles 6", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_checkered"], "output": "sbz_resources:pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_hedgehog"], "output": "sbz_resources:pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_hinge"], "output": "sbz_resources:pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_lefty"], "output": "sbz_resources:pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_righty"], "output": "sbz_resources:pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_sconce"], "output": "sbz_resources:pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:stone_slab"], "output": "sbz_resources:pebbles 8", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:gravel"], "output": "sbz_resources:sand 2", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_resources:organic_converter"], "output": "sbz_resources:simple_circuit 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_logic:knowledge_station"], "output": "sbz_resources:stone 7", "outputs": 3, "type": "crushing"}
+only after: {"items": ["sbz_bio:colorium_leaves"], "output": "unifieddyes:colorium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_bio:colorium_planks"], "output": "unifieddyes:colorium_powder", "outputs": 1, "type": "crushing"}
+only after: {"items": ["sbz_chem:small_pile_of_fluoride 100"], "output": "sbz_chem:fluoride_salt_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_chem:silicon_ingot 64"], "output": "sbz_chem:silicon_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_chem:silicon_powder 64"], "output": "sbz_chem:silicon_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_chem:thorium_ingot 8"], "output": "sbz_chem:thorium_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_chem:thorium_powder 8"], "output": "sbz_chem:thorium_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_chem:uranium_ingot 8"], "output": "sbz_chem:uranium_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_chem:uranium_powder 8"], "output": "sbz_chem:uranium_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_bio:shockshroom 9"], "output": "sbz_resources:shock_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_bio:warpshroom 9"], "output": "sbz_resources:warp_crystal", "outputs": 1, "type": "crystal_growing"}
+only after: {"items": ["sbz_chem:plutonium_powder"], "output": "sbz_chem:lead_powder", "outputs": 1, "type": "decay_accelerating"}
+only after: {"items": ["sbz_chem:thorium_powder"], "output": "sbz_chem:lead_powder", "outputs": 1, "type": "decay_accelerating"}
+only after: {"items": ["sbz_chem:uranium_powder"], "output": "sbz_chem:lead_powder", "outputs": 1, "type": "decay_accelerating"}
+only after: {"items": ["sbz_chem:plutonium_powder"], "output": "sbz_chem:plutonium_powder", "outputs": 1, "type": "decay_accelerating"}
+only after: {"items": ["sbz_chem:thorium_powder"], "output": "sbz_chem:plutonium_powder", "outputs": 1, "type": "decay_accelerating"}
+only after: {"items": ["sbz_chem:uranium_powder"], "output": "sbz_chem:plutonium_powder", "outputs": 1, "type": "decay_accelerating"}
+only after: {"items": ["sbz_chem:silicon_crystal 8"], "output": "sbz_resources:simple_processor", "outputs": 1, "type": "engraver"}
+only after: {"items": ["sbz_chem:lithium_block", "sbz_chem:thorium_block", "sbz_chem:fluoride_salt_crystal"], "output": "sbz_chem:lithium_thorium_tetrafluoride_fluid_source 9", "outputs": 1, "type": "fissile_salt_smelting"}
+only after: {"items": ["sbz_chem:aluminum_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:aluminum_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:brass_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:brass_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:bronze_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:bronze_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:calcium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:calcium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:cobalt_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:cobalt_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:copper_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:copper_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:gold_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:gold_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:invar_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:invar_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:iron_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:iron_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:lead_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:lead_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:lithium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:lithium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:magnesium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:magnesium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:mercury_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:mercury_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:nickel_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:nickel_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:platinum_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:platinum_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:plutonium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:plutonium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:silicon_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:silicon_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:silver_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:silver_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:sodium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:sodium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:thorium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:thorium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:tin_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:tin_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:titanium_alloy_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:titanium_alloy_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:titanium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:titanium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:uranium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:uranium_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_resources:water_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:water_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:white_gold_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:white_gold_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:zinc_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_chem:empty_fluid_cell"], "output": "sbz_chem:zinc_fluid_cell", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_chem:titanium_alloy_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "sbz_resources:drill"], "output": "sbz_resources:tit_all_drill", "outputs": 1, "type": "infusing"}
+only after: {"items": ["sbz_bio:shockshroom"], "output": "sbz_resources:luanium", "outputs": 1, "type": "luanium_fuser"}
+only after: {"items": ["sbz_resources:pebbles 16"], "output": "sbz_resources:matter_blob 4", "outputs": 1, "type": "matter_reconstructing"}
+only after: {"items": ["sbz_chem:aluminum_block"], "output": "sbz_chem:aluminum_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:brass_block"], "output": "sbz_chem:brass_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:bronze_block"], "output": "sbz_chem:bronze_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:calcium_block"], "output": "sbz_chem:calcium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:cobalt_block"], "output": "sbz_chem:cobalt_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:copper_block"], "output": "sbz_chem:copper_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:gold_block"], "output": "sbz_chem:gold_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:invar_block"], "output": "sbz_chem:invar_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:iron_block"], "output": "sbz_chem:iron_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:lead_block"], "output": "sbz_chem:lead_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:lithium_block"], "output": "sbz_chem:lithium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:magnesium_block"], "output": "sbz_chem:magnesium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:mercury_block"], "output": "sbz_chem:mercury_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:nickel_block"], "output": "sbz_chem:nickel_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:platinum_block"], "output": "sbz_chem:platinum_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:plutonium_block"], "output": "sbz_chem:plutonium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:silicon_block"], "output": "sbz_chem:silicon_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:silver_block"], "output": "sbz_chem:silver_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:sodium_block"], "output": "sbz_chem:sodium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:thorium_block"], "output": "sbz_chem:thorium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:tin_block"], "output": "sbz_chem:tin_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:titanium_alloy_block"], "output": "sbz_chem:titanium_alloy_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:titanium_block"], "output": "sbz_chem:titanium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:uranium_block"], "output": "sbz_chem:uranium_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:white_gold_block"], "output": "sbz_chem:white_gold_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_chem:zinc_block"], "output": "sbz_chem:zinc_fluid_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_planets:ice"], "output": "sbz_resources:water_source 1 0 \"\\u0001count_meta\\u00021kL\\u0003\"", "outputs": 1, "type": "melting"}
+only after: {"items": ["sbz_resources:pebbles"], "output": "sbz_resources:enhanced_pebbles", "outputs": 1, "type": "pebble_enhancing"}
+only after: {"items": ["sbz_resources:rock"], "output": "sbz_resources:enhanced_rock", "outputs": 1, "type": "pebble_enhancing"}
+only after: {"items": [""], "output": "sbz_resources:phlogiston", "outputs": 1, "type": "phlogiston_fusing"}
+
+$ craft_diff util/migration/dumps/registry_44.json util/migration/dumps/registry_45.json
+exit 1
+--- stdout
+crafts: 202 before, 204 after
+only before: {"items": ["sbz_resources:unrefined_firmament", "sbz_resources:gravitational_lens"], "output": "sbz_resources:refined_firmament", "outputs": 1, "type": "blast_furnace"}
+only after: {"items": ["sbz_resources:unrefined_firmament", "sbz_resources:gravitational_lens", ""], "output": "sbz_resources:refined_firmament", "outputs": 1, "type": "blast_furnace"}
+only after: {"items": ["sbz_bio:shockshroom"], "output": "sbz_resources:luanium", "outputs": 1, "type": "luanium_fuser"}
+only after: {"items": [""], "output": "sbz_resources:phlogiston", "outputs": 1, "type": "phlogiston_fusing"}
+
+$ craft_diff util/migration/dumps/registry_50.json util/migration/dumps/registry_51.json
+exit 1
+--- stdout
+crafts: 321 before, 314 after
+only before: {"items": ["sbz_chem:magnesium_ingot 9"], "output": "sbz_chem:magnesium_block", "outputs": 1, "type": "compressing"}
+only before: {"items": ["sbz_chem:magnesium_powder 9"], "output": "sbz_chem:magnesium_block", "outputs": 1, "type": "compressing"}
+only before: {"items": ["sbz_resources:enhanced_rock"], "output": "sbz_resources:enhanced_stone_clump", "outputs": 1, "type": "compressing"}
+only before: {"items": ["sbz_chem:magnesium_ingot"], "output": "sbz_chem:magnesium_powder", "outputs": 1, "type": "crushing"}
+only before: {"items": ["sbz_resources:enhanced_pebbles"], "output": "sbz_chem:magnesium_powder", "outputs": 1, "type": "crushing"}
+only before: {"items": ["sbz_resources:pebbles"], "output": "sbz_chem:magnesium_powder", "outputs": 1, "type": "crushing"}
+only before: {"items": ["sbz_chem:magnesium_block"], "output": "sbz_chem:magnesium_powder 9", "outputs": 1, "type": "crushing"}
+
+$ craft_diff util/migration/dumps/registry_51.json util/migration/dumps/registry_HEAD.json
+exit 1
+--- stdout
+crafts: 314 before, 323 after
+only after: {"items": ["sbz_logic:upgrade_template"], "output": "sbz_chem:nickel_ingot 4", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_logic:linking_upgrade"], "output": "sbz_luacontroller:luacontroller_linker", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_logic:basic_editor_disk"], "output": "sbz_luacontroller_devices:data_disk", "outputs": 2, "type": "crushing"}
+only after: {"items": ["sbz_power:ele_fab_off"], "output": "sbz_power:simple_charged_field 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:simple_charge_generator"], "output": "sbz_power:simple_charged_field 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:nuclear_crafting_processor"], "output": "sbz_resources:accelerated_silicon_crafting_processor 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:accelerated_silicon_crafting_processor"], "output": "sbz_resources:fast_crafting_processor 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_resources:organic_converter"], "output": "sbz_resources:simple_circuit 4", "outputs": 4, "type": "crushing"}
+only after: {"items": ["sbz_logic:knowledge_station"], "output": "sbz_resources:stone 7", "outputs": 3, "type": "crushing"}
+
+$ craft_diff util/migration/dumps/registry_HEAD.json util/migration/dumps/registry_HEAD.json
+exit 0
+--- stdout
+crafts: 323 before, 323 after
+identical

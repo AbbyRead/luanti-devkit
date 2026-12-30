@@ -15,6 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import history_names  # noqa: E402
+import hostgame  # noqa: E402
 import layout  # noqa: E402
 import manifest  # noqa: E402
 import paths  # noqa: E402
@@ -296,12 +297,11 @@ class LedgerTest(unittest.TestCase):
         write(os.path.join(self.root, "mods", "m", "migrations.lua"), "return { oops }")
         self.assertEqual(run(["--root", self.root, "--ledger", "write"])[0], 2)
 
+    @hostgame.needs_host
     def test_the_committed_ledger_matches_the_repo(self):
-        root = os.path.abspath(os.path.join(HERE, "..", "..", "..", ".."))
-        path = paths.load(root=root).lbm_ledger
-        if not os.path.isfile(path):
-            self.skipTest("not inside the game repo")
-        code, text = manifest.ledger_check(manifest.find_manifests(root), path)
+        path = paths.load(root=hostgame.ROOT).lbm_ledger
+        self.assertTrue(os.path.isfile(path), path)
+        code, text = manifest.ledger_check(manifest.find_manifests(hostgame.ROOT), path)
         self.assertEqual(code, 0, text)
 
 

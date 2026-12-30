@@ -208,6 +208,7 @@ def main(argv=None):
             print("Recorded %s." % name, flush=True)
             continue
         want = golden.read(path) if os.path.isfile(path) else ""
+        want, have = golden.stale_wording(want), golden.stale_wording(have)
         if want == have:
             print("Clean: %s." % name, flush=True)
             continue

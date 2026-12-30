@@ -9,7 +9,7 @@
 | `boot` | Boots; counts registrations and log problems. |
 | `dump` | Registry dump (see [gotchas](TROUBLESHOOTING.md#gotchas)). |
 | `devkit_probe` | Which devkit helpers work on this ref. Fails unless every section is ok: checks `api`, `dump_extra`, `grid`, `emerge`, `swap`. Without `devkit_probe_data.lua` no degraded variants run, which is not a failure. |
-| `census` | Places nodes, records which get inventories. `results.meta`: `devkit_version`, `accessibility_rule` (the rule used: the dump's `player_accessible`). |
+| `census` | Places nodes, records which get inventories. Arg: `all` (see below). `results.meta`: `devkit_version`, `accessibility_rule` (the rule used: the dump's `player_accessible`), `scope` (`default` or `all`). |
 | `world_grid` | Fills a world with nodes and summarizes. |
 | `mapgen` | Generates sample areas with a real mapgen (`v7`, fixed seed); counts biomes and nodes. Args: `samples=N`, `spacing=N`. |
 | `crusher` | Multi-output crushing checks. |
@@ -18,6 +18,17 @@
 `fixture_build`, `fixture_verify`, `load`, `world_reopen` and `visual` need
 input first. `devkit suites` hides all of these but `visual`; `devkit suites
 --all` lists them. See [Need Input First](#need-input-first).
+
+`census` takes one optional argument:
+
+    devkit run HEAD census          # default scope
+    devkit run HEAD census all      # every placeable registered node
+    devkit run HEAD census -- all   # the same
+
+The default scope is the player-accessible nodes plus the other nodes that have
+an `on_construct`. `all` adds the rest of the registered nodes. Neither places
+`air`, `ignore`, flowing liquids or drawtypes the grid cannot show. Any other
+argument fails the run.
 
 `world_grid` accepts these arguments; a bad or unknown one fails the run:
 

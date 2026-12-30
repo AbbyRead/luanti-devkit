@@ -82,6 +82,9 @@ def _data_dirs(game):
     words = []
     for path in found:
         rel = os.path.relpath(path, game.root)
+        if rel.split(os.sep)[0] == "..":
+            # The two may spell one folder differently through a symlink (macOS /var).
+            rel = os.path.relpath(os.path.realpath(path), os.path.realpath(game.root))
         if rel != "." and rel.split(os.sep)[0] != "..":
             words += ["--exclude", rel]
     return words

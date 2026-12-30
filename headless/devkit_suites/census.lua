@@ -1,10 +1,18 @@
--- Suite census: place every player-accessible node (node_grid layout), run
--- on_construct in pcall and record which nodes end up with a meta inventory.
--- Registered nodes that are not player-accessible but have an on_construct
--- (machine _on variants, internal nodes) go through the same pass, flagged
--- accessible = false, because map LBMs match them too.
+-- Suite census: record which placed nodes get inventories; arg `all` places every node.
+--
+-- Usage: devkit run REF census [all]    (`devkit run REF census -- all` is the same)
+--
+-- Nodes are placed in the node_grid layout, on_construct runs in pcall, and the
+-- suite records which nodes end up with a meta inventory.
+-- Default scope: every placeable player-accessible node, plus the other
+-- registered nodes that have an on_construct (machine _on variants, internal
+-- nodes), flagged accessible = false, because map LBMs match them too.
+-- Scope `all`: every placeable registered node, with or without on_construct.
+-- Never placed in either scope: air, ignore, flowing liquids and drawtypes the
+-- node_grid cannot show. Any other argument fails the run.
 -- Fails ("devkit: dump_extra: ...") when the adapter's dump_extra errored, but
--- still runs and writes results. results.meta: devkit_version, accessibility_rule.
+-- still runs and writes results. results.meta: devkit_version, accessibility_rule,
+-- scope ("default" or "all").
 -- Output: results.* in selftest_census.json.
 --
 -- Uses the injected node_grid.lua (ctx.devkit) and the injected dump module:
@@ -22,6 +30,13 @@ local INV_CALLBACKS = {
     "on_metadata_inventory_take",
     "on_metadata_inventory_move",
 }
+
+---Return "default" or "all" for the suite args, else nil and the reason.
+local function parse_scope(args)
+    if #args == 0 then return "default" end
+    if #args == 1 and args[1] == "all" then return "all" end
+    return nil, "census takes no argument or `all`, got: " .. table.concat(args, " ")
+end
 
 ---Return {listname = size} for every list of the meta inventory at pos.
 local function list_sizes(pos)
@@ -99,6 +114,11 @@ local function marked_groups(def)
 end
 
 return function(ctx)
+    local scope, args_err = parse_scope(ctx.args)
+    if not scope then
+        ctx.fail(args_err)
+        return false, {}
+    end
     report_groups = ctx.data("census").groups or {}
     local registry, lib_err = ctx.dump_lib()
     if not registry then
@@ -127,7 +147,8 @@ return function(ctx)
     -- pairs() skips alias fallbacks of registered_nodes; sort for a stable layout.
     local extra = {}
     for name, def in pairs(core.registered_nodes) do
-        if not accessible[name] and def.on_construct and can_place(grid, name, def) then extra[#extra + 1] = name end
+        local wanted = scope == "all" or def.on_construct
+        if not accessible[name] and wanted and can_place(grid, name, def) then extra[#extra + 1] = name end
     end
     table.sort(extra)
     for _, name in ipairs(extra) do
@@ -227,6 +248,7 @@ return function(ctx)
                 meta = {
                     devkit_version = grid.DEVKIT_VERSION,
                     accessibility_rule = ACCESSIBILITY_RULE,
+                    scope = scope,
                     dump_extra_error = extra_error,
                 },
                 accessible = n_accessible + unplaceable,
