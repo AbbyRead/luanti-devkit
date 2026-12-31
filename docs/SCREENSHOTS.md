@@ -3,18 +3,43 @@
 [Index](../README.md) | [Playable Release Worlds](RELEASE.md)
 
 `devkit screenshot REF...` photographs the node grid of each ref with a real
-Luanti client on a virtual display: square, head-on, the whole grid centered, no
-HUD or chat. It runs `devtools/screenshot/capture.py`, which can also be used
+Luanti client: square, head-on, the whole grid centered, no HUD or chat. On
+Linux the client runs on a virtual display; on macOS it opens a window on your
+desktop. It runs `devtools/screenshot/capture.py`, which can also be used
 [on its own](#run-the-capture-script).
 
 ## Requirements
 
-- Linux with `Xvfb` on `PATH`.
-- Python 3 with Pillow.
-- A Luanti client (tested with 5.18.1, software rendering).
+Both systems need Python 3, a Luanti client that can render, and a Luanti server,
+found as [`release`](RELEASE.md) finds it (`$LUANTI_BIN`, `$LUANTI_ROOT/bin`,
+...). A client build can serve as both.
 
-A Luanti server is needed too, found as [`release`](RELEASE.md) finds it
-(`$LUANTI_BIN`, `$LUANTI_ROOT/bin`, ...). A client build can serve as both.
+### Linux
+
+- `Xvfb` on `PATH`.
+- Pillow with X support.
+- Tested with a 5.18.1 client, software rendering.
+
+### macOS
+
+- Luanti 5.7 or newer. Give the binary inside the app, such as
+  `/Applications/Luanti.app/Contents/MacOS/luanti`, not the `.app` folder.
+- Pillow and pyobjc, for example in a virtual environment. Activate it before
+  running `devkit`:
+
+      python3 -m venv ~/venvs/devkit
+      source ~/venvs/devkit/bin/activate
+      python3 -m pip install Pillow pyobjc-framework-Quartz
+
+- Screen Recording permission for your terminal (System Settings > Privacy &
+  Security). Restart the terminal after allowing it.
+- A logged-in, unlocked desktop with the display awake.
+- The server steps also need the GNU tools listed in [Setup](SETUP.md).
+
+The client window may be covered by other windows. Do not resize it. The capture
+is converted to sRGB; the title bar is cropped off, the top two rows repeat the
+third, and the transparent rounded corners are filled with the color of the
+left-edge middle pixel.
 
 ## Take a Screenshot
 
@@ -27,9 +52,9 @@ change your installs, worlds or `minetest.conf`.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `--client BIN` | `$LUANTI_CLIENT` | Client or AppRun that can render; a server build cannot. |
+| `--client BIN` | `$LUANTI_CLIENT` | Client binary or AppRun that can render; a server build cannot. |
 | `--out DIR` | current directory | Where the files go; created if missing. |
-| `--size N` | 2160 | Width and height in pixels. |
+| `--size N` | 2160; 1600 on macOS | Width and height in pixels; see [Size Limit on macOS](#size-limit-on-macos). |
 | `--sky COLOR` | `#808080` | Plain background. `""` keeps the game's sky. |
 | `--mapgen NAME` | as `release` | World mapgen. |
 | `--compat NAMES` | `$DEVKIT_COMPAT` | [Shims for old releases](COMMANDS.md#compat-shims). |
@@ -52,12 +77,37 @@ stop the rest. One line per ref reports the result:
 | 0 | Every ref is `OK`. |
 | 1 | A ref is `UNSETTLED` or `FAIL`. |
 | 64 | Usage error, including an unknown ref. |
-| 70 | Not Linux, or no client, server, Xvfb or Pillow; nothing was built. |
+| 70 | Unsupported system, or something needed is missing; nothing was built. |
 | 130 | Interrupted; temporary files and child processes are gone. |
+
+Exit 70 covers a system other than Linux or macOS, a missing or unusable client
+or server, a missing `Xvfb` (Linux) or `screencapture` (macOS), and Python
+modules that cannot be imported. The messages say which.
+
+Exit 1 means at least one ref has no picture or an unsettled one. On macOS,
+`capture.py` checks Screen Recording permission, the screen and the size only
+after a ref's world is built, so those problems are `FAIL` lines and exit 1, not
+70.
 
 Luanti looks in its own `games/` folders before the folder devkit points it at.
 If it loads an installed game with the same folder name as the ref's, the ref
 fails and the line names that folder. An AppImage client may report it under a `/tmp` link to its own `share/`, such as `/tmp/O_YC_/luanti/games/<name>`.
+
+## Size Limit on macOS
+
+The window is `--size` divided by the display scale, in points (1600 pixels is
+800 points at scale 2). It and its title bar must fit the visible area of the
+primary screen, the part without the menu bar and Dock. A larger size is refused,
+because macOS shrinks a window that does not fit, and the picture would not be
+square.
+
+To find the largest size, ask for one that is too large. Use a scratch `--out`,
+since files for the ref are [replaced](#take-a-screenshot):
+
+    devkit screenshot --out /tmp/size-check --size 9999 HEAD
+
+The `FAIL` line names the largest size that fits. For example, a 1440 x 870 point
+visible area at scale 2 allows 1676. Linux has no such check.
 
 ## Run the Capture Script
 
@@ -68,6 +118,8 @@ and at the folder holding its game:
     python3 devtools/screenshot/capture.py \
         /tmp/shots/worlds/WORLD /tmp/shots/games grid.png \
         --client /path/to/luanti --log grid.log
+
+On macOS, run it with the Python that has the [modules above](#macos).
 
 Replace `WORLD` with the world folder `release` made. The world needs
 `node_grid_positions.txt` and the default `diagonal`
@@ -84,16 +136,27 @@ that places the camera and hides overlays.
 | --- | --- |
 | 0 | Saved. The picture looked unchanged over the quiet period. |
 | 3 | Saved, but still changing when `--settle-timeout` ran out. |
-| 1 | No picture: the client failed, the frame was one solid color, or `--distance` is too large. |
+| 1 | No picture: the client failed, the frame was one solid color, `--distance` is too large, or a [macOS check](#macos-failures) failed. |
 
 A usage error exits 2. **Exit 0 does not prove nothing is animating**; see
 [below](#exit-0-is-not-proof).
+
+### macOS Failures
+
+On macOS, status 1 also covers these, and the message says which:
+
+- pyobjc is missing, or the terminal lacks Screen Recording permission.
+- There is no screen, or no client window on screen.
+- `--size` [does not fit the screen](#size-limit-on-macos).
+- The client did not report its window size, or rendered another size.
+- `screencapture` failed, the image had an unexpected size, or it could not be
+  converted to sRGB.
 
 ## Script Options
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `--size N` | 2160 | Width and height in pixels. 1440, 1080 and 720 also work. |
+| `--size N` | 2160; 1600 on macOS | Width and height in pixels. |
 | `--sky COLOR` | `#808080` | Plain background. `""` keeps the game's sky. |
 | `--margin F` | 0.04 | Space around the grid, as a fraction. |
 | `--distance N` | from grid size | Camera distance in nodes. Too far for the grid is an error. |

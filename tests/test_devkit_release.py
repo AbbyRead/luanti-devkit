@@ -265,6 +265,14 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual((other.prefix, other.world_prefix, other.title), ("other_", "other_", "Other Game"))
         self.assertEqual(other.skip_files, ())
 
+    def test_release_copy_keeps_the_source_name(self):
+        copy = self.load("name = other_HEAD\ndevkit_game = other\n")
+        self.assertEqual((copy.name, copy.prefix), ("other", "other_"))
+        sbz = self.load("name = sbz_3\ndevkit_game = skyblock_zero\n")
+        self.assertEqual(sbz.prefix, "sbz_")
+        renamed = self.load("name = fork\ndevkit_game = other\n")
+        self.assertEqual(renamed.prefix, "fork_")
+
 
 class OldNameTests(Temp):
     def test_skip_names_the_removal_command(self):

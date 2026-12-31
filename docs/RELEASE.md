@@ -199,6 +199,10 @@ worktree is never removed or overwritten; delete one with `git worktree remove`.
 `devkit_profile.py` picks names from `name` in `game.conf`. For
 `skyblock_zero` they are `sbz_` and `SBZ_`; another game gets `<name>_`.
 
+The copy's `game.conf` records the source name as `devkit_game`, so releasing a
+copy gives the same names instead of adding a second suffix. Copies made by an
+older devkit lack it: restore `name` and `title` in them by hand.
+
 ## Update the Dev Tools
 
     devkit update --into ~/.minetest

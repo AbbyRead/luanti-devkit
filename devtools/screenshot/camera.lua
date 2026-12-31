@@ -54,6 +54,13 @@ core.register_on_joinplayer(function(p)
 	later(2, setup) -- after the game's own join handlers
 	later(4, function(player)
 		clean(player)
+		local info = core.get_player_window_information
+			and core.get_player_window_information(name)
+		if info then
+			-- capture.py checks this on macOS
+			core.log("action", ("SCREENSHOT window %dx%d"):format(
+				info.size.x, info.size.y))
+		end
 		core.log("action", "SCREENSHOT ready")
 	end)
 	local function sweep(player)

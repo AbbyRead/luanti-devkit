@@ -5,10 +5,16 @@
                       [--sky COLOR] [--mapgen NAME] [--compat NAMES] REF...
 
 For each REF it builds a showcase world as `release` does (frozen, diagonal
-layout) in a temporary folder, photographs it with a real client on Xvfb and
-removes the folder. It writes DIR/<release world name>.png and .log, and
-replaces files of those names. Needs Linux, Xvfb, Pillow, a Luanti client and a
-server. See docs/SCREENSHOTS.md.
+layout) in a temporary folder, photographs it with a real client and removes
+the folder. It writes DIR/<release world name>.png and .log, and replaces files
+of those names. Needs a Luanti client, a server and Pillow, plus:
+
+  Linux  Xvfb; the client runs on a virtual display. --size defaults to 2160.
+  macOS  screencapture and pyobjc (Quartz, AppKit); the client opens a window
+         on the logged-in, unlocked desktop, and the terminal needs Screen
+         Recording permission. --size defaults to 1600.
+
+See docs/SCREENSHOTS.md.
 
 Exit codes: 0 every ref OK, 1 a ref UNSETTLED or FAIL, 64 bad usage,
 70 a tool is missing, 130 interrupted.
@@ -36,7 +42,7 @@ EXIT = dr.EXIT
 USAGE = ("devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N] "
          "[--sky COLOR] [--mapgen NAME] [--compat NAMES] REF...")
 CLIENT_ENV = "LUANTI_CLIENT"
-DEFAULT_SIZE = 2160
+DEFAULT_SIZE = 1600 if sys.platform == "darwin" else 2160
 # Run as a child only: capture.py needs Pillow.
 CAPTURE = os.path.join(HERE, "devtools", "screenshot", "capture.py")
 CAPTURE_UNSETTLED = 3
@@ -73,10 +79,26 @@ def private_env(env, tmp):
     return env
 
 
+def ps_states():
+    """Yield (pid, pgid, state) from `ps`, for systems without /proc (macOS)."""
+    try:
+        out = subprocess.check_output(["ps", "-A", "-o", "pid=,pgid=,state="], universal_newlines=True)
+    except (OSError, subprocess.CalledProcessError):
+        return
+    for line in out.splitlines():
+        words = line.split()
+        if len(words) == 3 and words[0].isdigit() and words[1].isdigit():
+            yield int(words[0]), int(words[1]), words[2]  # state may carry flags: "Z+"
+
+
 def group_members(pgid):
     """Live processes of process group PGID."""
+    try:
+        names = os.listdir(dr.PROC)
+    except OSError:
+        return {pid for pid, group, state in ps_states() if group == pgid and not state.startswith("Z")}
     found = set()
-    for name in os.listdir(dr.PROC):
+    for name in names:
         if not name.isdigit():
             continue
         try:
@@ -90,6 +112,8 @@ def group_members(pgid):
 
 
 def alive(pid):
+    if not os.path.isdir(dr.PROC):
+        return any(p == pid and not state.startswith("Z") for p, _, state in ps_states())
     try:
         with open(os.path.join(dr.PROC, str(pid), "stat"), errors="replace") as f:
             return f.read().rsplit(")", 1)[1].split()[0] != "Z"
@@ -118,6 +142,7 @@ def stop(proc, interrupted):
             victims = {pid for pid in victims if alive(pid)}
             time.sleep(0.05)
     if proc:
+        proc.kill()  # no-op once reaped; never hang if `ps` failed
         proc.wait()
 
 
@@ -239,11 +264,20 @@ def can_render(binary):
         return False
 
 
-def pillow_grabs():
-    """True when this Python has a Pillow that can grab an X display."""
-    code = "from PIL import Image, ImageChops, ImageGrab, features; assert features.check('xcb')"
+def python_runs(code):
+    """True when CODE succeeds in the Python that will run capture.py."""
     return subprocess.run([sys.executable, "-c", code], stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL).returncode == 0
+
+
+def pillow_grabs():
+    """True when this Python has a Pillow that can grab an X display."""
+    return python_runs("from PIL import Image, ImageChops, ImageGrab, features; assert features.check('xcb')")
+
+
+def mac_modules():
+    """True when this Python has what capture.py imports on macOS."""
+    return python_runs("from PIL import Image, ImageChops, ImageGrab; import Quartz, AppKit")
 
 
 def find_tools(client):
@@ -268,9 +302,14 @@ def find_tools(client):
             missing.append("cannot run the Luanti server: %s" % e)
     else:
         missing.append("no Luanti server found: set LUANTI_BIN or LUANTI_ROOT")
-    if not shutil.which("Xvfb"):
-        missing.append("Xvfb is not on PATH")
-    if not pillow_grabs():
+    mac = sys.platform == "darwin"
+    program = "screencapture" if mac else "Xvfb"
+    if not shutil.which(program):
+        missing.append("%s is not on PATH" % program)
+    if mac:
+        if not mac_modules():
+            missing.append("%s cannot import PIL, Quartz and AppKit" % sys.executable)
+    elif not pillow_grabs():
         missing.append("%s cannot import Pillow with X support" % sys.executable)
     return tools, missing
 
@@ -279,7 +318,7 @@ def build_parser():
     ap = dr._Parser(prog="devkit screenshot", usage=USAGE, description=__doc__.split("\n")[0])
     ap.add_argument("--client", metavar="BIN", help="Luanti client or AppRun that can render (default $%s)" % CLIENT_ENV)
     ap.add_argument("--out", metavar="DIR", help="folder for the .png and .log files (default: current directory)")
-    ap.add_argument("--size", type=int, default=DEFAULT_SIZE, metavar="N", help="width and height in pixels (default %(default)s)")
+    ap.add_argument("--size", type=int, default=DEFAULT_SIZE, metavar="N", help="width and height in pixels (default: 2160 on Linux, 1600 on macOS)")
     ap.add_argument("--sky", metavar="COLOR", help="plain background (default #808080); \"\" keeps the game's sky")
     ap.add_argument("--mapgen", metavar="NAME", help="world mapgen, such as v7 (default singlenode, if the game allows it)")
     ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)" % ", ".join(devkit_compat.available()))
@@ -313,8 +352,8 @@ def parse_args(argv):
 
 def run(game_repo, args):
     """Do what ARGS ask; return the exit code."""
-    if not sys.platform.startswith("linux"):
-        print("devkit screenshot: only Linux is supported (it needs Xvfb)", file=sys.stderr)
+    if not (sys.platform.startswith("linux") or sys.platform == "darwin"):
+        print("devkit screenshot: only Linux and macOS are supported", file=sys.stderr)
         return EXIT["error"]
     game_repo = os.path.abspath(game_repo)
     refs = list(dict.fromkeys(args.refs))

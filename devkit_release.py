@@ -147,6 +147,7 @@ def export_game(game_repo, ref, dest, profile, git_fn=subprocess.check_output, n
     name = name or devkit_profile.install_name(ref, profile)
     text = read_text(conf)
     text = set_key(set_key(text, "name", profile.prefix + name), "title", profile.world_prefix + name)
+    text = set_key(text, devkit_profile.SOURCE_KEY, profile.name)
     write_text(conf, text)
     return pick_mapgen(text)
 

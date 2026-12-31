@@ -30,11 +30,26 @@ def safe_name(text):
     return re.sub(r"[^A-Za-z0-9_.-]", "_", text)
 
 
+# game.conf key that `release` writes into its copy: the source game's name.
+SOURCE_KEY = "devkit_game"
+
+
 def game_name(game_repo, conf=None):
-    """The `name` in game.conf, else the repo's folder name."""
+    """The game's name: `name` in game.conf, else the repo's folder name.
+
+    For a release copy this is the source game's name, so that releasing the
+    copy does not add a second suffix.
+    """
     if conf is None:
         conf = _read_conf(game_repo)
-    return conf_value(conf, "name") or os.path.basename(os.path.abspath(game_repo))
+    name = conf_value(conf, "name")
+    source = conf_value(conf, SOURCE_KEY)
+    if source and name:
+        builtin = BUILTIN.get(source)
+        # A copy renamed by hand is its own game.
+        if name.startswith(builtin.prefix if builtin else safe_name(source) + "_"):
+            return source
+    return name or os.path.basename(os.path.abspath(game_repo))
 
 
 def _read_conf(game_repo):

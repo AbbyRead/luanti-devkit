@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Screenshot a showcase world's node grid with a real client on Xvfb.
+"""Screenshot a showcase world's node grid with a real client.
 
-See docs/SCREENSHOTS.md. Needs Linux, Xvfb, Pillow and a Luanti client.
+See docs/SCREENSHOTS.md. Needs Pillow, a Luanti client, and either Linux with
+Xvfb or macOS with pyobjc and Screen Recording permission.
 Exit status: 0 settled, 3 saved but still changing, 1 failed.
 """
 import argparse
+import io
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,6 +22,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EYE_HEIGHT = 1.625
 # camera.cpp: clamp(sqrt(1.6 / aspect), 1, 1.4) on a square window
 FOV_MULT = math.sqrt(1.6)
+MAC_TITLE_MAX = 80  # pixels
+MAC_EDGE_ROWS = 2  # darkened under the title bar
+MAC_TITLE_SHADOW = 2  # content rows the title bar darkens
+MAC_WINDOW_WAIT = 5  # seconds
 
 
 def unit(x, y, z):
@@ -82,13 +89,6 @@ def read_text(path):
         return ""
 
 
-def free_display():
-    for n in range(90, 200):
-        if not os.path.exists("/tmp/.X%d-lock" % n):
-            return ":%d" % n
-    raise SystemExit("no free X display")
-
-
 def stop(proc):
     proc.terminate()
     try:
@@ -96,6 +96,203 @@ def stop(proc):
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait()
+
+
+def free_display():
+    for n in range(90, 200):
+        if not os.path.exists("/tmp/.X%d-lock" % n):
+            return ":%d" % n
+    raise SystemExit("no free X display")
+
+
+def check_window_fits(size, scale, title, visible):
+    """Raise RuntimeError if the window would not fit the screen.
+
+    size is in pixels; title and visible (width, height) are in points.
+    """
+    width, height = visible
+    if size / scale > width or size / scale + title > height:
+        largest = int(min(width, height - title) * scale)
+        raise RuntimeError("--size %d does not fit the screen; the largest "
+                           "size that fits is %d" % (size, largest))
+
+
+def finish_mac_capture(image, size):
+    """Turn a window capture, title bar included, into a size x size RGB."""
+    if image.width != size or not 0 < image.height - size <= MAC_TITLE_MAX:
+        raise RuntimeError(
+            "window capture: expected width %d and height %d to %d, got %dx%d"
+            % (size, size + 1, size + MAC_TITLE_MAX, image.width,
+               image.height))
+    profile = image.info.get("icc_profile")
+    content = image.convert("RGBA").crop(
+        (0, image.height - size, size, image.height))
+    # Repeat the first clean row over them to keep the size.
+    clean = content.crop((0, MAC_EDGE_ROWS, size, MAC_EDGE_ROWS + 1))
+    for y in range(MAC_EDGE_ROWS):
+        content.paste(clean, (0, y))
+    # Repeat the first clean row, which keeps the frame size.
+    clean = content.crop((0, MAC_TITLE_SHADOW, size, MAC_TITLE_SHADOW + 1))
+    for y in range(MAC_TITLE_SHADOW):
+        content.paste(clean, (0, y))
+    # The rounded corners are transparent; the left-edge middle is sky.
+    sky = content.getpixel((0, size // 2))[:3] + (255,)
+    result = Image.alpha_composite(
+        Image.new("RGBA", content.size, sky), content).convert("RGB")
+    if profile:
+        # The capture is in the display's color space, F12 shots are not.
+        from PIL import ImageCms
+        try:
+            result = ImageCms.profileToProfile(
+                result, ImageCms.ImageCmsProfile(io.BytesIO(profile)),
+                ImageCms.createProfile("sRGB"), outputMode="RGB")
+        except (ImageCms.PyCMSError, OSError) as err:
+            raise RuntimeError("cannot convert the capture to sRGB: %s" % err)
+    result.info.clear()  # save() would embed a leftover profile
+    return result
+
+
+class LinuxXvfbBackend:
+    """A private X display for one launch of the client."""
+
+    def __init__(self, size):
+        self.size = size
+        self.display = None
+        self.xvfb = None
+
+    def start(self):
+        self.display = free_display()
+        self.xvfb = subprocess.Popen(
+            ["Xvfb", self.display, "-screen", "0",
+             "%dx%dx24" % (self.size, self.size)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+
+    def client_env(self, env):
+        """Call after start(), which picks the display."""
+        return dict(env, DISPLAY=self.display, ALSOFT_DRIVERS="null")
+
+    def launched(self, client_proc):
+        pass  # the whole display is grabbed, so the window is not needed
+
+    def check_ready(self, log_text):
+        pass  # the Xvfb screen fixes the frame size
+
+    def grab(self, tmp_shot):
+        # tmp_shot is for backends that can only capture to a file.
+        return ImageGrab.grab(xdisplay=self.display).convert("RGB")
+
+    def stop(self):
+        if self.xvfb is not None:
+            stop(self.xvfb)
+
+
+class MacWindowBackend:
+    """The client's own window on the logged-in macOS desktop."""
+
+    def __init__(self, size):
+        self.size = size
+        self.scale = None
+        self.client = None
+        self.quartz = None
+
+    def start(self):
+        """Check everything that can fail before the client is launched."""
+        try:
+            import AppKit
+            import Quartz
+        except ImportError as err:
+            raise RuntimeError(
+                "%s; run: %s -m pip install pyobjc-framework-Quartz "
+                "pyobjc-framework-Cocoa" % (err, sys.executable))
+        self.quartz = Quartz
+        if not Quartz.CGPreflightScreenCaptureAccess():
+            raise RuntimeError(
+                "no Screen Recording permission; allow your terminal in System "
+                "Settings > Privacy & Security, then restart it")
+        screens = AppKit.NSScreen.screens()
+        if not screens:
+            raise RuntimeError("no screen; log in to the desktop and wake the "
+                               "display")
+        self.scale = screens[0].backingScaleFactor()
+        visible = screens[0].visibleFrame().size
+        content = AppKit.NSMakeRect(0, 0, 500, 500)
+        framed = AppKit.NSWindow.frameRectForContentRect_styleMask_(
+            content, AppKit.NSWindowStyleMaskTitled)
+        # May read higher than the real title bar, which only errs safe.
+        check_window_fits(self.size, self.scale, framed.size.height - 500,
+                          (visible.width, visible.height))
+
+    def client_env(self, env):
+        return env
+
+    def launched(self, client_proc):
+        self.client = client_proc  # its window does not exist yet
+
+    def check_ready(self, log_text):
+        """Require the render size that camera.lua logged to be size x size."""
+        found = re.findall(r"SCREENSHOT window (\d+)x(\d+)", log_text)
+        if not found:
+            raise RuntimeError("the client did not report its window size; "
+                               "use Luanti 5.7 or newer")
+        width, height = map(int, found[-1])
+        if (width, height) != (self.size, self.size):
+            raise RuntimeError(
+                "the client rendered %dx%d, not %dx%d; use a --size divisible "
+                "by %g and do not resize the window"
+                % (width, height, self.size, self.size, self.scale))
+
+    def window_id(self):
+        quartz = self.quartz
+        options = (quartz.kCGWindowListOptionOnScreenOnly
+                   | quartz.kCGWindowListExcludeDesktopElements)
+        deadline = time.time() + MAC_WINDOW_WAIT
+        while True:
+            windows = [
+                w for w in quartz.CGWindowListCopyWindowInfo(
+                    options, quartz.kCGNullWindowID) or ()
+                if w.get("kCGWindowLayer") == 0
+                and w.get("kCGWindowOwnerPID") == self.client.pid]
+            if windows:
+                largest = max(windows, key=lambda w: (
+                    w["kCGWindowBounds"]["Width"]
+                    * w["kCGWindowBounds"]["Height"]))
+                return largest["kCGWindowNumber"]
+            if self.client.poll() is not None:
+                raise NotReady("client exited before its window was captured")
+            if time.time() > deadline:
+                raise RuntimeError(
+                    "no client window on screen; unminimize it, stay on its "
+                    "Space and keep the display awake")
+            time.sleep(0.2)
+
+    def grab(self, tmp_shot):
+        window = self.window_id()
+        if os.path.exists(tmp_shot):
+            os.remove(tmp_shot)  # never accept the previous grab
+        # -o drops the window shadow
+        done = subprocess.run(
+            ["screencapture", "-x", "-o", "-l%d" % window, tmp_shot],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            universal_newlines=True, errors="replace")
+        if done.returncode or not os.path.isfile(tmp_shot):
+            raise RuntimeError("screencapture failed (status %d): %s" % (
+                done.returncode,
+                " ".join(done.stderr.split()) or "no file written"))
+        with Image.open(tmp_shot) as image:
+            image.load()
+            return finish_mac_capture(image, self.size)
+
+    def stop(self):
+        pass  # the window closes with the client
+
+
+def make_backend(size):
+    if sys.platform.startswith("linux"):
+        return LinuxXvfbBackend(size)
+    if sys.platform == "darwin":
+        return MacWindowBackend(size)
+    raise RuntimeError("no capture backend for %s" % sys.platform)
 
 
 def settings_for(args, tmp):
@@ -133,7 +330,7 @@ def lua_header(args, pos, fov):
                args.fog_distance))
 
 
-def wait_and_grab(args, client, log, display):
+def wait_and_grab(args, client, log, backend, tmp_shot):
     """Return (image, settled, seconds) or raise RuntimeError."""
     start = time.time()
     while "SCREENSHOT ready" not in read_text(log):
@@ -142,11 +339,12 @@ def wait_and_grab(args, client, log, display):
         if time.time() - start > args.timeout:
             raise NotReady("no ready message in %ds" % args.timeout)
         time.sleep(0.5)
+    backend.check_ready(read_text(log))
     time.sleep(args.delay)
     deadline = time.time() + args.settle_timeout
     anchor, streak = None, 0
     while True:
-        image = ImageGrab.grab(xdisplay=display).convert("RGB")
+        image = backend.grab(tmp_shot)
         # Compare with the start of the quiet streak, so slow drift counts.
         if anchor is not None and not differs(anchor, image, args.tolerance):
             streak += 1
@@ -189,8 +387,9 @@ def capture(args):
 
 def attempt(args, world, pos, fov, distance):
     """Launch once on a fresh copy of the world."""
+    backend = make_backend(args.size)
     tmp = tempfile.mkdtemp(prefix="screenshot-")
-    procs = []
+    client = None
     try:
         shutil.copytree(world, tmp + "/world")
         for name in ("players.sqlite", "players"):
@@ -212,22 +411,20 @@ def attempt(args, world, pos, fov, distance):
         with open(tmp + "/client.conf", "w") as f:
             f.writelines("%s = %s\n" % kv
                          for kv in settings_for(args, tmp).items())
-        display = free_display()
-        env = dict(os.environ, DISPLAY=display, HOME=tmp + "/home",
-                   LUANTI_USER_PATH=tmp + "/user", ALSOFT_DRIVERS="null",
-                   LUANTI_GAME_PATH=os.path.abspath(args.games))
-        procs.append(subprocess.Popen(
-            ["Xvfb", display, "-screen", "0", "%dx%dx24" % (args.size, args.size)],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-        time.sleep(1)
+        backend.start()
+        env = backend.client_env(dict(
+            os.environ, HOME=tmp + "/home", LUANTI_USER_PATH=tmp + "/user",
+            LUANTI_GAME_PATH=os.path.abspath(args.games)))
         log = tmp + "/client.log"
         with open(tmp + "/client.out", "w") as out:
-            procs.append(subprocess.Popen(
+            client = subprocess.Popen(
                 [args.client, "--config", tmp + "/client.conf", "--world",
                  tmp + "/world", "--go", "--logfile", log],
-                env=env, stdout=out, stderr=subprocess.STDOUT))
+                env=env, stdout=out, stderr=subprocess.STDOUT)
         try:
-            image, settled, seconds = wait_and_grab(args, procs[-1], log, display)
+            backend.launched(client)
+            image, settled, seconds = wait_and_grab(
+                args, client, log, backend, tmp + "/grab.png")
         finally:
             if args.log and os.path.exists(log):
                 shutil.copy(log, args.log)
@@ -237,9 +434,13 @@ def attempt(args, world, pos, fov, distance):
             "settled" if settled else "STILL CHANGING", seconds))
         return 0 if settled else 3
     finally:
-        for proc in reversed(procs):
-            stop(proc)
-        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            # The client goes first: it needs the display until it exits.
+            if client is not None:
+                stop(client)
+        finally:
+            backend.stop()
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def parser():
@@ -248,7 +449,9 @@ def parser():
     p.add_argument("games", help="directory holding the world's game")
     p.add_argument("out", help="PNG to write")
     p.add_argument("--client", required=True, help="Luanti client or AppRun")
-    p.add_argument("--size", type=int, default=2160)
+    p.add_argument("--size", type=int,
+                   default=1600 if sys.platform == "darwin" else 2160,
+                   help="width and height in pixels (default %(default)s)")
     p.add_argument("--distance", type=float,
                    help="camera distance in nodes (default: from grid size)")
     p.add_argument("--margin", type=float, default=0.04)

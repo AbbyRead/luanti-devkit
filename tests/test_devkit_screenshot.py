@@ -1,4 +1,4 @@
-"""`devkit screenshot`, with the build and capture.py stubbed; no Luanti, Xvfb or Pillow.
+"""`devkit screenshot`, with the build and capture.py stubbed; no display, Luanti or pyobjc.
 
 Run: python3 tests/test_devkit_screenshot.py
 """
@@ -52,12 +52,15 @@ with open(out, "w") as f:
 sys.exit(3 if "moving" in name else 0)
 '''
 
+# No such folder: makes process listing fall back to `ps`, as on macOS.
+NO_PROC = "/nonexistent/proc"
+
 # Replaces build(), capture.py and the tool checks in a child process.
 DRIVER = r'''
 import os, sys
 sys.path.insert(0, %(tests)r)
 import test_devkit_screenshot as t
-with t.stubs(os.environ["FAKE_CAPTURE"]):
+with t.stubs(os.environ["FAKE_CAPTURE"], platform=os.environ["FAKE_PLATFORM"]):
     sys.exit(t.devkit.main(sys.argv[1:]))
 '''
 
@@ -86,10 +89,21 @@ def fake_build(game_repo, ref, into, binary, flag, center, timeout, exec_fn=None
 
 
 @contextlib.contextmanager
-def stubs(capture, missing=()):
+def pinned(platform):
+    """Run as PLATFORM, with its default --size, whatever the real system is."""
+    with mock.patch.object(ds.sys, "platform", platform), \
+            mock.patch.object(ds, "DEFAULT_SIZE", 1600 if platform == "darwin" else 2160):
+        yield
+
+
+@contextlib.contextmanager
+def stubs(capture, missing=(), platform="linux"):
     tools = {"client": "/fake/client", "server": "/fake/server", "server_flag": ["--server"]}
     fake_build.calls = []
-    with mock.patch.object(ds, "CAPTURE", capture), \
+    # FAKE_NO_PROC also applies to dr.descendants().
+    proc = NO_PROC if os.environ.get("FAKE_NO_PROC") else ds.dr.PROC
+    with pinned(platform), mock.patch.object(ds.dr, "PROC", proc), \
+            mock.patch.object(ds, "CAPTURE", capture), \
             mock.patch.object(ds, "find_tools", lambda client: (tools, list(missing))), \
             mock.patch.object(ds.devkit_release, "build", fake_build):
         yield
@@ -134,10 +148,10 @@ class Base(unittest.TestCase):
         tempfile.tempdir = None  # re-read TMPDIR
         self.addCleanup(setattr, tempfile, "tempdir", None)
 
-    def call(self, *words, missing=()):
+    def call(self, *words, missing=(), platform="linux"):
         out, err = io.StringIO(), io.StringIO()
         argv = ["screenshot", "--game-repo", self.repo] + list(words)
-        with stubs(self.capture, missing), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with stubs(self.capture, missing, platform), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             rc = devkit.main(argv)
         return rc, out.getvalue().splitlines(), err.getvalue()
 
@@ -172,6 +186,10 @@ class RunTest(Base):
         self.assertIn("--size 2160", seen)
         self.assertNotIn("--sky", seen)
         self.assert_clean()
+
+    def test_macos_default_size(self):
+        self.assertEqual(self.call("--out", self.out, "good", platform="darwin")[0], 0)
+        self.assertIn("--size 1600", self.read(self.seen))
 
     def test_default_out_is_the_current_directory(self):
         old = os.getcwd()
@@ -266,11 +284,11 @@ class UsageTest(Base):
         self.assertIn("Xvfb is not on PATH", err)
         self.assertFalse(os.path.exists(self.out))
 
-    def test_not_linux(self):
-        with mock.patch.object(ds.sys, "platform", "darwin"):
-            rc, _, err = self.shoot("good")
-        self.assertEqual(rc, 70)
-        self.assertIn("only Linux", err)
+    def test_unsupported_platform(self):
+        rc, out, err = self.call("--out", self.out, "good", platform="win32")
+        self.assertEqual((rc, out, fake_build.calls), (70, [], []))
+        self.assertIn("only Linux and macOS", err)
+        self.assertFalse(os.path.exists(self.out))
 
 
 class ToolsTest(Base):
@@ -281,10 +299,23 @@ class ToolsTest(Base):
         os.chmod(path, 0o755)
         return path
 
-    def find(self, client, xvfb="/usr/bin/Xvfb", pillow=True):
+    def find(self, client, platform="linux", absent=(), modules=True):
+        """find_tools() on PLATFORM; ABSENT programs are not on PATH."""
         which = shutil.which
-        with mock.patch.object(ds.shutil, "which", lambda n: xvfb if n == "Xvfb" else which(n)), \
-                mock.patch.object(ds, "pillow_grabs", lambda: pillow):
+        fake = {"Xvfb": "/usr/bin/Xvfb", "screencapture": "/usr/sbin/screencapture"}
+
+        def fake_which(name):
+            if name in absent:
+                return None
+            return fake.get(name) or which(name)
+
+        def unexpected():
+            self.fail("checked the other system's modules")
+
+        # Each system must run only its own module check.
+        mine, other = ("mac_modules", "pillow_grabs") if platform == "darwin" else ("pillow_grabs", "mac_modules")
+        with pinned(platform), mock.patch.object(ds.shutil, "which", fake_which), \
+                mock.patch.object(ds, mine, lambda: modules), mock.patch.object(ds, other, unexpected):
             return ds.find_tools(client)
 
     def setUp(self):
@@ -306,13 +337,36 @@ class ToolsTest(Base):
         for kwargs, text in ((dict(client=None), "no Luanti client"),
                              (dict(client="/no/such"), "not found"),
                              (dict(client=self.server), "server build cannot"),
-                             (dict(client=self.client, xvfb=None), "Xvfb"),
-                             (dict(client=self.client, pillow=False), "Pillow")):
+                             (dict(client=self.client, absent=("Xvfb",)), "Xvfb"),
+                             (dict(client=self.client, modules=False), "Pillow with X")):
             missing = self.find(**kwargs)[1]
             self.assertEqual(len(missing), 1, missing)
             self.assertIn(text, missing[0])
         os.environ["LUANTI_BIN"] = "/no/such"
         self.assertIn("no Luanti server", self.find(self.client)[1][0])
+
+    def test_macos_needs_no_xvfb(self):
+        self.assertEqual(self.find(self.client, platform="darwin", absent=("Xvfb",))[1], [])
+
+    def test_linux_needs_no_screencapture(self):
+        self.assertEqual(self.find(self.client, absent=("screencapture",))[1], [])
+
+    def test_each_missing_macos_tool(self):
+        for kwargs, text in ((dict(absent=("screencapture",)), "screencapture is not on PATH"),
+                             (dict(modules=False), "cannot import PIL, Quartz and AppKit")):
+            missing = self.find(self.client, platform="darwin", **kwargs)[1]
+            self.assertEqual(len(missing), 1, missing)
+            self.assertIn(text, missing[0])
+
+    def test_module_checks_run_this_python(self):
+        for check, names in ((ds.pillow_grabs, ("xcb",)), (ds.mac_modules, ("PIL", "Quartz", "AppKit"))):
+            with mock.patch.object(ds.subprocess, "run") as run:
+                run.return_value.returncode = 1
+                self.assertFalse(check())
+            cmd = run.call_args[0][0]
+            self.assertEqual(cmd[:2], [sys.executable, "-c"])
+            for name in names:
+                self.assertIn(name, cmd[2])
 
     def test_private_env_keeps_user_folders_out(self):
         env = ds.private_env({"HOME": "/home/u", "MINETEST_USER_PATH": "/u", "XDG_CACHE_HOME": "/c"}, self.tmp)
@@ -321,10 +375,51 @@ class ToolsTest(Base):
             self.assertTrue(env[name].startswith(self.tmp), name)
 
 
+class PsFallbackTest(Base):
+    """Process listing without /proc."""
+
+    def setUp(self):
+        super().setUp()
+        patch = mock.patch.object(ds.dr, "PROC", NO_PROC)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_parses_ps(self):
+        text = "  10  10 Ss\n  11  10 S+\n  12  10 Z\n  13  10 Z+\n  14  99 R\njunk\n"
+        with mock.patch.object(ds.subprocess, "check_output", return_value=text):
+            self.assertEqual(ds.group_members(10), {10, 11})
+            self.assertEqual([p for p in range(9, 16) if ds.alive(p)], [10, 11, 14])
+
+    def test_failing_ps_lists_nothing(self):
+        for error in (OSError(), subprocess.CalledProcessError(1, "ps")):
+            with mock.patch.object(ds.subprocess, "check_output", side_effect=error):
+                self.assertEqual(ds.group_members(10), set())
+                self.assertFalse(ds.alive(10))
+
+    def test_real_ps(self):
+        proc = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        self.assertEqual(ds.group_members(proc.pid), {proc.pid})
+        self.assertTrue(ds.alive(proc.pid))
+        proc.kill()
+        self.assert_gone([proc.pid])  # still a zombie here: not reaped
+
+    def test_slow_capture_is_stopped(self):
+        os.environ["FAKE_NO_PROC"] = "1"
+        with mock.patch.object(ds, "run_capture",
+                               lambda cmd, env, out, real=ds.run_capture: real(cmd, env, out, limit=1)):
+            rc, out, _ = self.call("--out", self.out, "hang", platform="darwin")
+        self.assertEqual(rc, 1)
+        self.assertIn("capture took over", out[0])
+        self.assert_gone([int(p) for p in self.read(self.pids).split()])
+        self.assert_clean()
+
+
 class InterruptTest(Base):
-    def interrupt(self, ref, sig):
+    def interrupt(self, ref, sig, platform="linux", no_proc=""):
         driver = DRIVER % {"tests": os.path.dirname(os.path.abspath(__file__))}
-        env = dict(os.environ, FAKE_CAPTURE=self.capture)
+        env = dict(os.environ, FAKE_CAPTURE=self.capture, FAKE_PLATFORM=platform, FAKE_NO_PROC=no_proc)
         proc = subprocess.Popen(
             [sys.executable, "-c", driver, "screenshot", "--game-repo", self.repo, "--out", self.out,
              ref, "good"],
@@ -351,6 +446,12 @@ class InterruptTest(Base):
 
     def test_sigterm_during_build(self):
         self.interrupt("hangbuild", signal.SIGTERM)
+
+    def test_sigint_during_capture_on_macos_with_ps(self):
+        self.interrupt("hang", signal.SIGINT, "darwin", no_proc="1")
+
+    def test_sigterm_during_build_on_macos_with_ps(self):
+        self.interrupt("hangbuild", signal.SIGTERM, "darwin", no_proc="1")
 
 
 if __name__ == "__main__":
