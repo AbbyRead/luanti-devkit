@@ -255,5 +255,42 @@ class BackendTest(unittest.TestCase):
         self.assert_fails("no file written", self.grab)
 
 
+@unittest.skipIf(Image is None, "Pillow is not installed")
+class CombineTest(unittest.TestCase):
+    """capture.combine() and its sky check, on every platform."""
+
+    def shot(self, sky, node=None, alpha=1.0):
+        image = Image.new("RGB", (9, 9), (sky,) * 3)
+        if node:
+            image.putpixel((4, 4), tuple(
+                round(alpha * c + (1 - alpha) * sky) for c in node))
+        return image
+
+    def solve(self, node, alpha, low=0, high=255):
+        return capture.combine(self.shot(low, node, alpha),
+                               self.shot(high, node, alpha))
+
+    def test_recovers_color_and_alpha(self):
+        for node in ((200, 40, 10), (0, 0, 0), (255, 255, 255)):
+            for alpha in (1.0, 0.5):
+                out = self.solve(node, alpha)
+                self.assertEqual(out.mode, "RGBA")
+                self.assertEqual(out.getpixel((0, 0))[3], 0)
+                got = out.getpixel((4, 4))
+                for g, want in zip(got, node + (alpha * 255,)):
+                    self.assertAlmostEqual(g, want, delta=2, msg=(node, alpha))
+
+    def test_uses_the_sky_colors_actually_shot(self):
+        out = capture.combine(self.shot(3), self.shot(251))
+        self.assertEqual(out.getextrema()[3], (0, 0))
+
+    def test_sky_check_needs_all_four_corners(self):
+        image = self.shot(0)
+        self.assertTrue(capture.is_sky(image, 0))
+        self.assertFalse(capture.is_sky(image, 255))
+        image.putpixel((8, 8), (90, 90, 90))
+        self.assertFalse(capture.is_sky(image, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

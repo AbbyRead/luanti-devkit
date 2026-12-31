@@ -2,11 +2,13 @@
 """Screenshot the node grid of releases: `devkit screenshot`.
 
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
-                      [--sky COLOR] [--terrain] [--mapgen NAME]
-                      [--settle-timeout SEC] [--compat NAMES] REF...
+                      [--sky COLOR | --transparent] [--terrain]
+                      [--mapgen NAME] [--settle-timeout SEC] [--compat NAMES] REF...
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
-                      [--sky COLOR] [--settle-timeout SEC]
+                      [--sky COLOR | --transparent] [--settle-timeout SEC]
                       [--luanti-root DIR] [--tag-format FORMAT] --all
+
+--transparent saves a transparent background instead of the sky.
 
 --all photographs the release worlds that `release` already made in the Luanti
 user folder (--luanti-root, else $LUANTI_ROOT, else Luanti's own), as they are:
@@ -54,7 +56,7 @@ import paths  # noqa: E402
 
 EXIT = dr.EXIT
 USAGE = ("devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N] "
-         "[--sky COLOR] [--terrain] [--mapgen NAME] [--settle-timeout SEC] [--compat NAMES] "
+         "[--sky COLOR | --transparent] [--terrain] [--mapgen NAME] [--settle-timeout SEC] [--compat NAMES] "
          "[--luanti-root DIR] [--tag-format FORMAT] (--all | REF...)")
 # They shape a build, and --all builds nothing.
 BUILD_OPTIONS = ("terrain", "mapgen", "compat")
@@ -248,6 +250,8 @@ def photograph(world, games, png, log, tmp, tools, args, note=""):
     cmd = [sys.executable, CAPTURE, world, games, shot, "--client", tools["client"],
            "--size", str(args.size), "--log", log,
            "--set", "debug_log_level=info"]  # for check_game_path
+    if args.transparent:
+        cmd.append("--transparent")
     if args.sky is not None:
         cmd.append("--sky=" + args.sky)
     if args.settle_timeout is not None:
@@ -368,6 +372,7 @@ def build_parser():
     ap.add_argument("--out", metavar="DIR", help="folder for the .png and .log files (default: current directory)")
     ap.add_argument("--size", type=int, default=DEFAULT_SIZE, metavar="N", help="width and height in pixels (default: 2160 on Linux, 1600 on macOS)")
     ap.add_argument("--sky", metavar="COLOR", help="plain background (default #808080); \"\" keeps the game's sky")
+    ap.add_argument("--transparent", action="store_true", help="transparent background, from shots on a black and a white sky")
     ap.add_argument("--terrain", action="store_true", help="keep what the game generates (default: only the grid)")
     ap.add_argument("--mapgen", metavar="NAME", help="world mapgen, such as v7; implies --terrain")
     ap.add_argument("--settle-timeout", type=int, metavar="SEC", help="longest wait for an unchanging picture (default 90)")
@@ -384,6 +389,8 @@ def build_parser():
 def parse_args(argv):
     """Return the validated namespace; raise UsageError."""
     args = build_parser().parse_args(list(argv))
+    if args.transparent and args.sky is not None:
+        raise dr.UsageError("give --sky or --transparent, not both")
     if args.all and args.refs:
         raise dr.UsageError("give REFs or --all, not both")
     if not (args.all or args.refs):

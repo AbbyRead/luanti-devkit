@@ -215,6 +215,14 @@ class RunTest(Base):
         self.assertEqual(os.environ["DEVKIT_COMPAT"], "")
         self.assertRegex(self.read(self.seen), r"--size 64 .*--sky=$")
 
+    def test_transparent_passes_through(self):
+        self.assertEqual(self.shoot("--transparent", "good")[0], 0)
+        self.assertIn("--transparent", self.read(self.seen))
+
+    def test_transparent_with_sky_builds_nothing(self):
+        self.assertEqual(self.shoot("--transparent", "--sky", "", "good")[0], 64)
+        self.assertEqual(fake_build.calls, [])
+
     def test_batch_goes_on_after_failures(self):
         rc, out, _ = self.shoot("nobuild", "broken", "moving", "elsewhere", "shadowed", "good")
         self.assertEqual(rc, 1)

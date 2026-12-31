@@ -3,6 +3,7 @@
 
 See docs/SCREENSHOTS.md. Needs Pillow, a Luanti client, and either Linux with
 Xvfb or macOS with pyobjc and Screen Recording permission.
+--transparent shoots a black and a white sky and solves for alpha.
 Exit status: 0 settled, 3 saved but still changing, 1 failed.
 """
 import argparse
@@ -71,6 +72,45 @@ def auto_distance(nodes):
 def read_nodes(path):
     with open(path) as f:
         return [tuple(map(int, line.split())) for line in f if line.strip()]
+
+
+BLACK, WHITE = "#000000", "#ffffff"
+SKY_SLACK = 8  # how far a shot background may be from the color asked for
+SKY_FILE = "screenshot_sky"  # camera.lua reads it from the world folder
+
+
+def corner_color(image):
+    """Return the RGB shared by all four corners, or None if they differ."""
+    right, bottom = image.width - 1, image.height - 1
+    corners = [image.getpixel(xy) for xy in
+               ((0, 0), (right, 0), (0, bottom), (right, bottom))]
+    if any(max(c) - min(c) > 2 for c in zip(*corners)):
+        return None
+    return corners[0]
+
+
+def is_sky(image, level):
+    color = corner_color(image)
+    return color is not None and all(abs(c - level) <= SKY_SLACK
+                                     for c in color)
+
+
+def combine(black, white):
+    """Return RGBA from two RGB shots that differ only in the background.
+
+    A pixel is shot = alpha * node + (1 - alpha) * sky, so the change between
+    the two skies gives (1 - alpha), and the black shot is alpha * node.
+    """
+    low, high = corner_color(black), corner_color(white)
+    change = ImageChops.subtract(white, black).split()
+    # Scale by the sky colors actually shot, not the ones asked for.
+    change = Image.merge("RGB", [
+        band.point(lambda v, span=h - l: min(255, round(v * 255 / span)))
+        for band, l, h in zip(change, low, high)])
+    alpha = ImageChops.invert(change.convert("L"))
+    color = ImageChops.subtract(black, Image.new("RGB", black.size, low))
+    # "RGBa" is premultiplied alpha; converting divides the color back out.
+    return Image.merge("RGBa", color.split() + (alpha,)).convert("RGBA")
 
 
 class NotReady(RuntimeError):
@@ -310,6 +350,12 @@ def settings_for(args, tmp):
     for effect in ("waving_water", "waving_leaves", "waving_plants",
                    "auto_exposure", "dynamic_shadows"):
         conf["enable_" + effect] = "false"
+    if args.transparent:
+        # These make node pixels depend on what surrounds them.
+        for effect in ("enable_bloom", "enable_volumetric_lighting",
+                       "debanding"):
+            conf[effect] = "false"
+        conf["tone_mapping"] = "false"
     # Some trimmed clients lack the CJK font and print errors on screen.
     fonts = os.path.join(os.path.dirname(os.path.realpath(args.client)),
                          "share", "luanti", "fonts")
@@ -324,15 +370,16 @@ def settings_for(args, tmp):
 
 
 def lua_header(args, pos, fov):
-    sky = '"%s"' % args.sky if args.sky else "nil"
+    color = BLACK if args.transparent else args.sky
+    sky = '"%s"' % color if color else "nil"
     return ("local CAM = { pos = { x = %r, y = %r, z = %r }, fov = %r,\n"
             "\tzoom_fov = %r, sky = %s, fog_distance = %d }\n"
             % (pos[0], pos[1], pos[2], fov, args.zoom_fov, sky,
                args.fog_distance))
 
 
-def wait_and_grab(args, client, log, backend, tmp_shot):
-    """Return (image, settled, seconds) or raise RuntimeError."""
+def wait_ready(args, client, log, backend):
+    """Wait for camera.lua to report the scene ready."""
     start = time.time()
     while "SCREENSHOT ready" not in read_text(log):
         if client.poll() is not None:
@@ -342,6 +389,13 @@ def wait_and_grab(args, client, log, backend, tmp_shot):
         time.sleep(0.5)
     backend.check_ready(read_text(log))
     time.sleep(args.delay)
+
+
+def settle(args, backend, tmp_shot, level=None):
+    """Return (image, settled) once the picture stops changing.
+
+    With level, only count frames whose background is that gray level.
+    """
     deadline = time.time() + args.settle_timeout
     anchor, streak = None, 0
     while True:
@@ -353,13 +407,36 @@ def wait_and_grab(args, client, log, backend, tmp_shot):
             anchor, streak = image, 0
         # Far or missing nodes leave a flat frame with 1-level noise.
         blank = all(hi - lo <= 2 for lo, hi in image.getextrema())
-        if streak >= args.quiet and not blank:
-            return image, True, time.time() - start
+        ready = level is None or is_sky(image, level)
+        if streak >= args.quiet and ready and not blank:
+            return image, True
         if time.time() > deadline:
             if blank:
                 raise RuntimeError("frame is one solid color")
-            return image, False, time.time() - start
+            if not ready:
+                raise RuntimeError(
+                    "the corners are not plain sky of gray level %d; is "
+                    "something in front of it?" % level)
+            return image, False
         time.sleep(1)
+
+
+def shoot(args, backend, tmp_shot, sky_file):
+    """Return (image, settled) for the scene that is ready on screen."""
+    if not args.transparent:
+        return settle(args, backend, tmp_shot)
+
+    def under(color, level):
+        with open(sky_file, "w") as f:
+            f.write(color)
+        return settle(args, backend, tmp_shot, level)
+
+    black, first = settle(args, backend, tmp_shot, 0)
+    white, second = under(WHITE, 255)
+    again, third = under(BLACK, 0)
+    # Anything that moved between the shots would corrupt the alpha.
+    still = not differs(black, again, args.tolerance)
+    return combine(black, white), first and second and third and still
 
 
 def capture(args):
@@ -413,6 +490,8 @@ def attempt(args, world, pos, fov, distance):
         with open(tmp + "/client.conf", "w") as f:
             f.writelines("%s = %s\n" % kv
                          for kv in settings_for(args, tmp).items())
+        if os.path.exists(tmp + "/world/" + SKY_FILE):
+            os.remove(tmp + "/world/" + SKY_FILE)
         backend.start()
         env = backend.client_env(dict(
             os.environ, HOME=tmp + "/home", LUANTI_USER_PATH=tmp + "/user",
@@ -425,8 +504,11 @@ def attempt(args, world, pos, fov, distance):
                 env=env, stdout=out, stderr=subprocess.STDOUT)
         try:
             backend.launched(client)
-            image, settled, seconds = wait_and_grab(
-                args, client, log, backend, tmp + "/grab.png")
+            start = time.time()
+            wait_ready(args, client, log, backend)
+            image, settled = shoot(args, backend, tmp + "/grab.png",
+                                   tmp + "/world/" + SKY_FILE)
+            seconds = time.time() - start
         finally:
             if args.log and os.path.exists(log):
                 shutil.copy(log, args.log)
@@ -457,8 +539,11 @@ def parser():
     p.add_argument("--distance", type=float,
                    help="camera distance in nodes (default: from grid size)")
     p.add_argument("--margin", type=float, default=0.04)
-    p.add_argument("--sky", default="#808080",
-                   help="plain sky color; empty keeps the game's sky")
+    background = p.add_mutually_exclusive_group()
+    background.add_argument("--sky", default="#808080",
+                            help="plain sky color; empty keeps the game's sky")
+    background.add_argument("--transparent", action="store_true",
+                            help="save RGBA with a transparent background")
     p.add_argument("--fog-distance", type=int, default=4000)
     p.add_argument("--viewing-range", type=int, default=1000)
     p.add_argument("--send-distance", type=int, default=64,

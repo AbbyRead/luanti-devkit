@@ -152,7 +152,7 @@ or add `--force`.
     devkit update [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] [--all | REF...]
     devkit update --rebuild [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] REF...
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
-                      [--sky COLOR] [--terrain] [--mapgen NAME]
+                      [--sky COLOR | --transparent] [--terrain] [--mapgen NAME]
                       [--settle-timeout SEC] [--compat NAMES] [--luanti-root DIR]
                       [--tag-format FORMAT] (--all | REF...)
     devkit scan [--game-repo DIR] [--dry-run] [--no-reopen] [OPTIONS] [REF...]

@@ -45,13 +45,29 @@ left-edge middle pixel.
 ## Take a Screenshot
 
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
-                      [--sky COLOR] [--terrain] [--mapgen NAME]
-                      [--settle-timeout SEC] [--compat NAMES] (--all | REF...)
+                      [--sky COLOR | --transparent] [--terrain]
+                      [--mapgen NAME] [--settle-timeout SEC] [--compat NAMES] (--all | REF...)
 
 For each ref it builds a release world (frozen, fully lit, `diagonal` layout) in a
 temporary folder, takes the picture, and removes the folder. The world holds
 only the grid, so nothing stands in front of or behind it. It does not read or
 change your installs, worlds or `minetest.conf`.
+
+## Transparent Background
+
+    devkit screenshot --transparent REF...
+
+Saves an RGBA PNG in which the sky is transparent. Works with `--all` too.
+
+One client session shoots the grid on a black sky, a white sky and black again.
+How much a pixel changes between black and white gives its transparency, so
+glass and water stay partly transparent and no node color is special. The two
+black shots must match, or the result is reported `UNSETTLED`: something moved.
+
+All four corners must be plain sky, so this fails if `--terrain` or your own
+building covers one. Each of the three shots has its own `--settle-timeout`.
+
+Edges are as smooth as the client renders them, which is not at all by default.
 
 ## Photograph Every Release World
 
@@ -87,6 +103,7 @@ Listed tags do not change the exit code, unless there was nothing to photograph.
 | `--out DIR` | current directory | Where the files go; created if missing. |
 | `--size N` | 2160; 1600 on macOS | Width and height in pixels; see [Size Limit on macOS](#size-limit-on-macos). |
 | `--sky COLOR` | `#808080` | Plain background. `""` keeps the game's sky. |
+| `--transparent` | off | [Transparent background](#transparent-background); not with `--sky`. |
 | `--terrain` | off | Keep what the game generates; it may cover the grid. |
 | `--mapgen NAME` | `singlenode` | World mapgen; implies `--terrain`. |
 | `--settle-timeout SEC` | 90 | Longest wait for an unchanging picture; then it is saved as `UNSETTLED`. |
@@ -190,6 +207,7 @@ On macOS, status 1 also covers these, and the message says which:
 | --- | --- | --- |
 | `--size N` | 2160; 1600 on macOS | Width and height in pixels. |
 | `--sky COLOR` | `#808080` | Plain background. `""` keeps the game's sky. |
+| `--transparent` | off | [Transparent background](#transparent-background). |
 | `--margin F` | 0.04 | Space around the grid, as a fraction. |
 | `--distance N` | from grid size | Camera distance in nodes. Too far for the grid is an error. |
 | `--timeout S` | 90 | Wait for the client to report the scene ready, per attempt. |

@@ -59,6 +59,15 @@ local function setup(p)
 	aim(p)
 end
 
+-- capture.py writes a new sky color here between --transparent shots.
+local function read_sky()
+	local f = io.open(core.get_worldpath() .. "/screenshot_sky")
+	if not f then return end
+	local color = f:read("*a"):match("^#%x%x%x%x%x%x$") -- not half-written
+	f:close()
+	CAM.sky = color or CAM.sky
+end
+
 local function on_join(p)
 	local name = p:get_player_name()
 	local function later(delay, fn)
@@ -83,6 +92,7 @@ local function on_join(p)
 		core.log("action", "SCREENSHOT ready")
 	end)
 	local function sweep(player)
+		read_sky()
 		setup(player) -- games may change sky, time or camera later
 		clean(player)
 		for _, entity in pairs(core.luaentities) do
