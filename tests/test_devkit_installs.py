@@ -287,14 +287,18 @@ class CliTest(Base):
             self.assertEqual(self.main(*argv, env=env)[0], 0, argv)
             self.assertFalse(any(os.path.exists(p) for p in install))
 
-    def test_luanti_root_names_the_folder_but_a_guess_never_does(self):
-        install = self.installed("v1")
-        # A folder found through Luanti's own variable is not explicit enough.
-        rc, _, err = self.main("remove", "v1", env={"LUANTI_USER_PATH": self.into})
-        self.assertEqual(rc, 64, err)
-        self.assertTrue(all(os.path.exists(p) for p in install))
-        self.assertEqual(self.main("remove", "v1", env={"LUANTI_ROOT": self.into})[0], 0)
-        self.assertFalse(any(os.path.exists(p) for p in install))
+    def test_remove_falls_back_to_the_release_folder_and_names_it(self):
+        for env, note in (({"LUANTI_USER_PATH": self.into}, "using %s " % self.into),
+                          ({"LUANTI_ROOT": self.into}, "")):
+            install = self.installed("v1")
+            rc, _, err = self.main("remove", "v1", env=env)
+            self.assertEqual(rc, 0, err)
+            self.assertIn(note, err)
+            self.assertFalse(any(os.path.exists(p) for p in install))
+
+    def test_update_never_uses_a_guessed_folder(self):
+        self.installed("v1")
+        self.assertEqual(self.main("update", env={"LUANTI_USER_PATH": self.into})[0], 64)
 
     def test_update_keeps_other_files_and_refuses_foreign_worlds(self):
         _, world = self.installed("1")
@@ -305,7 +309,7 @@ class CliTest(Base):
         open(stale, "w").close()
         os.makedirs(os.path.join(self.into, "worlds", "SBZ_2"))
         rc, out, _ = self.main("update", env={rel.INTO_ENV: self.into})
-        self.assertEqual((rc, out), (0, "1: updated\n"))
+        self.assertEqual((rc, out.split("\n")[0]), (0, "1: updated dev tools only; game and map not rebuilt"))
         self.assertFalse(os.path.exists(stale))
         rc, out, _ = self.main("update", "--into", self.into, "2")
         self.assertEqual(rc, 1)
@@ -320,12 +324,215 @@ class CliTest(Base):
 
     def test_usage_errors(self):
         missing = os.path.join(self.into, "no")
-        for argv in (["remove"], ["remove", "v1"], ["remove", "bad ref"], ["remove", "--into=", "v1"],
-                     ["remove", "--into", missing, "v1"], ["update"], ["update", "--all"],
+        for argv in (["remove", "--into", self.into], ["remove", "bad ref"], ["remove", "--into=", "v1"],
+                     ["remove", "--into", missing, "v1"], ["update"], ["update", "--all", "v1"],
+                     ["remove", "--into", self.into, "--all", "v1"], ["update", "--into", self.into, "--rebuild", "--all"],
                      ["update", "--into", self.into]):
             rc, _, err = self.main(*argv)
             self.assertEqual(rc, 64, argv)
             self.assertIn("devkit " + argv[0], err)
+
+
+class RemoveAllTest(Base):
+    def main(self, *argv, tty=False, answer=""):
+        out, err = io.StringIO(), io.StringIO()
+        stdin = mock.Mock(isatty=lambda: tty)
+        with mock.patch.object(sys, "stdin", stdin), \
+                mock.patch("builtins.input", return_value=answer), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = devkit.main(["--game-repo", self.game_repo] + list(argv))
+        return rc, out.getvalue(), err.getvalue()
+
+    def remove_all(self, *argv, **kw):
+        return self.main("remove", "--luanti-root", self.into, "--all", *argv, **kw)
+
+    def folders(self):
+        return sorted(os.path.join(sub_, n) for sub_ in ("games", "worlds", rel.STAGING)
+                      if os.path.isdir(os.path.join(self.into, sub_))
+                      for n in os.listdir(os.path.join(self.into, sub_)))
+
+    def make(self, *parts):
+        os.makedirs(os.path.join(self.into, *parts))
+
+    def test_yes_removes_installs_and_own_failed_builds_only(self):
+        self.installed("v1")
+        self.installed("2")
+        self.make(rel.STAGING, "7", "games", "sbz_7")
+        self.make(rel.STAGING, "8", "games", "other_8")  # another game's failed build
+        self.make(rel.STAGING, "v1", "games", "other_v1")  # same name, another game
+        self.make("worlds", "SBZ_mine")  # not made by release
+        rc, out, err = self.remove_all("--yes")
+        self.assertEqual((rc, err), (0, ""), out)
+        self.assertEqual(self.folders(), [os.path.join(rel.STAGING, "8"), os.path.join(rel.STAGING, "v1"),
+                                          os.path.join("worlds", "SBZ_mine")])
+
+    def test_needs_yes_without_a_terminal(self):
+        self.installed("v1")
+        before = self.folders()
+        rc, out, err = self.remove_all()
+        self.assertEqual(rc, 64)
+        self.assertIn("would remove", out)
+        self.assertIn("--yes", err)
+        self.assertEqual(self.folders(), before)
+
+    def test_asks_on_a_terminal(self):
+        self.installed("v1")
+        before = self.folders()
+        for answer in ("", "n", "nope"):
+            self.assertEqual(self.remove_all(tty=True, answer=answer)[0], 1, answer)
+            self.assertEqual(self.folders(), before)
+        self.assertEqual(self.remove_all(tty=True, answer="y")[0], 0)
+        self.assertEqual(self.folders(), [])
+
+    def test_dry_run_deletes_nothing(self):
+        self.installed("v1")
+        before = self.folders()
+        for argv in (["--all", "--dry-run"], ["-n", "v1"]):
+            rc, out, err = self.main("remove", "--luanti-root", self.into, *argv)
+            self.assertEqual((rc, err), (0, ""), argv)
+            self.assertIn("would remove", out)
+            self.assertEqual(self.folders(), before)
+
+    def test_a_half_foreign_install_is_kept(self):
+        self.installed("v1")
+        shutil.rmtree(os.path.join(self.into, "worlds", "SBZ_v1"))
+        self.make("worlds", "SBZ_v1")
+        before = self.folders()
+        rc, _, err = self.remove_all("--yes")
+        self.assertEqual((rc, self.folders()), (1, before))
+        self.assertIn("nothing removed", err)
+
+    def test_hints(self):
+        self.installed("v1")
+        root = ["--luanti-root", self.into]
+        for argv, text in ((["remove"] + root, "installed in %s: v1" % self.into),
+                           (["remove"] + root + ["all"], "use --all"),
+                           (["remove"] + root + ["--al"], None),
+                           (["remove"] + root + ["--dryrun"], "did you mean --dry-run?"),
+                           (["remvoe"], "did you mean `devkit remove`?")):
+            _, _, err = self.main(*argv)
+            if text:
+                self.assertIn(text, err, argv)
+
+    def test_all_in_the_default_folder_still_asks(self):
+        self.installed("v1")
+        before = self.folders()
+        with mock.patch.object(di.paths, "luanti_root", return_value=self.into):
+            rc, _, err = self.main("remove", "--all", tty=True, answer="n")
+        self.assertEqual((rc, self.folders()), (1, before))
+        self.assertIn("using %s " % self.into, err)
+
+    def test_missing_root_shows_the_release_folder(self):
+        self.make("games")
+        with mock.patch.object(di.paths, "luanti_root", return_value=self.into):
+            rc, _, err = self.main("update")
+        self.assertEqual(rc, 64)
+        self.assertIn("--luanti-root " + self.into, err)
+
+
+class RebuildTest(Base):
+    """`update --rebuild`, with the server build replaced."""
+
+    def setUp(self):
+        super().setUp()
+        for patch in (mock.patch.object(rel.devkit_icon, "find_magick", lambda: "magick"),
+                      mock.patch.object(rel, "find_server", lambda: "server"),
+                      mock.patch.object(rel, "server_flag", lambda b: []),
+                      mock.patch.object(rel.dr, "exec_runner", self.server)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.report, self.confs = "OK placed 1/1", []
+        for sub in ("games", "worlds"):
+            os.makedirs(os.path.join(self.into, sub))
+        self.run_build(replace=False)
+        self.world = os.path.join(self.into, "worlds", "SBZ_v1")
+        self.built = os.path.join(self.world, "built_by_user")
+        open(self.built, "w").close()
+
+    def server(self, cmd, env, cwd, timeout, console):
+        world = cmd[cmd.index("--world") + 1]
+        with open(cmd[cmd.index("--config") + 1]) as f:
+            self.confs.append(f.read())
+        with open(os.path.join(world, "showcase_report.txt"), "w") as f:
+            f.write(self.report + "\n")
+
+    def run_build(self, **kw):
+        line = rel.build(self.game_repo, "v1", self.into, "server", [], "1,2,3", 60,
+                         exec_fn=self.server, options=["freeze"], layout="chains", **kw)
+        self.assertTrue(line.startswith("OK"), line)
+
+    def update(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = devkit.main(["--game-repo", self.game_repo, "update", "--luanti-root", self.into] + list(argv))
+        return rc, out.getvalue(), err.getvalue()
+
+    def test_plain_update_keeps_the_world_and_names_the_flag(self):
+        rc, out, err = self.update("v1")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("game and map not rebuilt", out)
+        self.assertIn("devkit update --rebuild --game-repo ", out)
+        self.assertTrue(os.path.isfile(self.built))
+
+    def test_rebuild_replaces_with_the_recorded_options(self):
+        rc, out, err = self.update("--rebuild", "v1")
+        self.assertEqual(rc, 0, out + err)
+        self.assertFalse(os.path.lexists(self.built))
+        for line in ("showcase_layout = chains", "showcase_center = 1,2,3", "showcase_freeze = true"):
+            self.assertIn(line, self.confs[-1])
+        self.assertNotIn("showcase_void", self.confs[-1])
+        self.assertFalse(os.path.lexists(os.path.join(self.into, rel.STAGING)))
+
+    def test_unrecorded_world_gets_the_defaults_and_says_so(self):
+        os.remove(os.path.join(self.world, rel.RECORD))
+        rc, out, err = self.update("--rebuild", "v1")
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("no record of its release options", out)
+        self.assertIn("showcase_void = true", self.confs[-1])
+
+    def test_failed_build_keeps_the_old_install(self):
+        self.report = "FAIL no"
+        rc, out, _ = self.update("--rebuild", "v1")
+        self.assertEqual(rc, 1)
+        self.assertIn("unchanged", out)
+        self.assertTrue(os.path.isfile(self.built))
+
+    def test_bad_record_refuses(self):
+        with open(os.path.join(self.world, rel.RECORD), "w") as f:
+            f.write("{}")
+        rc, out, _ = self.update("--rebuild", "v1")
+        self.assertEqual(rc, 1)
+        self.assertIn("cannot use", out)
+        self.assertTrue(os.path.isfile(self.built))
+
+    def test_refuses_a_game_release_did_not_make(self):
+        game = os.path.join(self.into, "games", "sbz_v1")
+        os.makedirs(os.path.join(game, ".git"))
+        rc, out, _ = self.update("--rebuild", "v1")
+        self.assertEqual(rc, 1)
+        self.assertIn("not made by", out)
+        self.assertTrue(os.path.isfile(self.built))
+
+    def test_failed_swap_puts_the_old_install_back(self):
+        real, game = os.rename, os.path.join(self.into, "games", "sbz_v1")
+
+        def rename(src, dest):
+            if dest == self.world and os.sep + "worlds" + os.sep in src:  # the new world
+                raise OSError("disk says no")
+            real(src, dest)
+
+        open(os.path.join(game, "old_game"), "w").close()
+        with mock.patch.object(rel.os, "rename", rename):
+            rc, out, _ = self.update("--rebuild", "v1")
+        self.assertEqual(rc, 1, out)
+        self.assertTrue(os.path.isfile(self.built))
+        self.assertTrue(os.path.isfile(os.path.join(game, "old_game")))
+
+    def test_rebuild_needs_a_ref(self):
+        rc, _, err = self.update("--rebuild")
+        self.assertEqual(rc, 64)
+        self.assertIn("name each REF", err)
+        self.assertTrue(os.path.isfile(self.built))
 
 
 if __name__ == "__main__":

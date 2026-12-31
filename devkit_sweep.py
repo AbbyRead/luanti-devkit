@@ -54,14 +54,10 @@ MARK = "+shim"
 TRY = "try --compat "
 
 
-class _Parser(argparse.ArgumentParser):
-    def error(self, message):
-        raise dr.UsageError(message)
-
-
 def build_parser():
-    ap = _Parser(prog="devkit sweep", usage=USAGE, description=__doc__.split("\n")[0])
+    ap = dr._Parser(prog="devkit sweep", usage=USAGE, description=__doc__.split("\n")[0])
     ap.add_argument("refs", metavar="REF", nargs="*", help="branch, tag or commit (default: every version tag)")
+    ap.add_argument("--all", action="store_true", help="every version tag (same as no REF)")
     ap.add_argument("--compat", metavar="NAMES", help="shims to retry a failed ref with: %s (default $DEVKIT_COMPAT)"
                     % ", ".join(devkit_compat.available()))
     ap.add_argument("--budget", type=int, metavar="SEC", help="start no run after SEC seconds")
@@ -76,6 +72,8 @@ def build_parser():
 def parse_args(argv, env):
     """Return the validated namespace, args.compat as a list; raise UsageError."""
     args = build_parser().parse_args(list(argv))
+    if args.all and args.refs:
+        raise dr.UsageError("give REFs or --all, not both")
     for ref in args.refs:
         if not dr.REF_RE.match(ref):
             raise dr.UsageError("bad ref: %s" % ref)

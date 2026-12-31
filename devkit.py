@@ -14,6 +14,7 @@ The game repo (GAME_REPO) is `--game-repo DIR`, else $DEVKIT_GAME_REPO
 """
 
 import contextlib
+import difflib
 import os
 import sys
 
@@ -69,9 +70,9 @@ GAME_REPO (the game repo under test) is the first of:
 
 LUANTI_ROOT (not GAME_REPO) is your Luanti install or user data folder:
   its bin/ server is used when $LUANTI_BIN is unset
-  `release` installs into it; `remove` and `update` act on it
+  `release` installs into it; `remove` deletes from it; `update` changes it
   --luanti-root DIR overrides it for those commands
-  unset, `release` uses Luanti's own user folder
+  unset, `release` and `remove` use Luanti's own user folder
 
 `devkit help COMMAND` or `devkit COMMAND --help` shows all options.""" % (
     SHORT_USAGE, "\n".join("  %-11s %s" % row for row in DESCRIPTIONS))
@@ -144,8 +145,10 @@ def topic_length(words):
 
 def unknown_command(word):
     """Name the bad WORD on stderr; return the usage exit code."""
-    print("devkit: unknown command: %s\n%s\nRun `devkit help` for the list of commands."
-          % (word, SHORT_USAGE), file=sys.stderr)
+    close = difflib.get_close_matches(word, list(COMMANDS) + ["help"], 1)
+    hint = "did you mean `devkit %s`?\n" % close[0] if close else ""
+    print("devkit: unknown command: %s\n%s%s\nRun `devkit help` for the list of commands."
+          % (word, hint, SHORT_USAGE), file=sys.stderr)
     return devkit_run.EXIT["usage"]
 
 

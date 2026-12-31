@@ -48,6 +48,7 @@ Exit codes: 0 ok, 1 a ref failed, 64 bad usage, 70 tool error, 130 interrupted.
 
 import argparse
 import io
+import json
 import os
 import re
 import shlex
@@ -81,6 +82,7 @@ OPTIONS = ("browser", "freeze", "light", "void")  # build switches: each sets sh
 # Refused with --game-only; None or False means not given.
 WORLD_OPTIONS = ("layout", "center", "browser", "freeze", "no_freeze", "light", "no_light", "terrain", "mapgen", "compat", "timeout")
 STAGING = ".devkit_release"
+RECORD = "devkit_release.json"  # in the world: what `update --rebuild` needs
 MOD = "showcase"
 TOOLS_DIR = HERE
 # worldmod file -> source under the repo root
@@ -256,10 +258,13 @@ def install_game(game_repo, ref, into, magick=None, name=None, semver=False, tag
 
 
 def build(game_repo, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_runner,
-          layout="diagonal", options=(), magick=None, mapgen=None, name=None, semver=False, tag_format=None):
+          layout="diagonal", options=(), magick=None, mapgen=None, name=None, semver=False, tag_format=None,
+          compat=None, replace=False):
     """Make the game and world of REF; return the report line ("OK ..." or "FAIL ...").
 
-    With MAGICK, a version REF is also drawn on the game's icon."""
+    With MAGICK, a version REF is also drawn on the game's icon. COMPAT is a
+    list of shims, default $DEVKIT_COMPAT. REPLACE swaps out an existing
+    install, only once the new one has built."""
     profile = load_profile(game_repo, tag_format)
     name = name or devkit_profile.install_name(ref, profile, semver=semver)
     game_name, world_name = profile.prefix + name, profile.world_prefix + name
@@ -269,7 +274,10 @@ def build(game_repo, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_r
         return "FAIL %s" % e
     world = os.path.join(stage, "worlds", world_name)
     os.makedirs(world)
-    compat = devkit_compat.parse(os.environ.get(devkit_compat.ENV))
+    compat = devkit_compat.parse(os.environ.get(devkit_compat.ENV) if compat is None else ",".join(compat))
+    record = {"layout": layout, "center": center, "mapgen": mapgen, "semver": semver,
+              "options": list(options), "compat": compat}
+    write_text(os.path.join(world, RECORD), json.dumps(record, indent=1) + "\n")
     write_text(os.path.join(world, "world.mt"), world_mt(name, profile)
                + ("load_mod_%s = true\n" % devkit_compat.MOD if compat else ""))
     install_mod(world)
@@ -301,10 +309,57 @@ def build(game_repo, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_r
     if compat:
         line += " (with compat: %s)" % ",".join(compat)
     with dr.deferred_signals():  # never leave a game without its world
-        os.rename(game, os.path.join(into, "games", game_name))
-        os.rename(world, os.path.join(into, "worlds", world_name))
+        move_in(stage, (game, world), install_paths(into, name, profile), replace)
     shutil.rmtree(stage, ignore_errors=True)
     return line
+
+
+def move_in(stage, built, dests, replace):
+    """Rename the BUILT folders to DESTS; with REPLACE, swap out what is there.
+
+    On failure, put the old folders back."""
+    moved = []  # (from, to), to undo
+
+    def move(src, dest):
+        os.rename(src, dest)
+        moved.append((src, dest))
+
+    try:
+        for i, (new, dest) in enumerate(zip(built, dests)):
+            if replace and os.path.lexists(dest):
+                move(dest, os.path.join(stage, "old%d" % i))  # removed with the stage
+            move(new, dest)
+    except OSError:
+        for src, dest in reversed(moved):
+            os.rename(dest, src)
+        raise
+
+
+def read_record(world):
+    """The options WORLD was built with; None when it has no record.
+
+    Raise ValueError when the record cannot be used."""
+    path = os.path.join(world, RECORD)
+    if not os.path.lexists(path):
+        return None
+    try:
+        with open(path, encoding="utf-8") as f:
+            record = json.load(f)
+        mapgen = record["mapgen"]
+        if not (record["layout"] in LAYOUTS and CENTER_RE.match(record["center"])
+                and (mapgen is None or re.match(r"^[a-z0-9_]+\Z", mapgen))
+                and isinstance(record["semver"], bool) and set(record["options"]) <= set(OPTIONS)):
+            raise ValueError("unknown value")
+        record["compat"] = devkit_compat.parse(",".join(record["compat"]))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise ValueError("cannot use %s: %s" % (path, e))
+    return record
+
+
+def default_record():
+    """What a plain `release` builds with."""
+    return {"layout": LAYOUTS[0], "center": "0,0,0", "mapgen": None, "semver": False,
+            "options": ["freeze", "light", "void"], "compat": None}
 
 
 def is_release_game(game, name, profile):
@@ -510,7 +565,7 @@ def run(game_repo, args):
                                        universal_newlines=True).split()
     for ref in refs:  # fail before any build
         if dr.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")[0]:
-            raise dr.UsageError(dr.unknown_ref_text(ref))
+            raise dr.UsageError(dr.unknown_ref_text(ref, takes_all=True))
     rc, listed = dr.git(game_repo, "tag")
     tags = listed.split() if rc == 0 else []
     scanned = list(dict.fromkeys(tags + refs))

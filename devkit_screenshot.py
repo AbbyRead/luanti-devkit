@@ -516,7 +516,7 @@ def run(game_repo, args):
     refs = list(dict.fromkeys(args.refs))
     for ref in refs:  # fail before any build
         if dr.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")[0]:
-            raise dr.UsageError(dr.unknown_ref_text(ref))
+            raise dr.UsageError(dr.unknown_ref_text(ref, takes_all=True))
     profile = devkit_release.load_profile(game_repo, args.tag_format)
     if args.all:
         if not args.into:  # reading only, so Luanti's own folder is safe to try

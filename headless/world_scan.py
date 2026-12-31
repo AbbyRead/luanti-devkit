@@ -832,6 +832,7 @@ def scan_parser():
         prog="devkit scan", usage=USAGE, description=__doc__.split("\n")[0],
         epilog="`%s` writes a table of the records." % INDEX_USAGE)
     ap.add_argument("refs", nargs="*", metavar="REF", help="refs to scan (default: every tag)")
+    ap.add_argument("--all", action="store_true", help="every tag (same as no REF)")
     ap.add_argument("--dry-run", action="store_true", help="run nothing; list the pending work")
     ap.add_argument("--no-reopen", action="store_true", help="skip the reopen pass")
     add_common(ap)
@@ -896,6 +897,9 @@ def main(argv=None, game_repo=None):
     if argv and argv[0] in REMOVED:  # before argparse, so their old options do not matter
         return removed_word(argv[0])
     args = scan_parser().parse_args(argv)
+    if args.all and args.refs:
+        print("devkit scan: give REFs or --all, not both", file=sys.stderr)
+        return devkit_run.EXIT["usage"]
     for ref in args.refs:
         if ref in REMOVED:
             return removed_word(ref)

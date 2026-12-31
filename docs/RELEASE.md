@@ -195,6 +195,9 @@ Refs with their own dev mod from your working tree have both commands too.
 ## Remove Release Installs
 
     devkit remove --luanti-root ~/.minetest 1 25
+    devkit remove --luanti-root ~/.minetest --all --dry-run   # list them
+    devkit remove --luanti-root ~/.minetest --all             # list, ask, delete
+    devkit remove --all                                       # in release's default folder
 
 This deletes `games/<prefix><name>`, `worlds/<world prefix><name>` (**including what you
 built there**; close the world first) and the folder of a failed build. For a
@@ -219,11 +222,39 @@ older devkit lack it: restore `name` and `title` in them by hand.
     devkit update --luanti-root ~/.minetest
 
 This replaces `worldmods/showcase` in every `<world prefix>*` world it made (name refs to
-limit it). Maps, player data and games are untouched; close the world first.
+limit it). Close the world first.
+
+| `update` replaces | `update` keeps |
+| --- | --- |
+| `worldmods/showcase` | The game copy, map, `world.mt`, other worldmods (such as compat shims), player data and the mod storage |
+
+So a change to how `release` builds (a new default or build step, a different
+game copy) does not reach an existing world. The mod storage also keeps the
+world's `void`, freeze and light state.
+
+## Rebuild an Install
+
+    devkit update --rebuild --luanti-root ~/.minetest 3
+
+This makes the game and world of each REF again, as `release` does on a clean
+folder. **Everything built in the world is deleted.** Close it first.
+
+- At least one REF is needed.
+- The new install is built first. If that fails, the old one is left as it was.
+- It reuses the `release` options saved in the world's `devkit_release.json`
+  (layout, center, mapgen, freeze, light, browser, compat, `--semver`). Older
+  worlds have no such file: they get the defaults, plus `$DEVKIT_COMPAT`, and
+  the command says so. To give other options, use `remove` and then `release`.
+- It needs what `release` needs: a Luanti server, and ImageMagick for version
+  refs.
+
+Rebuild when a world misbehaves, or when you want what a newer devkit or a moved
+ref would build. See [Troubleshooting](TROUBLESHOOTING.md) to compare first
+without touching the old world.
 
 Grids stay where they were built. To move one, `/teleport` next to it, run
 `/node_grid_clear` (it skips unloaded nodes), then `/node_grid` where you want
-it. Or delete the world and game and build them again.
+it. Or [rebuild](#rebuild-an-install).
 
 Building, reopening and `update` are verified headless only. Not checked in a
 graphical client: joining, the granted privileges, the item browser clicks,

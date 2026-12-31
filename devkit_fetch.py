@@ -5,6 +5,7 @@ into GAME_REPO, so `run`, `release` and the rest work offline afterwards.
 """
 
 import argparse
+import sys
 import textwrap
 
 import devkit_run as dr
@@ -15,7 +16,7 @@ USAGE = "devkit fetch [--game-repo DIR] [--jobs N] (--all | REF...)"
 
 
 def parse_args(argv):
-    ap = argparse.ArgumentParser(prog="devkit fetch", usage=USAGE, description=__doc__.strip(),
+    ap = dr._Parser(prog="devkit fetch", usage=USAGE, description=__doc__.strip(),
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
                                  epilog="game selection:\n" + textwrap.fill(
                                      paths.GAME_REPO_NOTE, 78, initial_indent="  ", subsequent_indent="  ",
@@ -32,8 +33,11 @@ def parse_args(argv):
 def main(argv, game_repo):
     try:
         args = parse_args(argv)
-    except SystemExit as e:
-        return 0 if e.code == 0 else dr.EXIT["usage"]
+    except SystemExit as e:  # --help
+        return e.code
+    except dr.UsageError as e:
+        print("devkit fetch: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
+        return dr.EXIT["usage"]
     refs = args.refs
     if args.all:
         rc, out = dr.git(game_repo, "tag")
@@ -45,7 +49,7 @@ def main(argv, game_repo):
     for ref in refs:
         rc, out = dr.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")
         if rc != 0:
-            print("devkit fetch: %s" % dr.unknown_ref_text(ref))
+            print("devkit fetch: %s" % dr.unknown_ref_text(ref, takes_all=True))
             return dr.EXIT["usage"]
         commits.append(out.strip())
     needed, local, fetched, failures = devkit_submodules.fetch(game_repo, commits, args.jobs)

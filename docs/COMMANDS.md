@@ -15,6 +15,12 @@ after the command; with other options as well, a GAME_REPO you named is checked 
 (`devkit: unknown command: WORD`) and exits 64. Plain `devkit` prints the
 overview to stderr and exits 64.
 
+## Every Ref
+
+`--all` means "everything this command can act on" for `release`, `remove`,
+`update`, `screenshot`, `fetch`, `fixture` (also `--all-tags`), `scan` and
+`sweep`. `update --rebuild` needs each REF named.
+
 ## GAME_REPO Selection
 
 `--game-repo DIR` or `--game-repo=DIR` picks the game (see
@@ -141,8 +147,10 @@ or add `--force`.
                    [--timeout SEC] [--browser] [--no-freeze] [--light | --no-light]
                    [--terrain] [--mapgen NAME] [--compat NAMES] [NAMING] REF... | --all
     devkit release [--game-repo DIR] [--luanti-root DIR] --game-only [NAMING] REF... | --all
-    devkit remove [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] REF...
-    devkit update [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] [REF...]
+    devkit remove [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT]
+                  [--dry-run] [--yes] (--all | REF...)
+    devkit update [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] [--all | REF...]
+    devkit update --rebuild [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] REF...
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
                       [--sky COLOR] [--terrain] [--mapgen NAME]
                       [--settle-timeout SEC] [--compat NAMES] [--luanti-root DIR]
@@ -176,16 +184,22 @@ Grid](SCREENSHOTS.md).
 
 `remove` deletes whatever `release` made for each REF and prints each
 path it removed. `update` refreshes the dev tools of release worlds, all of them
-when no REF is given.
+with `--all` or when no REF is given.
+
+`remove --all` deletes every install and failed build that `release` made for
+this game in the folder. It lists them and asks first; `--yes` (`-y`) skips the
+question and is required when stdin is not a terminal. `--dry-run` (`-n`), with
+`--all` or REFs, only lists. Folders that `release` did not make are kept.
+`update --rebuild REF...` [builds the game and world again](RELEASE.md#rebuild-an-install),
+**deleting what you built there**.
 
 For `release`, `remove` and `update`, `--luanti-root DIR` is the Luanti user
 folder and defaults to `$LUANTI_ROOT`. The old names `--into` and `$DEVKIT_INTO`
 still work; `$DEVKIT_INTO` wins over `$LUANTI_ROOT`. The flag does not change
-which server is used. Without any of these, `release`
-uses [Luanti's own folder](SETUP.md#luanti-folder) and prints it; `remove` and
-`update` stop, because they change what exists. **With `$DEVKIT_INTO` or
-`$LUANTI_ROOT` set, `devkit remove 4` also deletes world `SBZ_004` and what you
-built there.** `remove` and `update` refuse a DIR that does not exist.
+which server is used. Without any of these, `release` and `remove`
+use [Luanti's own folder](SETUP.md#luanti-folder) and print it; `update` stops.
+**So `devkit remove 4` alone deletes world `SBZ_004` and what you built there.**
+`remove` and `update` refuse a DIR that does not exist.
 
 Both exit 1 when a ref failed (for `remove`, also when it had nothing to
 remove). The old forms `release --remove` and `release --update` are usage

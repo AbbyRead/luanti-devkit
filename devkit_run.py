@@ -46,6 +46,7 @@ Results are "verified headless": they do not show what a player sees.
 """
 
 import argparse
+import difflib
 import contextlib
 import filecmp
 import fnmatch
@@ -90,9 +91,10 @@ def default_out_dir(game_repo=None):
     return os.path.join(tempfile.gettempdir(), "devkit_out", name)
 
 
-def unknown_ref_text(ref):
-    """Return the message for a ref that git cannot resolve."""
-    return "unknown ref: %s (%s)" % (ref, UNKNOWN_REF_HINT)
+def unknown_ref_text(ref, takes_all=False):
+    """Return the message for a ref that git cannot resolve; TAKES_ALL: the command has --all."""
+    hint = "; for every ref, use --all" if takes_all and ref == "all" else ""
+    return "unknown ref: %s (%s)%s" % (ref, UNKNOWN_REF_HINT, hint)
 SUITE_RE = re.compile(r"^[A-Za-z0-9_]+$")
 # run.sh output keys that name a file, with the suffix of its copy.
 COPIED = (("result", ".result.json"), ("log", ".log.txt"), ("console", ".console.txt"))
@@ -124,7 +126,20 @@ class UsageError(Exception):
 
 class _Parser(argparse.ArgumentParser):
     def error(self, message):
+        prefix = "unrecognized arguments: "
+        if message.startswith(prefix):
+            message += self.option_hint(message[len(prefix):].split())
         raise UsageError(message)
+
+    def option_hint(self, words):
+        """Where to look after unknown options, with a likely spelling."""
+        hint = ""
+        for word in words:
+            if word.startswith("-"):
+                close = difflib.get_close_matches(word.partition("=")[0], self._option_string_actions, 1, 0.75)
+                if close:
+                    hint += "\ndid you mean %s?" % close[0]
+        return hint + "\n`%s --help` lists the options." % self.prog
 
 
 def build_parser():

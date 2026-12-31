@@ -14,6 +14,19 @@
 | Empty world when playing a ref in-game | Skyblock: Zero: expected, as the code places one Core block at 0,0,0. Look down, or type `/core`. |
 | No dev commands on an old tag | Older refs may have no dev mod. Make the world with `devkit release`, which injects them. |
 
+## A Release World Misbehaves
+
+Early on, build a fresh copy elsewhere and compare. The old world is not touched,
+so you can still inspect it:
+
+    devkit release --luanti-root /tmp/fresh 3
+    devkit screenshot --all --luanti-root /tmp/fresh --out /tmp/fresh-shot
+
+Add the options the old world was built with (see its `devkit_release.json`, if
+it has one). If only the old world misbehaves, copy it somewhere before you
+[rebuild it](RELEASE.md#rebuild-an-install): `update` alone
+[keeps most of it](RELEASE.md#update-the-dev-tools).
+
 ## Gotchas
 
 - **Shim passes:** a pass with `--compat` means "runs with help", not "runs".

@@ -67,15 +67,10 @@ CACHED = ("ok", "unsupported")
 RECORDED = ("outcome", "build", "verify", "gaps", "drifts", "mismatches")
 
 
-class _Parser(argparse.ArgumentParser):
-    def error(self, message):
-        raise dr.UsageError(message)
-
-
 def parse_args(argv):
-    ap = _Parser(prog="devkit fixture", usage=USAGE, description=__doc__.split("\n")[0])
+    ap = dr._Parser(prog="devkit fixture", usage=USAGE, description=__doc__.split("\n")[0])
     ap.add_argument("refs", metavar="REF", nargs="*", help="tag, branch, HEAD or commit:HASH")
-    ap.add_argument("--all-tags", action="store_true", help="every version tag")
+    ap.add_argument("--all-tags", "--all", action="store_true", help="every version tag")
     ap.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, metavar="SEC", help="fixture.sh limit, %d..%d s (default %%(default)s)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT))
     ap.add_argument("--cache", metavar="DIR", help="world cache (default $DEVKIT_CACHE or ~/.cache/devkit)")
     ap.add_argument("--rebuild", action="store_true", help="ignore cached worlds")
