@@ -108,6 +108,7 @@ describe("devtools", function()
             timer = { on_timer = function() return false end }
             core.registered_abms = { abm }
             core.registered_nodes = { ["g:t"] = timer }
+            core.registered_entities, core.luaentities = {}, {}
             core.register_chatcommand = function(name, def) commands[name] = def end
             core.check_for_falling = function() falls = falls + 1 end
             core.check_single_for_falling = function() return true end
@@ -150,6 +151,57 @@ describe("devtools", function()
             assert.is_false(timer.on_timer())
             assert.is_nil(conf.liquid_loop_max)
             assert.is_true(sbz_api.enable_switching_station_globalstep)
+        end)
+
+        describe("entity spin", function()
+            ---A luaentity of `def` spinning at `speed`, activated as the engine does.
+            local function spawn(def, speed)
+                local props = { automatic_rotate = speed }
+                local entity = setmetatable({ object = {
+                    get_properties = function() return props end,
+                    set_properties = function(_, new)
+                        for k, v in pairs(new) do props[k] = v end
+                    end,
+                } }, { __index = def })
+                core.luaentities[#core.luaentities + 1] = entity
+                entity:on_activate("data")
+                return props
+            end
+
+            it("stills entities activated while frozen, until thawed", function()
+                local seen
+                local def = { on_activate = function(_, data) seen = data end }
+                local bare = {}
+                core.registered_entities = { ["g:cube"] = def, ["g:bare"] = bare }
+                settings.showcase_freeze = "true"
+                local freeze = load_freeze()
+                local props, other = spawn(def, 0.2), spawn(bare, 1)
+                assert.equals("data", seen)
+                assert.equals(0, props.automatic_rotate)
+                assert.equals(0, other.automatic_rotate)
+                freeze.set(false)
+                assert.equals(0.2, props.automatic_rotate)
+                assert.equals(1, other.automatic_rotate)
+            end)
+
+            it("stills entities already active when frozen mid-session", function()
+                local def = {}
+                core.registered_entities = { ["g:cube"] = def }
+                local freeze = load_freeze()
+                local props = spawn(def, 0.2)
+                assert.equals(0.2, props.automatic_rotate)
+                freeze.set(true)
+                assert.equals(0, props.automatic_rotate)
+            end)
+
+            it("ignores an entity that removed itself on activation", function()
+                local def = {}
+                core.registered_entities = { ["g:gone"] = def }
+                settings.showcase_freeze = "true"
+                load_freeze()
+                local entity = { object = { get_properties = function() end } }
+                assert.has_no.errors(function() def.on_activate(entity, "") end)
+            end)
         end)
 
         describe("texture animations", function()

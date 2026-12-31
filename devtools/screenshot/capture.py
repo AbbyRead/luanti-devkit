@@ -304,6 +304,7 @@ def settings_for(args, tmp):
         "viewing_range": args.viewing_range,
         "max_block_send_distance": args.send_distance,
         "screenshot_path": tmp + "/shots",
+        "showcase_freeze": "true",  # for the freeze.lua that camera.lua loads
     }
     # A game's minetest.conf may turn these on; each one moves the picture.
     for effect in ("waving_water", "waving_leaves", "waving_plants",
@@ -408,6 +409,7 @@ def attempt(args, world, pos, fov, distance):
             body = f.read()
         with open(mod + "/init.lua", "w") as f:
             f.write(lua_header(args, pos, fov) + body)
+        shutil.copy(os.path.join(HERE, os.pardir, "freeze.lua"), mod)
         with open(tmp + "/client.conf", "w") as f:
             f.writelines("%s = %s\n" % kv
                          for kv in settings_for(args, tmp).items())

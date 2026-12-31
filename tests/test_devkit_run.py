@@ -215,7 +215,7 @@ class HelpTest(unittest.TestCase):
     def test_subcommands_print_help_and_exit_0(self):
         for words, option in ((["run"], "--keep-world"), (["fixture"], "--all-tags"),
                               (["suites"], "needed inputs"),
-                              (["remove"], "--into"), (["update"], "--into")):
+                              (["remove"], "--luanti-root"), (["update"], "--luanti-root")):
             for flag in ("-h", "--help"):
                 rc, out, err = self.call(devkit.main, words + [flag])
                 self.assertEqual((rc, err), (0, ""), words)

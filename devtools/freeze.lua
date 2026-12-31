@@ -1,6 +1,7 @@
 -- /freeze: hold the world still so a node grid stays as placed. Stops ABMs,
--- node timers, liquid flow, falling nodes and the Skyblock: Zero switching
--- stations. LBMs, entities, core.after jobs and other globalsteps keep running.
+-- node timers, liquid flow, falling nodes, spinning entities and the Skyblock:
+-- Zero switching stations. LBMs, entity steps, core.after jobs and other
+-- globalsteps keep running.
 --
 -- A world that starts frozen also shows animated node textures as their first
 -- frame. Clients get node definitions once, so /freeze cannot change that until
@@ -28,6 +29,8 @@ local frozen = false
 local stilled = false -- definitions were loaded without animations
 local animated = 0 -- animated nodes found at load
 local power_was -- switching station flag from before the freeze
+-- automatic_rotate of each stilled entity, to put back on thaw
+local spins = setmetatable({}, { __mode = "k" })
 
 ---Wrap def[key] so it does nothing but return `idle` while frozen.
 ---@param def table
@@ -42,7 +45,35 @@ local function guard(def, key, idle)
     end
 end
 
+---Stop the client spinning an entity; it keeps the angle it was placed at.
+local function still(entity)
+    local props = entity.object:get_properties() -- nil once removed
+    local spin = props and props.automatic_rotate
+    if not spin or spin == 0 then return end
+    spins[entity] = spin
+    entity.object:set_properties({ automatic_rotate = 0 })
+end
+
+local function hold_entities(on)
+    for _, entity in pairs(core.luaentities) do
+        if on then
+            still(entity)
+        elseif spins[entity] then
+            entity.object:set_properties({ automatic_rotate = spins[entity] })
+            spins[entity] = nil
+        end
+    end
+end
+
 local function install()
+    -- Object properties are not saved, so every activation needs this.
+    for _, def in pairs(core.registered_entities) do
+        local on_activate = def.on_activate
+        def.on_activate = function(self, ...)
+            if on_activate then on_activate(self, ...) end
+            if frozen then still(self) end
+        end
+    end
     for _, abm in ipairs(core.registered_abms) do
         guard(abm, "action")
     end
@@ -244,6 +275,7 @@ local function apply(on)
     frozen = on
     hold_liquids(on)
     hold_power(on)
+    hold_entities(on)
 end
 
 ---@param on boolean
@@ -280,7 +312,8 @@ end)
 
 register_command("freeze", {
     params = "[on|off]",
-    description = S("Stop or resume ABMs, node timers, liquids, falling nodes and switching stations. "
+    description = S("Stop or resume ABMs, node timers, liquids, falling nodes, spinning entities "
+            .. "and switching stations. "
         .. "Texture animations follow after a server restart. Debugging only."),
     privs = { server = true },
     func = function(_, param)

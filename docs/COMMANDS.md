@@ -137,14 +137,16 @@ or add `--force`.
 
     devkit suites [--game-repo DIR] [--all]
     devkit fixture [--game-repo DIR] [OPTIONS] (--all-tags | REF...)
-    devkit release [--game-repo DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
-                   [--timeout SEC] [--browser] [--no-freeze] [--light]
-                   [--mapgen NAME] [--compat NAMES] [NAMING] REF... | --all
-    devkit release [--game-repo DIR] [--into DIR] --game-only [NAMING] REF... | --all
-    devkit remove [--game-repo DIR] [--into DIR] [--tag-format FORMAT] REF...
-    devkit update [--game-repo DIR] [--into DIR] [--tag-format FORMAT] [REF...]
+    devkit release [--game-repo DIR] [--luanti-root DIR] [--layout NAME] [--center X,Y,Z]
+                   [--timeout SEC] [--browser] [--no-freeze] [--light | --no-light]
+                   [--terrain] [--mapgen NAME] [--compat NAMES] [NAMING] REF... | --all
+    devkit release [--game-repo DIR] [--luanti-root DIR] --game-only [NAMING] REF... | --all
+    devkit remove [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] REF...
+    devkit update [--game-repo DIR] [--luanti-root DIR] [--tag-format FORMAT] [REF...]
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
-                      [--sky COLOR] [--mapgen NAME] [--compat NAMES] REF...
+                      [--sky COLOR] [--terrain] [--mapgen NAME]
+                      [--settle-timeout SEC] [--compat NAMES] [--luanti-root DIR]
+                      [--tag-format FORMAT] (--all | REF...)
     devkit scan [--game-repo DIR] [--dry-run] [--no-reopen] [OPTIONS] [REF...]
     devkit scan index [--game-repo DIR] [--out DIR] [--file PATH]
     devkit engine [--game-repo DIR] [OPTIONS] REF
@@ -165,7 +167,8 @@ Worlds](RELEASE.md). With `--game-only` it
 `fixture` builds and verifies a legacy-world fixture (see [Recipes](RECIPES.md#build-a-fixture-for-any-ref));
 its `--timeout` is 10-270 s and covers both of its server steps, so it defaults
 to 250. For `release`, `--timeout` is per ref, 10-270 s (default 200).
-`screenshot` writes a PNG of each ref's node grid; see [Screenshot a Node
+`screenshot` writes a PNG of each ref's node grid, or with `--all` of each
+release world; see [Screenshot a Node
 Grid](SCREENSHOTS.md).
 `remove` and `update` are described next, then `scan` and `sweep`.
 
@@ -175,8 +178,10 @@ Grid](SCREENSHOTS.md).
 path it removed. `update` refreshes the dev tools of release worlds, all of them
 when no REF is given.
 
-For `release`, `remove` and `update`, `--into DIR` is the Luanti user folder and
-defaults to `$DEVKIT_INTO`, else `$LUANTI_ROOT`. Without any of these, `release`
+For `release`, `remove` and `update`, `--luanti-root DIR` is the Luanti user
+folder and defaults to `$LUANTI_ROOT`. The old names `--into` and `$DEVKIT_INTO`
+still work; `$DEVKIT_INTO` wins over `$LUANTI_ROOT`. The flag does not change
+which server is used. Without any of these, `release`
 uses [Luanti's own folder](SETUP.md#luanti-folder) and prints it; `remove` and
 `update` stop, because they change what exists. **With `$DEVKIT_INTO` or
 `$LUANTI_ROOT` set, `devkit remove 4` also deletes world `SBZ_004` and what you

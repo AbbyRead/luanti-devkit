@@ -37,6 +37,7 @@ local MAX_SPACING = 8
 local BATCH_MAX = 200
 local TIME_BUDGET_US = 15000
 local EMERGE_TIMEOUT = 30
+local EMERGE_TRIES = 20
 local POS_FILE = "/node_grid_positions.txt"
 local MAP_LIMIT = 31000
 
@@ -609,10 +610,19 @@ local function emerge(r, lo, hi, done)
         local ok, err = pcall(done)
         if not ok then abort(r, err) end
     end
-    core.emerge_area(lo, hi, function(_, action, remaining)
-        if action == core.EMERGE_ERRORED or action == core.EMERGE_CANCELLED then r.emerge_failed = true end
-        if remaining == 0 then go() end
-    end)
+    local function load(try)
+        local ok = true
+        core.emerge_area(lo, hi, function(_, action, remaining)
+            if action == core.EMERGE_ERRORED or action == core.EMERGE_CANCELLED then ok = false end
+            if remaining > 0 or called or r ~= run then return end
+            if ok then return go() end
+            -- Several emerge threads can cancel each other's blocks; ask again.
+            if try < EMERGE_TRIES then return core.after(0.1, load, try + 1) end
+            r.emerge_failed = true
+            go()
+        end)
+    end
+    load(1)
     core.after(EMERGE_TIMEOUT, function()
         if called or r ~= run then return end
         r.timed_out = true

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Make installed games and laid-out worlds of releases: `devkit release`.
 
-    devkit release [--game-repo DIR] [--into DIR] [--layout NAME] [--center X,Y,Z]
-                   [--timeout SEC] [--browser] [--no-freeze] [--light] [NAMING] REF... | --all
-    devkit release [--game-repo DIR] [--into DIR] --game-only [NAMING] REF... | --all
+    devkit release [--game-repo DIR] [--luanti-root DIR] [--layout NAME] [--center X,Y,Z]
+                   [--timeout SEC] [--browser] [--no-freeze] [--no-light] [--terrain] [NAMING] REF... | --all
+    devkit release [--game-repo DIR] [--luanti-root DIR] --game-only [NAMING] REF... | --all
 
 NAMING: [--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check]
 
-DIR is a Luanti user folder (holds games/ and worlds/): --into, else
-$DEVKIT_INTO, else $LUANTI_ROOT, else $LUANTI_USER_PATH or $MINETEST_USER_PATH,
+DIR is a Luanti user folder (holds games/ and worlds/): --luanti-root, else
+$LUANTI_ROOT ($DEVKIT_INTO, the old name, still wins over it), else $LUANTI_USER_PATH or $MINETEST_USER_PATH,
 else Luanti's own folder for this OS.
 For each REF it makes
 DIR/games/<prefix><REF> (a copy of the ref, not a worktree) and
@@ -19,14 +19,16 @@ spiral (Skyblock: Zero only) or chains. --browser puts an item browser node
 next to spawn.
 --timeout SEC is the server limit per ref (10..270, default 200). The world is left frozen (ABMs, node timers,
 liquids and falling stopped) and says so in chat until `/freeze off`;
---no-freeze leaves it running. --light bakes full
-light over the grid (/light). Existing folders are left alone. Both are built in a staging folder
+--no-freeze leaves it running. Full light is baked
+over the grid (/light); --no-light skips that, and --terrain worlds get it only
+with --light. The world holds only what devkit places: the game's
+map generation is switched off. --terrain keeps it, as does --mapgen. Existing folders are left alone. Both are built in a staging folder
 and moved into place only when the build worked; a failed one stays in
 DIR/.devkit_release/<REF>/ with its build.log.
 
 --game-only installs only DIR/games/<prefix><REF>: no world, no Luanti server.
 It refuses the world options (--layout, --center, --browser, --no-freeze, --light,
---mapgen, --compat, --timeout). A ref with a game or a world installed is still
+--no-light, --terrain, --mapgen, --compat, --timeout). A ref with a game or a world installed is still
 skipped.
 
 A version REF (3, v2.1, <game>-2.1) is named by its number in folder names, name
@@ -66,17 +68,18 @@ import free_port  # noqa: E402
 import paths  # noqa: E402
 
 EXIT = dr.EXIT
-USAGE = ("devkit release [--game-repo DIR] [--into DIR] [--layout NAME] [--center X,Y,Z] [--timeout SEC] "
-         "[--browser] [--no-freeze] [--light] [--game-only] "
+USAGE = ("devkit release [--game-repo DIR] [--luanti-root DIR] [--layout NAME] [--center X,Y,Z] [--timeout SEC] "
+         "[--browser] [--no-freeze] [--light | --no-light] [--terrain] [--game-only] "
          "[--no-pad] [--min-digits N,N,...] [--semver] [--tag-format FORMAT] [--check] [--all | REF...]")
-INTO_ENV = "DEVKIT_INTO"
-MOVED = {"update": "--update is now `devkit update [--into DIR] [REF...]`",
-         "remove": "--remove is now `devkit remove [--into DIR] REF...`"}
+INTO_ENV = "DEVKIT_INTO"  # old name, still honored
+ROOT_FLAG = "--luanti-root"
+MOVED = {"update": "--update is now `devkit update [--luanti-root DIR] [REF...]`",
+         "remove": "--remove is now `devkit remove [--luanti-root DIR] REF...`"}
 LAYOUTS = ("diagonal", "spiral", "chains")  # mirrors node_grid.lua
 DEFAULT_TIMEOUT = dr.DEFAULT_TIMEOUT
-OPTIONS = ("browser", "freeze", "light")  # build switches: each sets showcase_NAME
+OPTIONS = ("browser", "freeze", "light", "void")  # build switches: each sets showcase_NAME
 # Refused with --game-only; None or False means not given.
-WORLD_OPTIONS = ("layout", "center", "browser", "freeze", "no_freeze", "light", "mapgen", "compat", "timeout")
+WORLD_OPTIONS = ("layout", "center", "browser", "freeze", "no_freeze", "light", "no_light", "terrain", "mapgen", "compat", "timeout")
 STAGING = ".devkit_release"
 MOD = "showcase"
 TOOLS_DIR = HERE
@@ -90,6 +93,7 @@ SOURCES = {
     "node_tools.lua": "devtools/node_tools.lua",
     "freeze.lua": "devtools/freeze.lua",
     "light.lua": "devtools/light.lua",
+    "void.lua": "devtools/showcase/void.lua",
     "entity_spawner.lua": "devtools/entity_spawner.lua",
     "entity_data.lua": "devtools/entity_data.lua",
     "entity_data_skyblock_zero.lua": "devtools/entity_data_skyblock_zero.lua",
@@ -270,7 +274,7 @@ def build(game_repo, ref, into, binary, flag, center, timeout, exec_fn=dr.exec_r
                + ("load_mod_%s = true\n" % devkit_compat.MOD if compat else ""))
     install_mod(world)
     devkit_compat.install(world, compat)
-    mapgen = mapgen or picked
+    mapgen = mapgen or ("singlenode" if "void" in options else picked)
     conf = os.path.join(stage, "build.conf")
     write_text(conf, build_conf(mapgen, center, layout, options))
     log = os.path.join(stage, "build.log")
@@ -346,7 +350,7 @@ def skip_reason(into, ref, profile, name=None, tags=()):
             if other == name:
                 return "%s exists" % path
             if ours(path, other, profile):
-                how = ("run `devkit remove --into %s %s` "
+                how = ("run `devkit remove --luanti-root %s %s` "
                        "(deletes what you built there)" % (shlex.quote(into), shlex.quote(ref)))
             else:
                 how = "move or delete it yourself"
@@ -355,12 +359,18 @@ def skip_reason(into, ref, profile, name=None, tags=()):
     return None
 
 
+def add_root_argument(ap, help_text):
+    """Add --luanti-root (args.into), and the old --into as a hidden alias."""
+    ap.add_argument(ROOT_FLAG, dest="into", metavar="DIR", help=help_text)
+    ap.add_argument("--into", dest="into", help=argparse.SUPPRESS)
+
+
 def resolve_into(flag):
-    """The absolute user folder from --into, else $DEVKIT_INTO, else $LUANTI_ROOT; else None."""
+    """The absolute user folder from --luanti-root, else $DEVKIT_INTO, else $LUANTI_ROOT; else None."""
     if flag is None:
         flag = os.environ.get(INTO_ENV) or paths.explicit_luanti_root()
     elif not flag:
-        raise dr.UsageError("--into needs a directory")
+        raise dr.UsageError("%s needs a directory" % ROOT_FLAG)
     return os.path.abspath(os.path.expanduser(flag)) if flag else None
 
 
@@ -375,8 +385,8 @@ def load_profile(game_repo, tag_format=None):
 
 def build_parser():
     ap = dr._Parser(prog="devkit release", usage=USAGE, description=__doc__.split("\n")[0])
-    ap.add_argument("--into", metavar="DIR", help="Luanti user folder, holds games/, worlds/ "
-                    "(default $DEVKIT_INTO, $LUANTI_ROOT, else Luanti's own)")
+    add_root_argument(ap, "Luanti user folder to install into, holds games/, worlds/ "
+                      "(default $%s, else Luanti's own; old name: --into)" % paths.LUANTI_ENV)
     ap.add_argument("--all", action="store_true", help="every tag")
     ap.add_argument("--update", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--remove", action="store_true", help=argparse.SUPPRESS)
@@ -386,9 +396,11 @@ def build_parser():
     ap.add_argument("--browser", action="store_true", help="put an item browser node next to spawn")
     ap.add_argument("--freeze", action="store_true", help=argparse.SUPPRESS)  # now the default
     ap.add_argument("--no-freeze", action="store_true", help="leave the world running, not frozen")
-    ap.add_argument("--light", action="store_true", help="light up the grid (toggle with /light)")
+    ap.add_argument("--light", action="store_true", help="light up the grid (default without --terrain; toggle with /light)")
+    ap.add_argument("--no-light", action="store_true", help="do not light up the grid")
     ap.add_argument("--timeout", type=int, metavar="SEC", help="server limit per ref, %d..%d s (default %d)" % (dr.MIN_TIMEOUT, dr.MAX_TIMEOUT, DEFAULT_TIMEOUT))
-    ap.add_argument("--mapgen", metavar="NAME", help="world mapgen, such as v7 (default singlenode, if the game allows it)")
+    ap.add_argument("--terrain", action="store_true", help="keep what the game generates (default: an empty world)")
+    ap.add_argument("--mapgen", metavar="NAME", help="world mapgen, such as v7; implies --terrain")
     ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)" % ", ".join(devkit_compat.available()))
     ap.add_argument("--pad", action="store_true", help=argparse.SUPPRESS)  # now the default
     ap.add_argument("--no-pad", action="store_true", help="leave version numbers unpadded")
@@ -460,6 +472,11 @@ def parse_args(argv):
     if args.freeze and args.no_freeze:
         raise dr.UsageError("give --freeze or --no-freeze, not both")
     args.freeze = not args.no_freeze
+    args.void = not (args.terrain or args.mapgen)
+    if args.light and args.no_light:
+        raise dr.UsageError("give --light or --no-light, not both")
+    # Nothing generates an empty world, so nothing else lights it.
+    args.light = not args.no_light and (args.light or args.void)
     if args.timeout is None:
         args.timeout = DEFAULT_TIMEOUT
     args.layout = args.layout or LAYOUTS[0]
@@ -481,7 +498,7 @@ def run(game_repo, args):
     """Do what ARGS ask; return the exit code."""
     into = args.into
     if args.into_guessed and not args.check:
-        print("devkit release: installing into %s (change with --into or $%s)" % (into, paths.LUANTI_ENV),
+        print("devkit release: installing into %s (change with --luanti-root or $%s)" % (into, paths.LUANTI_ENV),
               file=sys.stderr, flush=True)
     if args.compat is not None:
         os.environ[devkit_compat.ENV] = args.compat
@@ -581,7 +598,7 @@ def main(argv, game_repo=None):
         print("devkit release: %s\nusage: %s" % (e, USAGE), file=sys.stderr)
         return EXIT["usage"]
     except KeyboardInterrupt:
-        print("devkit release: interrupted; unfinished builds stay in %s/ under --into" % STAGING,
+        print("devkit release: interrupted; unfinished builds stay in %s/ under --luanti-root" % STAGING,
               file=sys.stderr)
         return EXIT["interrupted"]
 

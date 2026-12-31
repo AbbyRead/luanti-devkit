@@ -104,7 +104,7 @@ def stubs(capture, missing=(), platform="linux"):
     proc = NO_PROC if os.environ.get("FAKE_NO_PROC") else ds.dr.PROC
     with pinned(platform), mock.patch.object(ds.dr, "PROC", proc), \
             mock.patch.object(ds, "CAPTURE", capture), \
-            mock.patch.object(ds, "find_tools", lambda client: (tools, list(missing))), \
+            mock.patch.object(ds, "find_tools", lambda client, **kw: (tools, list(missing))), \
             mock.patch.object(ds.devkit_release, "build", fake_build):
         yield
 
@@ -143,7 +143,7 @@ class Base(unittest.TestCase):
         patch = mock.patch.dict(os.environ, env)
         patch.start()
         self.addCleanup(patch.stop)
-        for name in ("DEVKIT_COMPAT", "LUANTI_CLIENT", "DEVKIT_PROJECT", "DEVKIT_GAME_REPO", "DEVKIT_ROOT"):
+        for name in ("DEVKIT_COMPAT", "LUANTI_CLIENT", "LUANTI_BIN", "LUANTI_ROOT", "DEVKIT_INTO", "DEVKIT_PROJECT", "DEVKIT_GAME_REPO", "DEVKIT_ROOT"):
             os.environ.pop(name, None)
         tempfile.tempdir = None  # re-read TMPDIR
         self.addCleanup(setattr, tempfile, "tempdir", None)
@@ -172,6 +172,12 @@ class Base(unittest.TestCase):
         self.assertEqual([p for p in pids if ds.alive(p)], [])
 
 
+class SettleTest(unittest.TestCase):
+    def test_parse(self):
+        import devkit_screenshot
+        self.assertEqual(devkit_screenshot.parse_args(["good", "--settle-timeout", "10"]).settle_timeout, 10)
+
+
 class RunTest(Base):
     def test_ok(self):
         rc, out, err = self.shoot("good")
@@ -180,7 +186,7 @@ class RunTest(Base):
         self.assertEqual(out, ["good: OK " + png])
         self.assertEqual(sorted(os.listdir(self.out)), ["toy_good.log", "toy_good.png"])
         call = fake_build.calls[0]
-        self.assertEqual((call["layout"], call["options"], call["mapgen"]), ("diagonal", ["freeze"], None))
+        self.assertEqual((call["layout"], call["options"], call["mapgen"]), ("diagonal", ["freeze", "light", "void"], None))
         self.assertEqual(call["flag"], ["--server", "--info"])
         seen = self.read(self.seen)
         self.assertIn("--size 2160", seen)
@@ -205,6 +211,7 @@ class RunTest(Base):
         self.assertEqual(rc, 0)
         self.assertTrue(out[0].endswith(" (with compat: x)"), out)
         self.assertEqual((fake_build.calls[0]["mapgen"], fake_build.calls[0]["compat"]), ("v7", shim))
+        self.assertEqual(fake_build.calls[0]["options"], ["freeze", "light"])  # --mapgen keeps terrain
         self.assertEqual(os.environ["DEVKIT_COMPAT"], "")
         self.assertRegex(self.read(self.seen), r"--size 64 .*--sky=$")
 
@@ -266,7 +273,7 @@ class RunTest(Base):
 class UsageTest(Base):
     def test_usage_errors_build_nothing(self):
         for words in ([], ["-x"], ["good", "no-such-ref"], ["--size", "0", "good"],
-                      ["--size", "big", "good"], ["--mapgen", "V 7", "good"],
+                      ["--size", "big", "good"], ["--mapgen", "V 7", "good"], ["--settle-timeout", "-1", "good"],
                       ["--compat", "nope", "good"], ["--out", "", "good"]):
             rc, out, err = self.call(*words)
             self.assertEqual((rc, out), (64, []), words)
@@ -289,6 +296,81 @@ class UsageTest(Base):
         self.assertEqual((rc, out, fake_build.calls), (70, [], []))
         self.assertIn("only Linux and macOS", err)
         self.assertFalse(os.path.exists(self.out))
+
+
+class AllTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.root = os.path.join(self.work, "luanti")
+        os.makedirs(os.path.join(self.root, "worlds"))
+        os.makedirs(os.path.join(self.root, "games"))
+
+    def install(self, name, game=True, world=True, grid=True):
+        """Lay out what `release` makes for NAME."""
+        game_dir, world_dir = ds.devkit_release.install_paths(
+            self.root, name, ds.devkit_release.load_profile(self.repo))
+        files = {}
+        if game:
+            files[os.path.join(game_dir, "game.conf")] = "name = toy_%s\ntitle = toy_%s\n" % (name, name)
+        if world:
+            mod = os.path.join(world_dir, "worldmods", "showcase")
+            files[os.path.join(world_dir, "world.mt")] = "gameid = toy_%s\n" % name
+            files[os.path.join(mod, "mod.conf")] = "name = showcase\n"
+            files[os.path.join(mod, "init.lua")] = "-- showcase_report.txt\n"
+            if grid:
+                files[os.path.join(world_dir, "node_grid_positions.txt")] = "0 0 0\n"
+        for path, text in files.items():
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as f:
+                f.write(text)
+
+    def all(self, *words):
+        return self.shoot("--all", "--luanti-root", self.root, *words)
+
+    def test_photographs_installs_without_building(self):
+        self.install("1.0")
+        self.install("10.0")
+        rc, out, _ = self.all()
+        self.assertEqual(rc, 0, out)
+        self.assertEqual([line.split(" ")[:2] for line in out], [["1.0:", "OK"], ["10.0:", "OK"]])
+        self.assertEqual(fake_build.calls, [])
+        self.assertTrue(os.path.isfile(os.path.join(self.out, "toy_10.0.png")))
+        self.assert_clean()
+
+    def test_padded_install_covers_its_tag(self):
+        self.install("01.0")
+        self.install("10.0")
+        out = self.all()[1]
+        self.assertFalse([line for line in out if "not included" in line], out)
+
+    def test_lists_tags_left_out(self):
+        self.install("1.0", world=False)
+        rc, out, err = self.all()
+        self.assertEqual(rc, 1)
+        self.assertIn("no release worlds", err)
+        self.assertIn("tags not included (2 of 2):", out)
+        self.assertIn("  not installed: v10.0", out)
+        self.assertIn("  game only, no world: v1.0", out)
+
+    def test_broken_install_is_skipped(self):
+        self.install("1.0", grid=False)
+        self.install("10.0")
+        rc, out, _ = self.all()
+        self.assertEqual(rc, 1)
+        self.assertIn("1.0: SKIP no node grid in this world", out)
+        self.assertIn("  skipped, see SKIP above: v1.0", out)
+
+    def test_root_from_environment(self):
+        self.install("1.0")
+        os.environ["LUANTI_ROOT"] = self.root
+        self.assertEqual(self.shoot("--all")[1][0].split(" ")[:2], ["1.0:", "OK"])
+
+    def test_bad_combinations(self):
+        for words in (["--all", "good"], ["--all", "--terrain"], ["--all", "--compat", "x"],
+                      ["--luanti-root", self.root, "good"],
+                      ["--all", "--luanti-root", os.path.join(self.root, "none")]):
+            self.assertEqual(self.shoot(*words)[0], 64, words)
+        self.assertEqual(fake_build.calls, [])
 
 
 class ToolsTest(Base):
@@ -333,8 +415,20 @@ class ToolsTest(Base):
         os.environ["LUANTI_CLIENT"] = self.client
         self.assertEqual(self.find(None)[1], [])
 
+    def test_client_defaults_to_luanti_bin(self):
+        os.environ["LUANTI_BIN"] = self.client
+        tools, missing = self.find(None)
+        self.assertEqual((tools["client"], missing), (self.client, []))
+
+    def test_luanti_client_wins_over_luanti_bin(self):
+        os.environ["LUANTI_CLIENT"] = self.client
+        self.assertEqual(self.find(None)[0]["client"], self.client)
+
+    def test_server_only_luanti_bin_is_named_as_the_source(self):
+        self.assertIn("(from $LUANTI_BIN)", self.find(None)[1][0])
+
     def test_each_missing_tool(self):
-        for kwargs, text in ((dict(client=None), "no Luanti client"),
+        for kwargs, text in ((dict(client=None), "server build cannot"),
                              (dict(client="/no/such"), "not found"),
                              (dict(client=self.server), "server build cannot"),
                              (dict(client=self.client, absent=("Xvfb",)), "Xvfb"),
@@ -344,6 +438,8 @@ class ToolsTest(Base):
             self.assertIn(text, missing[0])
         os.environ["LUANTI_BIN"] = "/no/such"
         self.assertIn("no Luanti server", self.find(self.client)[1][0])
+        del os.environ["LUANTI_BIN"]
+        self.assertIn("no Luanti client", self.find(None)[1][0])
 
     def test_macos_needs_no_xvfb(self):
         self.assertEqual(self.find(self.client, platform="darwin", absent=("Xvfb",))[1], [])

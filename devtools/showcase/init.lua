@@ -9,6 +9,7 @@
 --   showcase_browser       true: put an item browser node next to spawn
 --   showcase_freeze        true: a new world starts frozen (see freeze.lua)
 --   showcase_light         true: light the grid on the first build (see light.lua)
+--   showcase_void          true: a new world is empty but for the grid (see void.lua)
 
 local modname = core.get_current_modname()
 local path = core.get_modpath(modname)
@@ -33,6 +34,28 @@ local function command(name, def)
         return
     end
     core.register_chatcommand(full, def)
+end
+
+-- Saved, so the world stays empty when reopened.
+local void = core.settings:get_bool("showcase_void") or store:get_int("void") == 1
+if void then
+    store:set_int("void", 1)
+    -- A game may allow only a mapgen with terrain of its own.
+    core.set_mapgen_setting("mg_name", "singlenode", true)
+    load_part("void.lua")
+    if core.register_mapgen_script then core.register_mapgen_script(path .. "/void.lua") end
+    -- There may be no ground at spawn.
+    core.register_on_joinplayer(function(player)
+        local monoids = rawget(_G, "player_monoids")
+        if monoids and monoids.gravity then
+            monoids.gravity:add_change(player, 0, modname .. ":void")
+        else
+            player:set_physics_override({ gravity = 0 })
+        end
+        player:add_velocity(-player:get_velocity())
+        core.chat_send_player(player:get_player_name(),
+            S("This world is empty apart from what devkit placed, so gravity is off. Press K to fly."))
+    end)
 end
 
 local opts = { modname = modname, command = command }
@@ -103,6 +126,12 @@ local function build()
             -- Stand the browser beside the spawn block; in the spiral, a
             -- diagonal cell touches no grid node.
             local pos = vector.new(c.x + 1, c.y, c.z)
+            -- The spiral's center is part of its layout; no mapgen places it.
+            if void and layout_name == "spiral" then
+                core.emerge_area(c, c, function(_, _, remaining)
+                    if remaining == 0 then core.set_node(c, { name = "sbz_resources:the_core" }) end
+                end)
+            end
             if layout_name == "spiral" then pos = vector.new(c.x - 1, c.y, c.z - 1) end
             core.emerge_area(pos, pos, function(_, _, remaining)
                 if remaining > 0 then return end

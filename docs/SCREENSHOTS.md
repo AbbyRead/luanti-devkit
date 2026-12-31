@@ -12,7 +12,8 @@ desktop. It runs `devtools/screenshot/capture.py`, which can also be used
 
 Both systems need Python 3, a Luanti client that can render, and a Luanti server,
 found as [`release`](RELEASE.md) finds it (`$LUANTI_BIN`, `$LUANTI_ROOT/bin`,
-...). A client build can serve as both.
+...). A client build can serve as both, so setting `$LUANTI_BIN` to one is
+enough.
 
 ### Linux
 
@@ -44,19 +45,51 @@ left-edge middle pixel.
 ## Take a Screenshot
 
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
-                      [--sky COLOR] [--mapgen NAME] [--compat NAMES] REF...
+                      [--sky COLOR] [--terrain] [--mapgen NAME]
+                      [--settle-timeout SEC] [--compat NAMES] (--all | REF...)
 
-For each ref it builds a release world (frozen, `diagonal` layout) in a
-temporary folder, takes the picture, and removes the folder. It does not read or
+For each ref it builds a release world (frozen, fully lit, `diagonal` layout) in a
+temporary folder, takes the picture, and removes the folder. The world holds
+only the grid, so nothing stands in front of or behind it. It does not read or
 change your installs, worlds or `minetest.conf`.
+
+## Photograph Every Release World
+
+    devkit screenshot --all
+
+`--all` photographs the worlds [`release`](RELEASE.md) already made in the Luanti
+user folder (`--luanti-root`, else `$LUANTI_ROOT`, else
+[Luanti's own](SETUP.md#luanti-folder)). Nothing is built and no server is
+needed. Each picture comes from a temporary copy of the world, so what you built
+or changed there shows, and the world itself is left alone. Close it first.
+
+Worlds built with `--no-freeze`, `--terrain` or another `--layout` are included.
+Capture [holds them still](#what-can-still-animate), but another layout or
+terrain may be badly framed. `--terrain`, `--mapgen` and `--compat`
+are usage errors with `--all`.
+
+Afterwards it lists the tags that were left out:
+
+| Listed as | What to do |
+| --- | --- |
+| `not installed` | `devkit release --all` adds them and skips the rest. |
+| `game only, no world` | `devkit remove` them, then `devkit release` them. |
+| `skipped` | See the `SKIP` line: the game or the node grid is missing. |
+
+Listed tags do not change the exit code, unless there was nothing to photograph.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `--client BIN` | `$LUANTI_CLIENT` | Client binary or AppRun that can render; a server build cannot. |
+| `--all` | off | [Every release world](#photograph-every-release-world) instead of REFs. |
+| `--luanti-root DIR` | `$LUANTI_ROOT` | With `--all`, the Luanti user folder to look in. |
+| `--tag-format FORMAT` | | As given to `release`. |
+| `--client BIN` | `$LUANTI_CLIENT`, else `$LUANTI_BIN` | Client binary or AppRun that can render; a server build cannot. |
 | `--out DIR` | current directory | Where the files go; created if missing. |
 | `--size N` | 2160; 1600 on macOS | Width and height in pixels; see [Size Limit on macOS](#size-limit-on-macos). |
 | `--sky COLOR` | `#808080` | Plain background. `""` keeps the game's sky. |
-| `--mapgen NAME` | as `release` | World mapgen. |
+| `--terrain` | off | Keep what the game generates; it may cover the grid. |
+| `--mapgen NAME` | `singlenode` | World mapgen; implies `--terrain`. |
+| `--settle-timeout SEC` | 90 | Longest wait for an unchanging picture; then it is saved as `UNSETTLED`. |
 | `--compat NAMES` | `$DEVKIT_COMPAT` | [Shims for old releases](COMMANDS.md#compat-shims). |
 
 Each ref gets `<release world name>.png` and `.log` (the client log, or the
@@ -114,7 +147,7 @@ visible area at scale 2 allows 1676. Linux has no such check.
 For other capture options, or a world you keep, build a world with [`release`](RELEASE.md), then point the script at the world
 and at the folder holding its game:
 
-    devkit release --into /tmp/shots HEAD
+    devkit release --luanti-root /tmp/shots HEAD
     python3 devtools/screenshot/capture.py \
         /tmp/shots/worlds/WORLD /tmp/shots/games grid.png \
         --client /path/to/luanti --log grid.log
@@ -123,8 +156,7 @@ On macOS, run it with the Python that has the [modules above](#macos).
 
 Replace `WORLD` with the world folder `release` made. The world needs
 `node_grid_positions.txt` and the default `diagonal`
-[layout](SUITES.md#grid-layouts), which the camera angle assumes. Keep the
-default freeze on.
+[layout](SUITES.md#grid-layouts), which the camera angle assumes.
 
 The script runs on a temporary copy of the world, with its own home folder, user
 folder and client config. It drops saved players and adds a temporary worldmod
@@ -173,16 +205,17 @@ On macOS, status 1 also covers these, and the message says which:
 ## What Can Still Animate
 
 The [freeze](RELEASE.md#freeze-the-world) stops much of the world and shows
-animated node textures as their first frame, but only in a world that starts
-frozen. These can still move:
+animated node textures as their first frame. These can still move:
 
 - LBMs, `core.after` jobs, other globalsteps and whatever they change.
-- Entities: movement, rotation (including dropped items), sprite and mesh
-  animation.
-- Particles and particle spawners.
+- Entities: movement, and sprite and mesh animation.
 - Node textures whose size the freeze could not work out (logged as a
   `[freeze]` warning).
-- Everything the freeze covers, in a world built with `--no-freeze`.
+
+Capture loads the current freeze into its copy of the world, so worlds built
+with an older devkit, thawed with `/freeze off` or built with `--no-freeze` are
+held still too. It also drops particles and particle spawners, so pictures never
+show them, and stops entity spin set later.
 
 HUD elements and formspecs are removed about every half second, so their
 animations should not show. While capturing, waving nodes, auto exposure and

@@ -25,6 +25,7 @@ local PLAYER_RADIUS = 24 -- used when there is no grid
 local FULL_LIGHT = 255 -- day and night banks both 15
 local SPREAD = 16 -- one mapblock: reach of mapgen and of light updates
 local CHECK_INTERVAL = 0.5
+local EMERGE_TRIES = 20
 
 local lit = false
 local busy = false
@@ -70,11 +71,15 @@ function M.chunks(lo, hi)
 end
 
 ---Load an area, then call `done(ok)`.
-local function emerge(lo, hi, done)
+local function emerge(lo, hi, done, try)
+    try = try or 1
     local ok = true
     core.emerge_area(lo, hi, function(_, action, remaining)
         if action == core.EMERGE_ERRORED or action == core.EMERGE_CANCELLED then ok = false end
-        if remaining == 0 then done(ok) end
+        if remaining > 0 then return end
+        if ok or try >= EMERGE_TRIES then return done(ok) end
+        -- Another emerge thread was still generating part of it.
+        core.after(0.1, emerge, lo, hi, done, try + 1)
     end)
 end
 

@@ -44,7 +44,9 @@ class Temp(unittest.TestCase):
 
 class ArgTests(unittest.TestCase):
     def test_defaults(self):
-        args = rel.parse_args(["--into", "d", "1", "2.1"])
+        for flag in ("--luanti-root", "--into"):  # --into is the old name
+            self.assertEqual(rel.parse_args([flag, "d", "1"]).into, os.path.abspath("d"))
+        args = rel.parse_args(["--luanti-root", "d", "1", "2.1"])
         self.assertEqual((args.center, args.refs), ("0,0,0", ["1", "2.1"]))
 
     def test_timeout_range_and_default(self):
@@ -59,7 +61,7 @@ class ArgTests(unittest.TestCase):
     def test_refused(self):
         for argv in (["--into", "d"], ["--into", "d", "--all", "1"],
                      ["--into", "d", "--center", "1,2", "1"], ["--into", "d", "-x"],
-                     ["--into=", "1"]):
+                     ["--into=", "1"], ["--luanti-root=", "1"]):
             with self.assertRaises(rel.dr.UsageError, msg=argv):
                 rel.parse_args(argv)
 
@@ -82,8 +84,8 @@ class ArgTests(unittest.TestCase):
                     self.assertEqual(rel.parse_args(["1"]).into, os.path.abspath("d"))
 
     def test_old_flags_name_the_new_command(self):
-        for flag, command in (("--update", "devkit update [--into DIR] [REF...]"),
-                              ("--remove", "devkit remove [--into DIR] REF...")):
+        for flag, command in (("--update", "devkit update [--luanti-root DIR] [REF...]"),
+                              ("--remove", "devkit remove [--luanti-root DIR] REF...")):
             for argv in ([flag], [flag, "1"], ["--into", "d", flag, "--all"],
                          ["--into", "d", flag, "--layout", "spiral", "1"]):
                 with self.assertRaises(rel.dr.UsageError, msg=argv) as raised:
@@ -95,6 +97,16 @@ class ConfTests(unittest.TestCase):
     def test_set_key_replaces_or_appends(self):
         self.assertEqual(rel.set_key("title = A\nx = 1", "title", "B"), "title = B\nx = 1")
         self.assertEqual(rel.set_key("x = 1", "title", "B"), "x = 1\ntitle = B\n")
+
+    def test_void_by_default(self):
+        self.assertTrue(rel.parse_args(["--into", "x", "1"]).void)
+        for flags in (["--terrain"], ["--mapgen", "v7"]):
+            self.assertFalse(rel.parse_args(["--into", "x"] + flags + ["1"]).void, flags)
+
+    def test_light_default(self):
+        for flags, light in (([], True), (["--no-light"], False), (["--terrain"], False),
+                             (["--terrain", "--light"], True)):
+            self.assertEqual(rel.parse_args(["--into", "x"] + flags + ["1"]).light, light, flags)
 
     def test_mapgen(self):
         self.assertEqual(rel.pick_mapgen("name = a\n"), "singlenode")
@@ -279,7 +291,7 @@ class OldNameTests(Temp):
         game, _ = self.install("003")
         reason = rel.skip_reason(self.tmp, "3", SBZ)
         self.assertIn(game, reason)
-        self.assertIn("devkit remove --into %s 3" % self.tmp, reason)
+        self.assertIn("devkit remove --luanti-root %s 3" % self.tmp, reason)
 
 
 class IconTests(Temp):

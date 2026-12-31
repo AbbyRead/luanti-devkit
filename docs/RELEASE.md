@@ -4,11 +4,11 @@
 
 `release` installs a ref and builds a world for it, ready to open:
 
-    devkit release --into ~/.minetest 1 25 49
+    devkit release --luanti-root ~/.minetest 1 25 49
 
-`--into` is the Luanti user folder (on macOS
+`--luanti-root` is the Luanti user folder (on macOS
 `~/"Library/Application Support/minetest"`). Leave it out to use
-`$DEVKIT_INTO`, else [your Luanti folder](SETUP.md#luanti-folder); `release`
+`$LUANTI_ROOT`, else [your Luanti folder](SETUP.md#luanti-folder); `release`
 prints the folder when it had to pick one. For each ref it makes:
 
 - `games/<prefix><name>`: a copy of the ref (not a worktree), with a matching
@@ -23,8 +23,16 @@ tags need well over a gigabyte. A server binary is needed, found as under
 [Setup](SETUP.md). Code and textures of the worldmod come from your working tree, so the
 ref needs no dev mod, and no game file is edited.
 
-`--mapgen NAME` picks the mapgen. The default is `singlenode` (an empty sky)
-when the game allows it, so name one, such as `v7`, for a game about terrain.
+The world holds only what devkit places: the grid, the `--browser` node and,
+for `spiral`, The Core. The game's map generation is switched off and the mapgen
+is `singlenode`, so nothing stands in front of or behind the grid. It stays off
+when the world is reopened. Spawn may have no ground, so gravity is off for
+players; press `K` to fly.
+
+`--terrain` keeps what the game generates (in Skyblock: Zero, The Core and
+natural emitters). `--mapgen NAME`, such as `v7` for a game about terrain,
+implies it. With `--terrain` alone the mapgen is `singlenode` when the game
+allows it.
 
 `--layout NAME` picks a [grid layout](SUITES.md#grid-layouts) (default
 `diagonal`). `spiral` works only for Skyblock: Zero here: it needs a center node,
@@ -36,8 +44,9 @@ node next to spawn. The world is built with [the freeze](#freeze-the-world)
 on, so nothing in the grid changes, or crashes the game, before you look at it.
 A chat message on joining says so until you type `/freeze off`, which is saved
 with the world. A frozen build warns that late errors may be missed: the build
-is not a test, so use `devkit run`. `--no-freeze` builds a running world. `--light`
-[lights the grid](#light-the-grid).
+is not a test, so use `devkit run`. `--no-freeze` builds a running world. Full light
+is [baked over the grid](#light-the-grid); `--no-light` skips it, and a
+`--terrain` world gets it only with `--light`.
 
 The worldmod adds:
 
@@ -52,15 +61,16 @@ The worldmod adds:
 
 ## Install the Game Only
 
-    devkit release --into ~/.minetest --game-only 4
+    devkit release --luanti-root ~/.minetest --game-only 4
 
 This installs `games/<prefix><name>` and nothing else: the same copy, submodules,
 title, icon, staging and skip rules as above, with no world and no Luanti server.
 Restart Luanti if it is running, pick the new game and make a world yourself.
 Such a world has no `showcase` worldmod.
 
-`--layout`, `--center`, `--browser`, `--no-freeze`, `--light`, `--mapgen`,
-`--compat` and `--timeout` are usage errors (exit 64) with `--game-only`, and
+`--layout`, `--center`, `--browser`, `--no-freeze`, `--light`,
+`--no-light`, `--terrain`,
+`--mapgen`, `--compat` and `--timeout` are usage errors (exit 64) with `--game-only`, and
 `$DEVKIT_COMPAT` is ignored.
 
 A ref with its game or world already installed is skipped, so to add a
@@ -89,7 +99,7 @@ the tags do (major 9 to 10); a ref installed with the old width is skipped, so
 
 `release` first scans every tag and prints, for each part, the largest number,
 the digits it needs and the width used. `--check` prints this and the install
-names, then stops: no `--into` or server is needed.
+names, then stops: no `--luanti-root` or server is needed.
 
 The scanned digits are the default minimum widths. `--min-digits 2,3,3` sets a
 higher minimum for MAJOR, MINOR, PATCH and so on (0: keep the scanned width). It
@@ -110,8 +120,8 @@ A leading `v` or game name (`asuna-1.2`, `asuna_v1.2`) is understood. For other
 styles give `--tag-format`, where `{version}` marks the number and `*` matches
 any text:
 
-    devkit release --into ~/.minetest --tag-format 'release-{version}' --all
-    devkit release --into ~/.minetest --tag-format '{version}_*' --all
+    devkit release --luanti-root ~/.minetest --tag-format 'release-{version}' --all
+    devkit release --luanti-root ~/.minetest --tag-format '{version}_*' --all
 
 To make it stick, set `"tag_format": "release-{version}"` in the game's
 `devkit_project.json`. `sweep`, `fixture --all-tags` and `fixture_names.py` read
@@ -134,7 +144,8 @@ config.
 ## Freeze the World
 
 `/freeze [on|off]` (no argument toggles) stops ABMs, node timers, liquid flow,
-falling and attached-node drops, and the Skyblock: Zero switching stations
+falling and attached-node drops, entity spin (`automatic_rotate`, as in the
+cube inside a gravitational attractor), and the Skyblock: Zero switching stations
 (where the ref has `sbz_api.enable_switching_station_globalstep`). Where the game
 has its own `/freeze`, devkit's is `/showcase_freeze`. The state is
 saved with the world. While frozen, the server setting `liquid_loop_max` is 0;
@@ -151,8 +162,8 @@ and is logged as a `[freeze]` warning.
 These still move while frozen:
 
 - LBMs, `core.after` jobs and other globalsteps, and whatever they change.
-- Entities: `on_step` movement, `automatic_rotate`, sprite frames, dropped
-  items (they rotate) and mesh animations.
+- Entities: `on_step` movement, sprite frames and mesh animations, and spin set
+  after activation (such as a dropped item whose stack grows).
 - Particles and particle spawners.
 - Animated `inventory_image` and `wield_image` (and their overlays), in the
   hotbar, inventory and hand.
@@ -183,7 +194,7 @@ Refs with their own dev mod from your working tree have both commands too.
 
 ## Remove Release Installs
 
-    devkit remove --into ~/.minetest 1 25
+    devkit remove --luanti-root ~/.minetest 1 25
 
 This deletes `games/<prefix><name>`, `worlds/<world prefix><name>` (**including what you
 built there**; close the world first) and the folder of a failed build. For a
@@ -205,7 +216,7 @@ older devkit lack it: restore `name` and `title` in them by hand.
 
 ## Update the Dev Tools
 
-    devkit update --into ~/.minetest
+    devkit update --luanti-root ~/.minetest
 
 This replaces `worldmods/showcase` in every `<world prefix>*` world it made (name refs to
 limit it). Maps, player data and games are untouched; close the world first.

@@ -69,7 +69,8 @@ GAME_REPO (the game repo under test) is the first of:
 
 LUANTI_ROOT (not GAME_REPO) is your Luanti install or user data folder:
   its bin/ server is used when $LUANTI_BIN is unset
-  `release` installs into it; `remove` and `update` accept it
+  `release` installs into it; `remove` and `update` act on it
+  --luanti-root DIR overrides it for those commands
   unset, `release` uses Luanti's own user folder
 
 `devkit help COMMAND` or `devkit COMMAND --help` shows all options.""" % (

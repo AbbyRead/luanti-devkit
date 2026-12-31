@@ -1,5 +1,24 @@
--- Aim the camera and hide all overlays. capture.py prepends the CAM table.
+-- Aim the camera, hide all overlays and hold the scene still. capture.py
+-- prepends the CAM table and puts the current freeze.lua beside this file.
+-- The world's own copy dates from when it was built, so do not rely on it.
 local S = math.asin(1 / math.sqrt(3))
+
+-- Replace at load time. Every source goes through these two.
+core.add_particle = function() end
+core.add_particlespawner = function() return -1 end
+
+-- showcase_freeze (set by capture.py) starts it frozen; skip its chat command.
+assert(loadfile(core.get_modpath(core.get_current_modname()) .. "/freeze.lua"))({
+	command = function() end,
+})
+
+-- The freeze covers spin set at activation; this catches any set later.
+local function still(entity)
+	local props = entity.object:get_properties() -- nil once removed
+	if props and props.automatic_rotate ~= 0 then
+		entity.object:set_properties({ automatic_rotate = 0 })
+	end
+end
 
 local function aim(p)
 	p:set_physics_override({ gravity = 0, speed = 0, jump = 0 })
@@ -40,7 +59,7 @@ local function setup(p)
 	aim(p)
 end
 
-core.register_on_joinplayer(function(p)
+local function on_join(p)
 	local name = p:get_player_name()
 	local function later(delay, fn)
 		core.after(delay, function()
@@ -66,7 +85,16 @@ core.register_on_joinplayer(function(p)
 	local function sweep(player)
 		setup(player) -- games may change sky, time or camera later
 		clean(player)
+		for _, entity in pairs(core.luaentities) do
+			still(entity) -- spin set after activation
+		end
 		later(0.5, sweep)
 	end
 	later(4.5, sweep)
+end
+
+-- This mod loads first. Register late so setup() runs after the game's own join
+-- handlers, or a game that sets gravity there drops the player.
+core.register_on_mods_loaded(function()
+	core.register_on_joinplayer(on_join)
 end)

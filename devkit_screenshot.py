@@ -2,12 +2,22 @@
 """Screenshot the node grid of releases: `devkit screenshot`.
 
     devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
-                      [--sky COLOR] [--mapgen NAME] [--compat NAMES] REF...
+                      [--sky COLOR] [--terrain] [--mapgen NAME]
+                      [--settle-timeout SEC] [--compat NAMES] REF...
+    devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N]
+                      [--sky COLOR] [--settle-timeout SEC]
+                      [--luanti-root DIR] [--tag-format FORMAT] --all
+
+--all photographs the release worlds that `release` already made in the Luanti
+user folder (--luanti-root, else $LUANTI_ROOT, else Luanti's own), as they are:
+nothing is built, no server is needed and the worlds are not changed. It then
+lists the tags that have no such world. Close those worlds first.
 
 For each REF it builds a showcase world as `release` does (frozen, diagonal
 layout) in a temporary folder, photographs it with a real client and removes
-the folder. It writes DIR/<release world name>.png and .log, and replaces files
-of those names. Needs a Luanti client, a server and Pillow, plus:
+the folder. The grid is fully lit. The world holds only the grid unless --terrain or --mapgen keeps the
+game's map generation. It writes DIR/<release world name>.png and .log, and replaces files
+of those names. Needs a Luanti client and Pillow (REFs also need a server), plus:
 
   Linux  Xvfb; the client runs on a virtual display. --size defaults to 2160.
   macOS  screencapture and pyobjc (Quartz, AppKit); the client opens a window
@@ -16,12 +26,15 @@ of those names. Needs a Luanti client, a server and Pillow, plus:
 
 See docs/SCREENSHOTS.md.
 
-Exit codes: 0 every ref OK, 1 a ref UNSETTLED or FAIL, 64 bad usage,
+Exit codes: 0 every picture OK, 1 one UNSETTLED, FAIL or SKIP (or --all found
+nothing), 64 bad usage,
 70 a tool is missing, 130 interrupted.
 """
 
+import contextlib
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -33,6 +46,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import devkit_compat  # noqa: E402
+import devkit_installs  # noqa: E402
 import devkit_profile  # noqa: E402
 import devkit_release  # noqa: E402
 import devkit_run as dr  # noqa: E402
@@ -40,8 +54,11 @@ import paths  # noqa: E402
 
 EXIT = dr.EXIT
 USAGE = ("devkit screenshot [--game-repo DIR] [--client BIN] [--out DIR] [--size N] "
-         "[--sky COLOR] [--mapgen NAME] [--compat NAMES] REF...")
-CLIENT_ENV = "LUANTI_CLIENT"
+         "[--sky COLOR] [--terrain] [--mapgen NAME] [--settle-timeout SEC] [--compat NAMES] "
+         "[--luanti-root DIR] [--tag-format FORMAT] (--all | REF...)")
+# They shape a build, and --all builds nothing.
+BUILD_OPTIONS = ("terrain", "mapgen", "compat")
+CLIENT_ENVS = ("LUANTI_CLIENT", "LUANTI_BIN")  # first one set wins
 DEFAULT_SIZE = 1600 if sys.platform == "darwin" else 2160
 # Run as a child only: capture.py needs Pillow.
 CAPTURE = os.path.join(HERE, "devtools", "screenshot", "capture.py")
@@ -195,8 +212,9 @@ def build_world(game_repo, ref, name, into, tools, args, tmp, log):
 
     try:
         line = devkit_release.build(game_repo, ref, into, server, flag, "0,0,0", dr.DEFAULT_TIMEOUT,
-                                    exec_fn=exec_fn, layout="diagonal", options=["freeze"],
-                                    mapgen=args.mapgen, name=name)
+                                    exec_fn=exec_fn, layout="diagonal",
+                                    options=["freeze", "light"] + ([] if args.terrain or args.mapgen else ["void"]),
+                                    mapgen=args.mapgen, name=name, tag_format=args.tag_format)
     except WrongGame:
         save_log()
         raise
@@ -209,51 +227,67 @@ def build_world(game_repo, ref, name, into, tools, args, tmp, log):
     return line if line.startswith("FAIL") else "FAIL " + line
 
 
-def shoot(game_repo, ref, name, profile, tools, args):
-    """Screenshot REF; return its report line without the ref."""
-    stem = os.path.join(args.out, profile.world_prefix + name)
+@contextlib.contextmanager
+def outputs(stem):
+    """Yield (png, log, tmp) for one picture; remove the temporary files after."""
     png, log = stem + ".png", stem + ".log"
     for path in (png, log, log + ".first"):  # nothing stale may survive a failure
         remove_file(path)
     tmp = os.path.abspath(tempfile.mkdtemp(prefix="devkit_screenshot."))
-    part = png + ".part"
     try:
+        yield png, log, tmp
+    finally:
+        with dr.deferred_signals():  # a second signal must not cut cleanup short
+            remove_file(png + ".part")
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+def photograph(world, games, png, log, tmp, tools, args, note=""):
+    """Capture WORLD, whose game is in GAMES, to PNG; return the report line."""
+    shot = os.path.join(tmp, "shot.png")
+    cmd = [sys.executable, CAPTURE, world, games, shot, "--client", tools["client"],
+           "--size", str(args.size), "--log", log,
+           "--set", "debug_log_level=info"]  # for check_game_path
+    if args.sky is not None:
+        cmd.append("--sky=" + args.sky)
+    if args.settle_timeout is not None:
+        cmd += ["--settle-timeout", str(args.settle_timeout)]
+    output = os.path.join(tmp, "capture.txt")
+    try:
+        status = run_capture(cmd, private_env(os.environ, tmp), output)
+        check_game_path(devkit_release.read_text(log), games)
+    except subprocess.TimeoutExpired:
+        return "FAIL capture took over %d s" % CAPTURE_LIMIT
+    except WrongGame as e:
+        return "FAIL %s" % e
+    if status not in (0, CAPTURE_UNSETTLED) or not os.path.isfile(shot):
+        seen = ", see " + log if os.path.isfile(log) else ""
+        return "FAIL %s%s" % (capture_reason(devkit_release.read_text(output)), seen)
+    part = png + ".part"
+    shutil.copyfile(shot, part)
+    os.replace(part, png)
+    if status == CAPTURE_UNSETTLED:
+        return "UNSETTLED %s saved, but still changing%s" % (png, note)
+    return "OK %s%s" % (png, note)
+
+
+def shoot(game_repo, ref, name, profile, tools, args):
+    """Build and screenshot REF; return its report line without the ref."""
+    with outputs(os.path.join(args.out, profile.world_prefix + name)) as (png, log, tmp):
         into = os.path.join(tmp, "install")
         for sub in ("games", "worlds"):
             os.makedirs(os.path.join(into, sub))
-        built = build_world(game_repo, ref, name, into, tools, args, tmp, log)
+        try:
+            built = build_world(game_repo, ref, name, into, tools, args, tmp, log)
+        except WrongGame as e:
+            return "FAIL %s" % e
         if not built.startswith("OK"):
             return built
-        games = os.path.join(into, "games")
-        shot = os.path.join(tmp, "shot.png")
-        cmd = [sys.executable, CAPTURE, os.path.join(into, "worlds", profile.world_prefix + name), games,
-               shot, "--client", tools["client"], "--size", str(args.size), "--log", log,
-               "--set", "debug_log_level=info"]  # for check_game_path
-        if args.sky is not None:
-            cmd.append("--sky=" + args.sky)
-        output = os.path.join(tmp, "capture.txt")
-        try:
-            status = run_capture(cmd, private_env(os.environ, tmp), output)
-        except subprocess.TimeoutExpired:
-            return "FAIL capture took over %d s" % CAPTURE_LIMIT
-        check_game_path(devkit_release.read_text(log), games)
-        if status not in (0, CAPTURE_UNSETTLED) or not os.path.isfile(shot):
-            seen = ", see " + log if os.path.isfile(log) else ""
-            return "FAIL %s%s" % (capture_reason(devkit_release.read_text(output)), seen)
-        shutil.copyfile(shot, part)
-        os.replace(part, png)
         # build()'s line carries the compat shims in use.
         compat = re.search(r" \(with compat: [^)]*\)", built)
-        note = compat.group(0) if compat else ""
-        if status == CAPTURE_UNSETTLED:
-            return "UNSETTLED %s saved, but still changing%s" % (png, note)
-        return "OK %s%s" % (png, note)
-    except WrongGame as e:
-        return "FAIL %s" % e
-    finally:
-        with dr.deferred_signals():  # a second signal must not cut cleanup short
-            remove_file(part)
-            shutil.rmtree(tmp, ignore_errors=True)
+        return photograph(os.path.join(into, "worlds", profile.world_prefix + name),
+                          os.path.join(into, "games"), png, log, tmp, tools, args,
+                          compat.group(0) if compat else "")
 
 
 def can_render(binary):
@@ -280,21 +314,34 @@ def mac_modules():
     return python_runs("from PIL import Image, ImageChops, ImageGrab; import Quartz, AppKit")
 
 
-def find_tools(client):
+def pick_client(flag):
+    """Return (client or None, what named it)."""
+    if flag:
+        return flag, "--client"
+    for name in CLIENT_ENVS:
+        if os.environ.get(name):
+            return os.environ[name], "$" + name
+    return None, None
+
+
+def find_tools(client, need_server=True):
     """Return ({client, server, server_flag}, [what is missing])."""
     missing, tools = [], {}
-    client = client or os.environ.get(CLIENT_ENV)
+    client, source = pick_client(client)
     found = shutil.which(os.path.expanduser(client)) if client else None
     if not client:
-        missing.append("no Luanti client: give --client or set $%s" % CLIENT_ENV)
+        missing.append("no Luanti client: give --client or set $%s or $%s" % CLIENT_ENVS)
     elif not found:
-        missing.append("Luanti client not found or not executable: %s" % client)
+        missing.append("Luanti client not found or not executable: %s (from %s)" % (client, source))
     elif not can_render(found):
-        missing.append("not a Luanti client that can render (a server build cannot): %s" % client)
+        missing.append("not a Luanti client that can render (a server build cannot): %s (from %s)"
+                       % (client, source))
     else:
         tools["client"] = os.path.abspath(found)
-    server = devkit_release.find_server()
-    if server:
+    server = devkit_release.find_server() if need_server else None
+    if not need_server:
+        pass
+    elif server:
         tools["server"] = os.path.abspath(server)
         try:
             tools["server_flag"] = devkit_release.server_flag(tools["server"])
@@ -308,7 +355,8 @@ def find_tools(client):
         missing.append("%s is not on PATH" % program)
     if mac:
         if not mac_modules():
-            missing.append("%s cannot import PIL, Quartz and AppKit" % sys.executable)
+            missing.append("%s cannot import PIL, Quartz and AppKit; activate the venv "
+                           "that has them (docs/SCREENSHOTS.md)" % sys.executable)
     elif not pillow_grabs():
         missing.append("%s cannot import Pillow with X support" % sys.executable)
     return tools, missing
@@ -316,12 +364,17 @@ def find_tools(client):
 
 def build_parser():
     ap = dr._Parser(prog="devkit screenshot", usage=USAGE, description=__doc__.split("\n")[0])
-    ap.add_argument("--client", metavar="BIN", help="Luanti client or AppRun that can render (default $%s)" % CLIENT_ENV)
+    ap.add_argument("--client", metavar="BIN", help="Luanti client or AppRun that can render (default $%s, else $%s)" % CLIENT_ENVS)
     ap.add_argument("--out", metavar="DIR", help="folder for the .png and .log files (default: current directory)")
     ap.add_argument("--size", type=int, default=DEFAULT_SIZE, metavar="N", help="width and height in pixels (default: 2160 on Linux, 1600 on macOS)")
     ap.add_argument("--sky", metavar="COLOR", help="plain background (default #808080); \"\" keeps the game's sky")
-    ap.add_argument("--mapgen", metavar="NAME", help="world mapgen, such as v7 (default singlenode, if the game allows it)")
+    ap.add_argument("--terrain", action="store_true", help="keep what the game generates (default: only the grid)")
+    ap.add_argument("--mapgen", metavar="NAME", help="world mapgen, such as v7; implies --terrain")
+    ap.add_argument("--settle-timeout", type=int, metavar="SEC", help="longest wait for an unchanging picture (default 90)")
     ap.add_argument("--compat", metavar="NAMES", help="shims for old releases: %s (default $DEVKIT_COMPAT)" % ", ".join(devkit_compat.available()))
+    ap.add_argument("--all", action="store_true", help="every release world `release` made; lists the tags without one")
+    devkit_release.add_root_argument(ap, "with --all: Luanti user folder that holds them (default $%s, else Luanti's own)" % paths.LUANTI_ENV)
+    ap.add_argument("--tag-format", metavar="FORMAT", help="as given to release")
     ap.add_argument("refs", metavar="REF", nargs="*", help="tags, branches or commits")
     ap.add_argument_group("game selection", paths.GAME_REPO_NOTE)
     ap.add_argument_group("server", paths.SERVER_NOTE)
@@ -331,23 +384,127 @@ def build_parser():
 def parse_args(argv):
     """Return the validated namespace; raise UsageError."""
     args = build_parser().parse_args(list(argv))
-    if not args.refs:
-        raise dr.UsageError("missing REF")
+    if args.all and args.refs:
+        raise dr.UsageError("give REFs or --all, not both")
+    if not (args.all or args.refs):
+        raise dr.UsageError("missing REF (or --all)")
+    if args.all:
+        given = ["--" + o for o in BUILD_OPTIONS if getattr(args, o) not in (None, False)]
+        if given:
+            raise dr.UsageError("--all builds nothing; drop %s" % ", ".join(given))
+        args.into = devkit_release.resolve_into(args.into)
+    elif args.into is not None:
+        raise dr.UsageError("--luanti-root goes with --all")
+    if args.tag_format:
+        try:
+            devkit_profile.releases.format_regex(args.tag_format)
+        except ValueError as e:
+            raise dr.UsageError(str(e))
     for ref in args.refs:
         if not dr.REF_RE.match(ref):
             raise dr.UsageError("bad ref: %s" % ref)
     if args.size < 1:
         raise dr.UsageError("--size must be a positive number")
+    if args.settle_timeout is not None and args.settle_timeout < 0:
+        raise dr.UsageError("--settle-timeout cannot be negative")
     if args.out == "":
         raise dr.UsageError("--out needs a directory")
     args.out = os.path.abspath(os.path.expanduser(args.out or "."))
     if args.mapgen and not re.match(r"^[a-z0-9_]+\Z", args.mapgen):
         raise dr.UsageError("bad --mapgen: %s" % args.mapgen)
-    try:
-        devkit_compat.parse(os.environ.get(devkit_compat.ENV) if args.compat is None else args.compat)
-    except ValueError as e:
-        raise dr.UsageError(str(e))
+    if not args.all:
+        try:
+            devkit_compat.parse(os.environ.get(devkit_compat.ENV) if args.compat is None else args.compat)
+        except ValueError as e:
+            raise dr.UsageError(str(e))
     return args
+
+
+def release_installs(into, profile):
+    """Sort the release installs in INTO.
+
+    Return (names with a world to photograph, {name: why not}, names with a game only).
+    """
+    def ours(name):
+        game = devkit_release.install_paths(into, name, profile)[0]
+        source = devkit_profile.conf_value(devkit_release.read_text(os.path.join(game, "game.conf")),
+                                           devkit_profile.SOURCE_KEY)
+        # Another game's prefix may start with this one.
+        return devkit_release.is_release_game(game, name, profile) and source in ("", profile.name)
+
+    ready, broken, game_only = [], {}, []
+    for name in devkit_installs.showcase_worlds(into, profile):
+        world = devkit_release.install_paths(into, name, profile)[1]
+        if not devkit_release.is_release_world(world, name, profile):
+            continue  # a world the user copied or renamed
+        if not ours(name):
+            broken[name] = "no release game for this world"
+        elif not os.path.isfile(os.path.join(world, "node_grid_positions.txt")):
+            broken[name] = "no node grid in this world"
+        else:
+            ready.append(name)
+    for name in devkit_release.installed_suffixes(into, profile):
+        world = devkit_release.install_paths(into, name, profile)[1]
+        if not os.path.lexists(world) and ours(name):
+            game_only.append(name)
+
+    def order(name):
+        found = devkit_profile.SUFFIX_RE.match(name)
+        numbers = [int(n) for n in found.group(1).split(".")] if found else []
+        return (not found, numbers, name)
+
+    return sorted(ready, key=order), broken, game_only
+
+
+def left_out(game_repo, into, profile, ready, broken, game_only):
+    """The lines naming the tags that --all did not photograph, and what to do."""
+    rc, listed = dr.git(game_repo, "tag", "--sort=v:refname")
+    tags = listed.split() if rc == 0 else []
+    absent, unbuilt, skipped = [], [], []
+    for tag in tags:
+        def has(names):
+            return devkit_profile.matching_names(tag, names, profile, tags)
+        if has(ready):
+            continue
+        (skipped if has(broken) else unbuilt if has(game_only) else absent).append(tag)
+    if not (absent or unbuilt or skipped):
+        return []
+    lines = ["tags not included (%d of %d):" % (len(absent + unbuilt + skipped), len(tags))]
+    where = "--game-repo %s --luanti-root %s" % (shlex.quote(game_repo), shlex.quote(into))
+    if absent:
+        lines += ["  not installed: " + " ".join(absent),
+                  "    add them: devkit release %s --all" % where]
+    if unbuilt:
+        lines += ["  game only, no world: " + " ".join(unbuilt),
+                  "    `devkit remove` them, then `devkit release` them"]
+    if skipped:
+        lines.append("  skipped, see SKIP above: " + " ".join(skipped))
+    return lines
+
+
+def run_all(game_repo, profile, tools, args):
+    """Photograph every release world in args.into; return the exit code."""
+    into = args.into
+    ready, broken, game_only = release_installs(into, profile)
+    for name, why in sorted(broken.items()):
+        print("%s: SKIP %s" % (name, why), flush=True)
+    bad = bool(broken)
+    games = os.path.join(into, "games")
+    for name in ready:
+        world = devkit_release.install_paths(into, name, profile)[1]
+        try:
+            with outputs(os.path.join(args.out, profile.world_prefix + name)) as (png, log, tmp):
+                line = photograph(world, games, png, log, tmp, tools, args)
+        except (OSError, subprocess.CalledProcessError) as e:
+            line = "FAIL %s" % e
+        print("%s: %s" % (name, line), flush=True)
+        bad = bad or not line.startswith("OK")
+    if not ready:
+        print("devkit screenshot: no release worlds to photograph in %s" % into, file=sys.stderr)
+        bad = True
+    for line in left_out(game_repo, into, profile, ready, broken, game_only):
+        print(line)
+    return EXIT["unsupported"] if bad else EXIT["ok"]
 
 
 def run(game_repo, args):
@@ -360,8 +517,15 @@ def run(game_repo, args):
     for ref in refs:  # fail before any build
         if dr.git(game_repo, "rev-parse", "--verify", "--quiet", ref + "^{commit}")[0]:
             raise dr.UsageError(dr.unknown_ref_text(ref))
-    profile = devkit_release.load_profile(game_repo)
-    tools, missing = find_tools(args.client)
+    profile = devkit_release.load_profile(game_repo, args.tag_format)
+    if args.all:
+        if not args.into:  # reading only, so Luanti's own folder is safe to try
+            args.into = paths.luanti_root()
+            print("devkit screenshot: looking in %s (change with --luanti-root or $%s)"
+                  % (args.into, paths.LUANTI_ENV), file=sys.stderr, flush=True)
+        if not os.path.isdir(args.into):
+            raise dr.UsageError("no such folder: %s" % shlex.quote(args.into))
+    tools, missing = find_tools(args.client, need_server=not args.all)
     if missing:
         for text in missing:
             print("devkit screenshot: %s" % text, file=sys.stderr)
@@ -370,6 +534,8 @@ def run(game_repo, args):
         os.makedirs(args.out, exist_ok=True)
     except OSError as e:
         raise dr.UsageError("cannot create --out: %s" % e)
+    if args.all:
+        return run_all(game_repo, profile, tools, args)
 
     # Pad as `release` does: over every tag and every named ref.
     rc, listed = dr.git(game_repo, "tag")
