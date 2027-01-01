@@ -6,14 +6,15 @@
 -- Player-accessible rule (field "player_accessible"):
 --   1. The item has a non-empty description (escape sequences stripped), and
 --   2. it is not in group not_in_creative_inventory, unless it is the output of
---      a core craft, or the adapter's `dump_extra` unlocks it.
+--      a core craft or of a unified_inventory.register_craft recipe, or the
+--      adapter's `dump_extra` unlocks it.
 --
 -- Adapter fields read here (all optional): `version`, `is_dev`, and
 -- `dump_extra(dump, lib)`, called last to add game facts through `lib.unlock`,
 -- `lib.add_recipes`, `lib.craft_summaries` and `lib.collect_entities`.
 -- Option `extras`: more `{ dump_extra = fn }` tables, run after the adapter's,
 -- so another tool can add its own sections without replacing the adapter.
--- A built-in section runs after the adapter's and before the extras (see below).
+-- Built-in sections run after the adapter's and before the extras (see below).
 -- Option `devkit = true` (injected harness only): a failing `dump_extra` is
 -- recorded in `dump.meta.dump_extra_error` instead of aborting the build.
 
@@ -259,7 +260,52 @@ local VISUAL_FIELDS = {
     "mesh",
     "paramtype",
     "paramtype2",
+    "overlay_tiles",
+    "special_tiles",
+    "node_box",
+    "selection_box",
+    "drop",
+    "light_source",
 }
+
+---Sorted names of the functions a def holds itself; engine defaults are inherited,
+---so they are not listed.
+---@param def table
+---@return string[]
+local function callback_names(def)
+    local names = {}
+    for k, v in pairs(def) do
+        if type(v) == "function" then names[#names + 1] = tostring(k) end
+    end
+    table.sort(names)
+    return M.array(names)
+end
+
+local function same(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+    for k, v in pairs(a) do
+        if not same(v, b[k]) then return false end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then return false end
+    end
+    return true
+end
+
+local REGULAR_BOX = { type = "regular" }
+
+---Drop engine-default values of the schema 3 fields (docs/migration/DUMPS.md).
+---@param entry table
+---@param is_node boolean
+local function omit_defaults(entry, is_node)
+    if entry.light_source == 0 then entry.light_source = nil end
+    if is_node then
+        -- The engine copies node_box into an unset selection_box of a nodebox.
+        local fallback = entry.drawtype == "nodebox" and entry.node_box or REGULAR_BOX
+        if same(entry.selection_box, fallback) then entry.selection_box = nil end
+    end
+    if same(entry.node_box, REGULAR_BOX) then entry.node_box = nil end
+end
 
 local function collect_items(unlocked)
     local result = { nodes = {}, craftitems = {}, tools = {}, other_items = {} }
@@ -279,6 +325,8 @@ local function collect_items(unlocked)
         for _, key in ipairs(VISUAL_FIELDS) do
             entry[key] = plain(def[key])
         end
+        entry.callbacks = callback_names(def)
+        omit_defaults(entry, def.type == "node")
         category[name] = entry
     end
     return result
@@ -323,13 +371,8 @@ end
 local function collect_entities(registry, with_props)
     local result = {}
     for name, def in pairs(registry or {}) do
-        local callbacks = {}
-        for k, v in pairs(def) do
-            if type(v) == "function" then callbacks[#callbacks + 1] = k end
-        end
-        table.sort(callbacks)
         local entry = {
-            callbacks = M.array(callbacks),
+            callbacks = callback_names(def),
             modname = M.modname_of(name, def),
             visual = type(def.initial_properties) == "table" and def.initial_properties.visual or def.visual,
         }
@@ -420,11 +463,40 @@ function M.unlock(dump, names)
     end
 end
 
+-- Per dump, the signatures of the recipes already added to it.
+local added = setmetatable({}, { __mode = "k" })
+
+---Signature that ignores ingredient order, output counts and aliases.
+---@param kind string
+---@param items string[]
+---@param outputs string[]
+---@return string
+local function recipe_key(kind, items, outputs)
+    local function part(str, with_count)
+        local name, count = str:match("^(%S*)%s*(%d*)")
+        name = core.registered_aliases[name] or name
+        return with_count and name .. " " .. (count == "" and "1" or count) or name
+    end
+    local ins, outs = {}, {}
+    for _, str in ipairs(items) do
+        if str ~= "" then ins[#ins + 1] = part(str, true) end
+    end
+    for _, str in ipairs(outputs) do
+        outs[#outs + 1] = part(str)
+    end
+    table.sort(ins)
+    table.sort(outs)
+    local canonical = kind:gsub("^%a+:", ""):gsub("^shapeless$", "normal")
+    return canonical .. "|" .. table.concat(ins, ",") .. "|" .. table.concat(outs, ",")
+end
+
 ---Add recipes to the made_by / used_in lists of the dumped items, keeping them sorted.
 ---@param dump table
 ---@param recipes table[] `{ kind, items, output }`, itemstrings or ItemStacks
 function M.add_recipes(dump, recipes)
     local made, used = {}, {}
+    local known = added[dump] or {}
+    added[dump] = known
     local function add(map, name, str)
         local list = map[name]
         if not list then
@@ -440,6 +512,7 @@ function M.add_recipes(dump, recipes)
             items[#items + 1] = stack_string(entry)
         end
         local outputs = output_strings(recipe.output)
+        known[recipe_key(recipe.kind, items, outputs)] = true
         local str = recipe.kind .. ": " .. table.concat(items, " + ") .. " -> " .. table.concat(outputs, " + ")
         for _, out in ipairs(outputs) do
             add(made, ItemStack(out):get_name(), str)
@@ -485,6 +558,49 @@ local function core_recipes()
         end
     end
     return out
+end
+
+---Recipes that only the inventory mod's register_craft knows, as `ui:<type>`.
+---Skips what `dump` already has: it imports core crafts and gets machine crafts.
+---@param dump table
+local function add_ui_recipes(dump)
+    local ui = rawget(_G, "unified_inventory")
+    local by_output = type(ui) == "table" and type(ui.crafts_for) == "table" and ui.crafts_for.recipe
+    if type(by_output) ~= "table" then return end
+    local known, visited, unique = added[dump] or {}, {}, {}
+    local recipes, unlocked = {}, {}
+    for _, list in pairs(by_output) do
+        for _, craft in ipairs(list) do
+            if not visited[craft] then
+                visited[craft] = true
+                local source = type(craft.items) == "string" and { craft.items } or craft.items
+                local slots = {}
+                for slot in pairs(type(source) == "table" and source or {}) do
+                    slots[#slots + 1] = slot
+                end
+                table.sort(slots) -- shaped recipes have gaps
+                local items = {}
+                for _, slot in ipairs(slots) do
+                    local str = stack_string(source[slot])
+                    if str ~= "" then items[#items + 1] = str end
+                end
+                local outputs = output_strings(craft.output)
+                local kind = "ui:" .. tostring(craft.type)
+                if items[1] and outputs[1] and not known[recipe_key(kind, items, outputs)] then
+                    local str = kind .. "|" .. table.concat(items, "+") .. "|" .. table.concat(outputs, "+")
+                    if not unique[str] then
+                        unique[str] = true
+                        recipes[#recipes + 1] = { kind = kind, items = items, output = outputs }
+                        for _, out in ipairs(outputs) do
+                            unlocked[out:match("^%S+")] = true
+                        end
+                    end
+                end
+            end
+        end
+    end
+    M.add_recipes(dump, recipes)
+    M.unlock(dump, unlocked)
 end
 
 M.collect_entities = collect_entities
@@ -554,7 +670,7 @@ function M.build(label, commit)
         game_version = fact("version"),
         is_version_dev = fact("is_dev") == true,
         engine = core.get_version().string,
-        schema = 2, -- 2: visual fields + made_by/used_in
+        schema = 3, -- 2: visual fields, made_by/used_in. 3: see docs/migration/DUMPS.md
         mods = M.array(M.sorted_strings(core.get_modnames())),
     }
     local errors = {}
@@ -565,6 +681,7 @@ function M.build(label, commit)
         if not ok then errors[#errors + 1] = tostring(err) end
     end
     run_extra(adapter)
+    run_extra({ dump_extra = add_ui_recipes }) -- after the adapter: it adds only what is new
     run_extra(builtin)
     for _, extra in ipairs(extras) do
         run_extra(extra)

@@ -11,8 +11,9 @@ without a dump are named and not searched.
 
 ## What Counts
 
-- Art is every image and mesh that a release's `tiles`, `inventory_image`,
-  `wield_image`, `mesh` or entity textures name, found in that release's tree.
+- Art is every image and mesh that a release's `tiles`, `overlay_tiles`,
+  `special_tiles`, `inventory_image`, `wield_image`, `mesh` or entity textures
+  name, found in that release's tree.
   The registering mod's file wins over another mod's file of the same name.
 - Images compare by decoded RGBA pixels, ignoring the colour of fully
   transparent pixels; meshes compare by bytes. Art is lost when no file under
@@ -57,7 +58,7 @@ same folder replaces these files.
 
 ## Not Covered
 
-Art named only by fields that dumps lack (`overlay_tiles`, `special_tiles`), or
-by particles, HUDs, formspecs and sounds, is not searched. Art inside submodules
-is not searched; the command names them. Engine textures such as `blank.png` are
+Art named only by particles, HUDs, formspecs and sounds is not searched, nor is
+`overlay_tiles` or `special_tiles` art of a release with a schema 2 dump (dump it
+again). Art inside submodules is not searched; the command names them. Engine textures such as `blank.png` are
 in no tree and are listed as a warning.

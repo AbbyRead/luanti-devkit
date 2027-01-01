@@ -71,6 +71,18 @@ class MultiTest(unittest.TestCase):
         self.put(dump("2.1", stay + ["m:only_mid", "m:viaalias"], entities=["m:ent_mid"]))
         self.put(dump("3", stay + ["m:back"], aliases={"m:viaalias": "m:stay"}))
 
+    def test_schema_3_fields_are_not_changes_against_schema_2(self):
+        old = dump("1", ["m:a"])
+        new = dump("2", ["m:a"])
+        new["meta"]["schema"] = 3
+        new["nodes"]["m:a"].update(light_source=14, drop="m:a", callbacks=["on_use"], node_box={"type": "fixed"},
+                                   made_by=["ui:punching: m:a -> m:a 2"])
+        for pair in ((old, new), (new, old)):
+            files = [self.put(d, "registry_%d.json" % i) for i, d in enumerate(pair)]
+            code, out = self.run_diff(*files, "--keep-order")
+            self.assertEqual(code, 0, out)
+            self.assertNotIn("m:a", out)
+
     # ---------------------------------------------------------------- planning
 
     def test_order_by_label_and_pairs(self):

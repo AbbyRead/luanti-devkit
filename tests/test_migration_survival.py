@@ -229,6 +229,24 @@ class Game(unittest.TestCase):
     def test_renamed(self):
         self.check_status("renamed", old_name="alias to `g:new_name`", recolored="g:recolored_new")
 
+    def test_absent_light_is_unknown_before_schema_3(self):
+        old = {"kind": "node", "drawtype": "normal", "light_source": 14}
+        new = {"kind": "node", "drawtype": "normal"}
+        cfg = survival.Config({})
+        self.assertEqual(survival.lost_in(old, new, cfg, (3, 2)), ([], ["light"]))
+        self.assertEqual(survival.lost_in(new, old, cfg, (2, 3)), ([], ["light"]))
+        # Schema 3 leaves out 0.
+        self.assertEqual(survival.lost_in(old, new, cfg, (3, 3)), (["light 14 -> 0"], []))
+
+    def test_absent_callbacks_and_drawtype_are_unknown(self):
+        cfg = survival.Config({})
+        old = {"kind": "entity", "callbacks": ["on_punch"]}
+        self.assertEqual(survival.lost_in(old, {"kind": "entity"}, cfg), ([], []))
+        node = {"kind": "node", "drawtype": "nodebox"}
+        self.assertEqual(survival.lost_in(node, {"kind": "node"}, cfg)[0], [])
+        # Item callbacks are recorded, not judged.
+        self.assertEqual(survival.lost_in(dict(node, callbacks=["on_use"]), dict(node, callbacks=[]), cfg)[0], [])
+
     def test_changed(self):
         self.check_status("changed", dull="groups attached", square="drawtype normal -> nodebox",
                           lamp="light 14 -> 0", talker="entity callbacks on_punch")

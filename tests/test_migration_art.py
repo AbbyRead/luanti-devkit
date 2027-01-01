@@ -64,6 +64,11 @@ class NamesTest(unittest.TestCase):
         hidden = {name: flag for _, _, name, flag in art.dump_uses(dump)}
         self.assertEqual(hidden, {"l.png": False, "m.png": False, "n.png": False, "s.png": True, "e.png": True})
 
+    def test_overlay_and_special_tiles_count_as_uses(self):
+        entry = item(overlay_tiles=[{"name": "o.png"}], special_tiles=["s.png"])
+        self.assertEqual([found for _, _, found, _ in art.dump_uses({"nodes": {"a:n": entry}})],
+                         ["o.png", "s.png"])
+
     def test_registered(self):
         self.assertIn("art", migration.COMMANDS)
 

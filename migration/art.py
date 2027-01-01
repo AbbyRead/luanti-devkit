@@ -1,7 +1,7 @@
 """Find art that a release used and HEAD no longer has: `devkit migration art`.
 
-Reads the dumps of the release tags and registry_HEAD.json. Each tile,
-inventory_image, wield_image, mesh and entity texture a release registered is
+Reads the dumps of the release tags and registry_HEAD.json. Each tile, overlay
+and special tile, inventory_image, wield_image, mesh and entity texture a release registered is
 looked up in that release's tree, in the registering mod first. Images compare
 by decoded RGBA pixels (fully transparent pixels count as equal), meshes by
 bytes. A file is lost when no file under <mods_dir> in HEAD is equal to it, so
@@ -58,7 +58,7 @@ FILE_RE = re.compile(r"[A-Za-z0-9_.-]+\.(?:%s)(?![A-Za-z0-9_-])" % "|".join(IMAG
 INLINE_RE = re.compile(r"\[png:[A-Za-z0-9+/=]*")
 ITEM_SECTIONS = ("nodes", "craftitems", "tools", "other_items")
 ENTITY_SECTIONS = ("entities", "pipeworks_entities")
-FIELDS = ("tiles", "inventory_image", "wield_image", "mesh")
+FIELDS = ("tiles", "overlay_tiles", "special_tiles", "inventory_image", "wield_image", "mesh")
 COLUMNS = ("mod", "file", "kind", "hidden", "first_release", "last_release", "releases", "users",
            "current_file", "head_files", "same_art_as", "zip_path", "restore")
 ZIP_NAME, CSV_NAME, SHEETS = "old_art.zip", "MANIFEST.csv", "sheets"

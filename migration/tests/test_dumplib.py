@@ -195,6 +195,15 @@ class LoadTest(unittest.TestCase):
         self.assertTrue(err.getvalue().startswith("dumplib: "))
 
 
+class FieldTest(unittest.TestCase):
+    def test_an_absent_key_is_unknown_before_schema_3(self):
+        for schema in (None, 1, 2):
+            self.assertEqual(dumplib.field({}, "light_source", schema), (False, None))
+        self.assertEqual(dumplib.field({}, "light_source", 3), (True, 0))
+        self.assertEqual(dumplib.field({"light_source": 5}, "light_source", 2), (True, 5))
+        self.assertEqual(dumplib.field({}, "drop", 3), (False, None))
+
+
 class NormalizeTest(unittest.TestCase):
     LINE = '    "%s": {"description":"X\\nStores %s\\nY"},'
 

@@ -62,8 +62,9 @@ def main():
         "`history_coverage.py` from the files in `dumps/`."
     )
     out += ["", "Per name (nodes, craftitems, tools): description, groups, modname, stack_max, drawtype, tiles,"]
-    out.append("inventory_image, wield_image, mesh, paramtype, paramtype2, `made_by` and `used_in` (core and")
-    out.append("machine crafts, recycle types included). Entities: visual props. Plus aliases, LBMs, ABMs, crafts.")
+    out.append("inventory_image, wield_image, mesh, paramtype, paramtype2, `made_by` and `used_in` (core,")
+    out.append("machine and inventory-guide recipes). Schema 3 dumps add overlay_tiles, special_tiles, node_box,")
+    out.append("selection_box, drop, light_source and callbacks. Entities: visual props. Plus aliases, LBMs, ABMs, crafts.")
     out += ["", "Names = nodes + craftitems + tools + entities. %d of %d dumps ok." % (ok, len(rows)), ""]
     out.append("| Tag | Status | Names | Reason |")
     out.append("| --- | --- | --- | --- |")

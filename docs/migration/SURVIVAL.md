@@ -69,7 +69,9 @@ The report lists those that apply to its own run. In general:
   or marker says otherwise.
 - Art, sounds and behavior are not compared. `renamed` means the dumped fields
   above were kept.
-- `light_source` is compared only if the dumps record it.
+- `light_source` is compared only if both dumps record it: a
+  [schema 3](DUMPS.md#schema-3) dump, or a value in a hand-made one. Item
+  callbacks are not compared.
 
 ## Config
 

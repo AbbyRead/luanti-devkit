@@ -116,6 +116,7 @@ describe("dump.lua with the game adapter", function()
             core.registered_items["m:o"] = { type = "other", description = "" }
             local d = M.build("x")
             assert.same({
+                callbacks = {},
                 description = "Red",
                 groups = { cracky = 1 },
                 modname = "mm",

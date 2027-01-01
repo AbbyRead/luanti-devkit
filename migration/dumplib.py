@@ -65,6 +65,22 @@ def normalize_text(text):
     return "\n".join(out)
 
 
+# Schema 3 leaves these out when they hold the engine default.
+OMITTED_DEFAULTS = {"light_source": 0}
+
+
+def field(entry, key, schema):
+    """(known, value) of KEY in a dumped definition of a dump of SCHEMA.
+
+    A key that an older dump lacks is unknown, not a default.
+    """
+    if key in entry:
+        return True, entry[key]
+    if key in OMITTED_DEFAULTS and (schema or 0) >= 3:
+        return True, OMITTED_DEFAULTS[key]
+    return False, None
+
+
 def is_head(label):
     return isinstance(label, str) and label.upper() == "HEAD"
 

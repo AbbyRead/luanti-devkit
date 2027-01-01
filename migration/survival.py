@@ -28,6 +28,7 @@ from collections import Counter, defaultdict
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import dumplib  # noqa: E402
 import history_names  # noqa: E402
 import manifest  # noqa: E402
 import devroot  # noqa: F401,E402
@@ -177,6 +178,7 @@ class Release:
         except (OSError, ValueError) as err:
             fail("%s: %s" % (snap.path, err))
         self.full = snap.full
+        self.schema = (raw.get("meta") or {}).get("schema")
         self.aliases = raw.get("aliases", {})
         self.crafts = bool(raw.get("crafts"))  # machine crafts are in the dump
         self.items, self.entities = {}, {}
@@ -391,26 +393,33 @@ def analyse(rel, matching, cfg):
 # ---------------------------------------------------------------- status
 
 
-def lost_in(old, new, cfg):
-    """What NEW's definition lacks compared with OLD's; (list, unchecked list)."""
+def lost_in(old, new, cfg, schemas=(None, None)):
+    """What NEW's definition lacks compared with OLD's; (list, unchecked list).
+
+    SCHEMAS are the dump schemas of OLD and NEW. A field a dump lacks is unknown.
+    """
     lost, unchecked = [], []
     groups = sorted(g for g, v in old.get("groups", {}).items()
                     if v and g not in cfg.ignore_groups and not new.get("groups", {}).get(g))
     if groups:
         lost.append("groups " + ", ".join(groups))
     if old.get("kind") == "node":
-        before = old.get("drawtype", "normal")
-        after = new.get("drawtype", "normal") if new.get("kind") == "node" else "not a node"
-        if before != after:
+        before, after = old.get("drawtype"), new.get("drawtype")
+        if new.get("kind") != "node":
+            lost.append("drawtype %s -> not a node" % (before or "unknown"))
+        elif before and after and before != after:
             lost.append("drawtype %s -> %s" % (before, after))
-        if "light_source" in old or "light_source" in new:
-            if old.get("light_source", 0) > new.get("light_source", 0):
-                lost.append("light %s -> %s" % (old.get("light_source", 0), new.get("light_source", 0)))
+        (had, before), (has, after) = (dumplib.field(e, "light_source", s) for e, s in zip((old, new), schemas))
+        if had and has:
+            if before > after:
+                lost.append("light %s -> %s" % (before, after))
         else:
             unchecked.append("light")
-    callbacks = sorted(set(old.get("callbacks", ())) - set(new.get("callbacks", ())))
-    if callbacks:
-        lost.append("entity callbacks " + ", ".join(callbacks))
+    # Items list callbacks from schema 3 on; only an entity's are judged.
+    if old.get("kind") == "entity" and "callbacks" in old and "callbacks" in new:
+        callbacks = sorted(set(old["callbacks"]) - set(new["callbacks"]))
+        if callbacks:
+            lost.append("entity callbacks " + ", ".join(callbacks))
     return lost, unchecked
 
 
@@ -528,7 +537,7 @@ class Report:
             if new is None:
                 lost.append("no %s in the target" % ("entity" if table == "entities" else "item"))
                 continue
-            a, b = lost_in(old, new, self.cfg)
+            a, b = lost_in(old, new, self.cfg, (release.schema, head.schema))
             lost += a
             unchecked += b
         tail = " (against %s)" % release.label
@@ -592,7 +601,7 @@ def limits(report):
         "Dumps hold no drops or mapgen: those, and recipes the dumps miss, are read from Lua source. Computed names give `unknown`.",
         "Names placed or registered by means this reader does not know can show as `hidden`.",
     ]
-    if not any("light_source" in e for r in report.releases for e in r.items.values()):
+    if not any((r.schema or 0) >= 3 or any("light_source" in e for e in r.items.values()) for r in report.releases):
         notes.append("No dump records `light_source`, so a lost light is not detected.")
     blind = [r.label for r in report.releases if r.files is None]
     if blind:
