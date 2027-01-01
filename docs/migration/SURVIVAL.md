@@ -53,6 +53,9 @@ from a creative-only block is `creative`.
 
 Recipes come from the dump's `made_by` (core and machine crafts) and from source
 (`unified_inventory.register_craft`, and machine recipes a dump lacks). The
+`ui:` entries of a [schema 3](DUMPS.md#schema-3) dump count only when HEAD's dump
+is schema 3 too. Its `ui:digging*` and `ui:mapgen_*` entries never count: drops
+and mapgen are read from source, which knows who owns them. The
 dumps' `player_accessible` is not used: it does not prove a survival route.
 
 ## Limits

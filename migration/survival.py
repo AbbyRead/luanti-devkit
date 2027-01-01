@@ -232,7 +232,18 @@ def matcher(cache, names):
     return matching
 
 
-def analyse(rel, matching, cfg):
+# Guide entries made from drops and mapgen. The source reader finds those itself, with their owners.
+GUIDE_WORLD_RECIPES = ("ui:digging", "ui:mapgen_")
+
+
+def dumped_route(recipe, guide):
+    """Whether a made_by line supplies its output; GUIDE says HEAD's dump lists `ui:` recipes."""
+    if not recipe.startswith("ui:"):
+        return True
+    return guide and not recipe.startswith(GUIDE_WORLD_RECIPES)
+
+
+def analyse(rel, matching, cfg, guide):
     """(held, seen, recipes, maybe_recipe).
 
     held and seen map (namespace, name) to (level, evidence); entities are never
@@ -243,8 +254,9 @@ def analyse(rel, matching, cfg):
     recipes, maybe_recipe = {}, set()
     dropping, placed_by_mapgen = set(), defaultdict(list)
     for name, e in rel.items.items():
-        if e.get("made_by"):
-            recipes[name] = "recipe in dump: " + e["made_by"][0]
+        made = [r for r in e.get("made_by") or () if dumped_route(r, guide)]
+        if made:
+            recipes[name] = "recipe in dump: " + made[0]
             literal[("held", "item", name)].append((None, recipes[name]))
     for old, new in rel.aliases.items():
         if old.startswith("mapgen_"):
@@ -443,7 +455,8 @@ class Report:
         names = sorted({n for r in self.releases for n in list(r.items) + list(r.entities)})
         self.alias_only = len({k[1] for k, r in records.items() if not r.reg} - set(names))
         matching = matcher({}, names)
-        self.results = [analyse(r, matching, cfg) for r in self.releases]
+        guide = (self.releases[-1].schema or 0) >= 3  # else their absence from HEAD means nothing
+        self.results = [analyse(r, matching, cfg, guide) for r in self.releases]
         self.rows = [self.row(n) for n in names]
 
     # ------------------------------------------------------------ reach
@@ -598,7 +611,7 @@ def span_text(labels, row, column):
 def limits(report):
     notes = [
         "`survival` means a recipe, drop, mapgen or code site exists. Recipe inputs, call paths and conditions are not followed.",
-        "Dumps hold no drops or mapgen: those, and recipes the dumps miss, are read from Lua source. Computed names give `unknown`.",
+        "Drops, mapgen and recipes the dumps miss are read from Lua source. Computed names give `unknown`.",
         "Names placed or registered by means this reader does not know can show as `hidden`.",
     ]
     if not any((r.schema or 0) >= 3 or any("light_source" in e for e in r.items.values()) for r in report.releases):

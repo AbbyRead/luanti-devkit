@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -347,6 +348,29 @@ class Game(unittest.TestCase):
         rc, _, err = call(["--game-repo", self.repo, "--dumps", os.path.join(self.tmp, "none")])
         self.assertEqual(rc, 2)
         self.assertIn("dump directory not found", err)
+
+
+class GuideRecipeTest(unittest.TestCase):
+    """Which of a dump's `ui:` recipes are a route to an item."""
+
+    MADE = {
+        "g:dug": "ui:digging: g:ore -> g:dug",
+        "g:chance": "ui:digging_chance: g:ore -> g:chance",
+        "g:ore_gen": "ui:mapgen_ore: air -> g:ore_gen",
+        "g:punched": "ui:punching: g:ore -> g:punched",
+    }
+
+    def routes(self, guide):
+        rel = types.SimpleNamespace(items={n: {"made_by": [r]} for n, r in self.MADE.items()},
+                                    entities={}, aliases={}, files=[], full=True, listed=lambda e: False)
+        cfg = types.SimpleNamespace(suffixes=(), derived=())
+        return sorted(survival.analyse(rel, lambda rx: [], cfg, guide)[2])
+
+    def test_drop_and_mapgen_entries_are_left_to_the_source_reader(self):
+        self.assertEqual(self.routes(True), ["g:punched"])
+
+    def test_none_count_when_head_cannot_list_them(self):
+        self.assertEqual(self.routes(False), [])
 
 
 class SupplyTest(unittest.TestCase):

@@ -46,7 +46,8 @@ Recipes that only `unified_inventory.register_craft` knows are listed as
 Core crafts that the guide imports and machine crafts from the adapter are not
 repeated. Their outputs count as `player_accessible`. That includes the guide's
 own entries, such as `ui:digging` from a node's `drop` and `ui:mapgen_ore`; drop
-them by prefix if you want authored recipes only. `crafts` does not list them.
+them by prefix if you want authored recipes only
+([`survival`](SURVIVAL.md#reach) does). `crafts` does not list them.
 
 So a schema 3 dump can show an item as accessible that a schema 2 dump of the
 same code did not. Dump both again before you compare `made_by` or
