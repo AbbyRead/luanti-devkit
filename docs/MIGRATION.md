@@ -16,6 +16,7 @@ public yet) loads. To declare an outcome, start with the mod's own docs
     devkit migration lint [aliases|leftovers|converters|compat|reports]
     devkit migration check
     devkit migration verify [boot|load|probe|textures|minimal]
+    devkit migration art [--dumps DIR] --out DIR
 
 `devkit migration help COMMAND` shows each command's options.
 
@@ -25,8 +26,8 @@ public yet) loads. To declare an outcome, start with the mod's own docs
 registry dumps, so it sees plain `core.register_alias` calls and LBMs. See
 [the walkthrough](WALKTHROUGH.md#a-break-that-boot-misses).
 
-`dump`, `manifest --todo`, `--why` and `--history`, `lint` and `check` also run
-on a game without it (`check` after the `--index` and `--ledger write` of
+`dump`, `art`, `manifest --todo`, `--why` and `--history`, `lint` and `check`
+also run on a game without it (`check` after the `--index` and `--ledger write` of
 [step 4](#adopting-on-an-existing-game)). `--bake` needs the mod. `verify boot`
 (the default) exits 1 without it, because its `migrate_status` suite needs the
 mod's chat commands; run `devkit run HEAD boot_migrate` instead.
@@ -39,6 +40,7 @@ mod's chat commands; run `devkit run HEAD boot_migrate` instead.
 | Run the static lints or every check | [Lint and Check](migration/LINT.md) |
 | Dump the registries; read the dump format | [Migration Dump](COMMANDS.md#migration-dump), [Dump Format](migration/DUMPS.md) |
 | Check a real server | [Verify](migration/VERIFY.md) |
+| Recover art that releases had | [Lost Art](migration/ART.md) |
 | Port Skyblock Zero compat code | [Skyblock Zero Data](../games/skyblock_zero/README.md) |
 
 ## Which Command Answers Which Question?
@@ -52,6 +54,7 @@ mod's chat commands; run `devkit run HEAD boot_migrate` instead.
 | Did a release drop names without an outcome? | `devkit migration manifest --diff OLD NEW` |
 | Is everything green before I commit? | `devkit migration check` |
 | Does the game boot and register what is declared? | `devkit migration verify` |
+| Which old textures and meshes are gone? | `devkit migration art --out DIR` |
 
 ## Game Setup
 
@@ -66,7 +69,7 @@ to print one. In these guides `<devkit>` is this repo and `<dumps>`,
 A game needs (the mod itself only as said [above](#without-the-migrate-mod)):
 
 - git, with one tag that reads as a version (`2`, `2.1`) per release;
-- Python 3 (standard library only) and bash;
+- Python 3 (standard library only; `art` also needs Pillow) and bash;
 - a Luanti server (`$LUANTI_BIN`) for `dump` and `verify`;
 - `busted` on LuaJIT for the Lua specs that `check` runs.
 

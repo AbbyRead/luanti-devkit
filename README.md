@@ -51,6 +51,7 @@ The `mapgen` suite, and so `sweep`, needs the game's mapgen aliases.
 | Check boot and mapgen on every release | [Sweep](docs/COMMANDS.md#sweep) |
 | Dump the registries of releases | [Migration Dump](docs/COMMANDS.md#migration-dump) |
 | Keep old worlds loading (migration tools) | [Migration Tools](docs/MIGRATION.md) |
+| Recover art that old releases had | [Lost Art](docs/migration/ART.md) |
 | Install releases with laid-out worlds | [Playable Release Worlds](docs/RELEASE.md) |
 | Install a release without a world | [Install the Game Only](docs/RELEASE.md#install-the-game-only) |
 | Screenshot the node grid of a ref | [Screenshot a Node Grid](docs/SCREENSHOTS.md) |

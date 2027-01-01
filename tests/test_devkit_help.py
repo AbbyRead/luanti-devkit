@@ -87,6 +87,15 @@ class HelpTest(unittest.TestCase):
         for flag in ("-h", "--help"):
             self.assertEqual(call(["migration", "dump", flag]), (0, out, ""), flag)
 
+    def test_migration_art_help(self):
+        rc, out, err = call(["help", "migration", "art"])
+        self.assertEqual((rc, err), (0, ""))
+        listing = out.split("options:\n", 1)[1]
+        for option in ("--out", "--dumps"):
+            self.assertRegex(listing, r"(?m)^  %s\b" % option)
+        self.assertIn("game selection:\n", listing)
+        self.assertEqual(call(["migration", "art", "--help"]), (0, out, ""))
+
     def test_unknown_command_is_named(self):
         for argv, word in ((["frob"], "frob"), (["frob", "--help"], "frob"),
                            (["help", "frob"], "frob"), (["--frob"], "--frob")):

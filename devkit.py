@@ -52,7 +52,7 @@ DESCRIPTIONS = (
     ("fetch", "cache the submodule commits of refs (uses the network)"),
     ("engine", "fetch and build a Luanti tag or commit"),
     ("sync", "update GAME_REPO's submodules (may use the network)"),
-    ("migration", "migration tools: dump, manifest, lint, check, verify"),
+    ("migration", "migration tools: dump, manifest, lint, check, verify, art"),
     ("help", "show this list, or the options of COMMAND"),
 )
 USAGE = """%s
