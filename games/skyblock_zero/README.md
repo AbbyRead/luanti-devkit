@@ -116,6 +116,14 @@ the first reload and stays at 1. Asteroids keep their velocity, so the harness
 forceloads a margin to keep them counted. Check asteroid, drawer visual and
 attractor looks by eye.
 
+## Survival Report Markers
+
+`devkit_project.json` here holds the `survival` object for
+[`devkit migration survival`](../../docs/migration/SURVIVAL.md): the `(Legacy)`
+and `Deprecated` descriptions, the `legacy` and `chem_disabled` groups, the
+`ui_logic` menu category, and how CNC shapes, tube states, storinator fill and
+crop stages derive from their base.
+
 ## Dev Tool Copies
 
 The game's `mods/sbz_devtools/devkit_copy/` holds copies of `node_grid.lua` and

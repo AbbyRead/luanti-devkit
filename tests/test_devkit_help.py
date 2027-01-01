@@ -87,6 +87,14 @@ class HelpTest(unittest.TestCase):
         for flag in ("-h", "--help"):
             self.assertEqual(call(["migration", "dump", flag]), (0, out, ""), flag)
 
+    def test_migration_survival_help(self):
+        rc, out, err = call(["help", "migration", "survival"])
+        self.assertEqual((rc, err), (0, ""))
+        listing = out.split("options:\n", 1)[1]
+        for option in ("--dumps", "--out-dir", "--stdout", "--no-hidden"):
+            self.assertRegex(listing, r"(?m)^  %s\b" % option)
+        self.assertIn("game selection:\n", listing)
+
     def test_migration_art_help(self):
         rc, out, err = call(["help", "migration", "art"])
         self.assertEqual((rc, err), (0, ""))

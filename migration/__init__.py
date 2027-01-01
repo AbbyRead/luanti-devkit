@@ -7,7 +7,7 @@ import textwrap
 import paths
 from devkit_run import EXIT
 
-from . import art, check_cmd, dump, lint_cmd, manifest_cmd, verify
+from . import art, check_cmd, dump, lint_cmd, manifest_cmd, survival, verify
 
 USAGE = "devkit migration [--game-repo DIR] COMMAND ..."
 # name: (entry point, one-line description)
@@ -17,6 +17,7 @@ COMMANDS = {
     "lint": (lint_cmd.main, "static lints: aliases, leftovers, converters, compat, reports"),
     "check": (check_cmd.main, "every check in order, with the game's tests and specs"),
     "verify": (verify.main, "check the game on a real server: boot, load, probe, textures, minimal"),
+    "survival": (survival.main, "report the status and reach of every registered name"),
     "art": (art.main, "find art that releases used and HEAD no longer has"),
 }
 
@@ -29,6 +30,7 @@ SURFACE = """\
   check [--strict] [--engine] [--keep-going]
   verify [boot|load|probe|textures|minimal]
   art [--dumps DIR] --out DIR
+  survival [--stdout] [--no-hidden] [--out-dir DIR]
   help [COMMAND]"""
 
 

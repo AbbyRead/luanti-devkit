@@ -48,9 +48,10 @@ DEFAULTS = {
     "tools": TOOLS,
 }
 KEYS = tuple(DEFAULTS)
-# Config keys that hold an object, not a path. devkit ignores `baked_glue`; it and
+# Config keys that hold an object, not a path. `survival` configures that
+# report. devkit ignores `baked_glue`; it and
 # the migration keys above stay accepted so shared project files keep loading.
-OBJECT_KEYS = ("baked_glue",)
+OBJECT_KEYS = ("baked_glue", "survival")
 # Accepted and ignored: tells other tools where devkit is installed.
 IGNORED_KEYS = ("devkit_dir",)
 # Config keys that hold plain text.
@@ -150,6 +151,7 @@ class Project:
         if not isinstance(glue, dict):
             raise ValueError("baked_glue must be an object")
         self.baked_glue = dict(glue)
+        self.survival = data.get("survival", {})
         self.tag_format = data.get("tag_format", "")
         if not isinstance(self.tag_format, str):
             raise ValueError("tag_format must be a string")

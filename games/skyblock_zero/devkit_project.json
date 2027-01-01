@@ -1,0 +1,59 @@
+{
+  "survival": {
+    "ignore_groups": [
+      "ui_logic"
+    ],
+    "inert": {
+      "description": [
+        "^\\(Legacy\\)",
+        "^Deprecated"
+      ],
+      "groups": [
+        "legacy"
+      ]
+    },
+    "disabled": {
+      "description": [
+        "This chemical is disabled"
+      ],
+      "groups": [
+        "chem_disabled"
+      ]
+    },
+    "ignore_mods": [
+      "sbz_devtools",
+      "devkit_selftest"
+    ],
+    "derived": [
+      {
+        "match": "^(?P<base>.+?)_(stair|half_stair|stair_inner|stair_outer|chevron|corner|notched|boot|triple_diagonal|triagonal|rabbit|step|cubby|clump|triple_notched|triagonally_notched|hateful_bow|slab|hinge|checkered|sconce|hedgehog|lefty|righty)$",
+        "via": "sbz_decor:cnc",
+        "how": "cut in the CNC from"
+      },
+      {
+        "match": "^(?P<base>(pipeworks|sbz_power):\\w*tube)_([2-9]|10)$",
+        "base": "\\g<base>_1",
+        "held": false,
+        "how": "connection state of"
+      },
+      {
+        "match": "^(?P<base>stubes:\\w+_tube)_[0-9]{7}$",
+        "base": "\\g<base>_0000000",
+        "held": false,
+        "how": "connection state of"
+      },
+      {
+        "match": "^(?P<base>sbz_resources:storinator)_full_[0-9](?P<rest>\\w*)$",
+        "base": "\\g<base>\\g<rest>",
+        "held": false,
+        "how": "fill state of"
+      },
+      {
+        "match": "^(?P<base>sbz_bio:(cleargrass|razorgrass|shockshroom|warpshroom|stemfruit_plant))_[2-9]$",
+        "base": "\\g<base>_1",
+        "held": false,
+        "how": "growth stage of"
+      }
+    ]
+  }
+}
