@@ -503,7 +503,8 @@ def plan_rename(ctx, plan, frm, to, since=None, note=None):
         since = since_from(ctx, idx)
         if since is None:
             raise AddError("last-seen label '%s' is not a release number; pass --since N" % label)
-    as_kind = ctx.head.items[to][0]
+    # `as` has no craftitem or tool; both are items.
+    as_kind = "node" if ctx.head.items[to][0] == "node" else "item"
     kind = "rename_" + as_kind
     plan.append(tmod, rel, entry_block(as_kind, since, frm, to, label, note, last_seen=True))
     plan.froms.add(frm)

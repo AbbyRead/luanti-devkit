@@ -86,6 +86,20 @@ class AddTest(Base):
         _, err = self.refused(2, "rename", OLD, NEW)
         self.assertIn("devkit migration manifest --add: %s is already declared" % OLD, err)
 
+    def test_rename_onto_craftitem_or_tool(self):
+        path = self.path("dumps/registry_HEAD.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        entry = data["nodes"].pop(NEW)
+        for section in ("craftitems", "tools"):
+            data[section] = {NEW: entry}
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            code, out, err = self.add("rename", OLD, NEW, "--dry-run")
+            self.assertEqual(code, 0, section + err)
+            self.assertIn('as = "item",', out)
+            del data[section]
+
     def test_swap(self):
         gone = ("swap", OLD, "--gone", "cut", "--mod", "tutorial_lamps", "--decided", "2026-01-01")
         self.refused(0, *gone, "--dry-run")
