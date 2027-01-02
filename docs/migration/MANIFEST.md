@@ -104,6 +104,10 @@ never fire for an unregistered node. The engine follows one alias hop for
 saved nodes, so a chain is not coverage. `--history` reports `registered`,
 `dropped`, `alias to X`, `LBM`, `declared` or `UNCOVERED` per name.
 
+A name can also look removed because a setting was off when NEW was dumped:
+see [Setting-Gated Content](SURVIVAL.md#setting-gated-content). The report
+then has a Warnings section naming the setting.
+
 The report's Crafts section has two parts. Neither changes the exit code.
 
 - Machine crafts: added, removed and changed rows of the dumps' `crafts` list.

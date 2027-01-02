@@ -30,11 +30,37 @@ One per name, about HEAD. For a name still registered, the first match wins.
 | `dropped` | no | A manifest declares it dropped. |
 | `renamed` | no | An alias, or declared rename, to an equivalent definition. |
 | `changed` | no | Its target lost groups, drawtype, light or entity callbacks. |
-| `gone` | no | No alias and no declaration, or a broken alias. |
+| `gone` | no | No alias and no declaration, or a broken alias. Check [settings](#setting-gated-content) first. |
 | `undetermined` | any | The data cannot tell; the evidence says why. |
 
 `no-source` is about recipes only: the evidence notes when code or drops still
 supply the name.
+
+## Setting-Gated Content
+
+A name shows as `gone` here, or as removed in
+[`manifest --diff`](MANIFEST.md#diff-and-history), when HEAD registers it only
+with a setting on and the dump was made with it off. Before you believe either,
+turn the setting on in the game repo's `util_headless/server.conf` (or
+`migration/headless/server.conf`, see [Project Files](../SETUP.md#project-files))
+and dump again. Minetest Game needs:
+
+    enable_tnt = true
+    enable_stairs_replace_abm = true
+
+Dump every ref you compare again, not only HEAD. devkit never changes settings
+itself.
+
+Both reports warn when the source at HEAD suggests such a gate. The warning is
+a hint from reading Lua, so check the lines it names:
+
+- It follows `if` branches, early returns, variables that hold a setting, and
+  calls to functions that register. It does not follow `dofile`, or engine
+  functions kept in local variables under another name.
+- Where the gated name can be read from the source, the warning stops once the
+  HEAD dump has it. Where the name is computed (`tnt:tnt`), it stops once
+  `server.conf` turns the setting on, whether or not you have dumped again.
+- No warning does not prove that no setting is involved.
 
 ## Reach
 

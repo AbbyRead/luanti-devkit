@@ -426,5 +426,6 @@ def warnings(game_repo, commit, registered):
     for name, places in sorted(found.items()):
         where = ", ".join(places[:3]) + (" and %d more" % (len(places) - 3) if len(places) > 3 else "")
         out.append("The setting `%s` may gate registrations (%s), so names behind it may look removed "
-                   "when they are not. To check, set it in `%s` and dump again." % (name, where, target))
+                   "when they are not. To check, set it in `%s` and dump again "
+                   "(docs/migration/SURVIVAL.md, Setting-Gated Content)." % (name, where, target))
     return out
