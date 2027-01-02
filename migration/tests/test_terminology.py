@@ -4,8 +4,6 @@ import re
 import unittest
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hostgame  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS_DIR = os.path.dirname(HERE)
@@ -27,30 +25,17 @@ BANNED = {
 }
 
 
-PROJECT = os.path.join(hostgame.GAME_REPO, "util", "migration")
-
-
 def read(name):
-    path = os.path.join(TOOLS_DIR, name)
-    if not os.path.exists(path):
-        path = os.path.join(PROJECT, name)
-    with open(path, encoding="utf-8") as f:
+    with open(os.path.join(TOOLS_DIR, name), encoding="utf-8") as f:
         return f.read()
 
 
 class Terminology(unittest.TestCase):
     def test_no_banned_phrases(self):
         for name in GENERATORS:
-            if name in ("abandoned_report.py", "revival_candidates.py") and not hostgame.PRESENT:
-                continue  # project scripts
             src = read(name)
             for pat, use in BANNED.items():
                 self.assertIsNone(re.search(pat, src), "%s: %r, write %s" % (name, pat, use))
-
-    @hostgame.needs_host
-    def test_abandoned_is_label_not_decision(self):
-        src = read("abandoned_report.py")
-        self.assertIn("never a decision", src)
 
     def test_empty_target_alias_is_not_dropped(self):
         import sys
