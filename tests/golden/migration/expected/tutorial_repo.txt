@@ -40,7 +40,7 @@ Names across 3 snapshots (1, 2, HEAD). HEAD is `0000000`.
 
 - Names that ever existed: 3 (3 ever registered, 0 only ever alias keys).
 - Class in HEAD: UNCOVERED 1, dropped 0, declared 0, alias 0, LBM 0, registered 2.
-- Skipped: 0 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Skipped: 0 builtin names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
 - Snapshots with groups (for `group:` LBM matching): 1, 2, HEAD. Others match LBMs by exact name only.
 - `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
 - Registered names are summarized (counts, kind changes, gaps); `--all` lists them.

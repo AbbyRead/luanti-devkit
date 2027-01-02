@@ -48,6 +48,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ITEM_KEYS = {"nodes": "node", "craftitems": "craftitem", "tools": "tool", "other_items": "other"}
 ENTITY_KEYS = {"entities": "entity", "pipeworks_entities": "entity"}
 NAME_RE = re.compile(r"^[^:\s]+:[^:\s]+$")
+# Also matches names a mod registered without its prefix.
+KEY_RE = re.compile(r"^(?:[^:\s]+:)?[^:\s]+$")
 DUMP_HINT = "run `devkit migration dump HEAD`"
 STATUSES = ["UNCOVERED", "dropped", "declared", "alias", "LBM", "registered"]
 
@@ -166,6 +168,15 @@ class Record:
         return not self.reg
 
 
+def bare_names(snaps):
+    """Names without `mod:` that some snapshot registers from a mod."""
+    found = set()
+    for s in snaps:
+        rows = [(n, m) for n, (_, m) in s.items.items()] + list(s.entities.items())
+        found.update(n for n, mod in rows if ":" not in n and KEY_RE.match(n) and mod != "*builtin*")
+    return found
+
+
 def collect(snaps):
     recs = {}
 
@@ -173,9 +184,10 @@ def collect(snaps):
         return recs.setdefault((ns, name), Record(ns, name))
 
     skipped = set()
+    bare = bare_names(snaps)
     for i, s in enumerate(snaps):
         for name, (kind, mod) in s.items.items():
-            if not NAME_RE.match(name) or mod == "*builtin*":
+            if not KEY_RE.match(name) or mod == "*builtin*":
                 skipped.add(name)
                 continue
             r = rec("item", name)
@@ -185,7 +197,7 @@ def collect(snaps):
             if name in s.groups:
                 r.groups = s.groups[name]
         for name, mod in s.entities.items():
-            if not NAME_RE.match(name) or mod == "*builtin*":
+            if not KEY_RE.match(name) or mod == "*builtin*":
                 skipped.add(name)
                 continue
             r = rec("entity", name)
@@ -193,7 +205,7 @@ def collect(snaps):
             r.kinds.append((i, "entity"))
             r.mod = mod or r.mod
         for old in s.aliases:
-            if not NAME_RE.match(old):
+            if not (NAME_RE.match(old) or old in bare):
                 skipped.add(old)
                 continue
             rec("item", old).ali.append(i)
@@ -321,7 +333,7 @@ def render(snaps, rows, skipped, args, gated=()):
     out.append("- Class in HEAD: " + ", ".join("%s %d" % (c, counts[c]) for c in STATUSES) + ".")
     if gated:
         out.append("- Covered only by gated manifests (inactive unless the gate is on): %d. See `--gates-on`." % len(gated))
-    out.append("- Skipped: %d builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`)." % len(skipped))
+    out.append("- Skipped: %d builtin names (engine legacy aliases, `air`, `ignore`, `__builtin:*`)." % len(skipped))
     out.append(
         "- Snapshots with groups (for `group:` LBM matching): %s. Others match LBMs by exact name only."
         % ", ".join(s.label for s in snaps if s.full)
@@ -362,11 +374,12 @@ def render(snaps, rows, skipped, args, gated=()):
     out.append("")
     out.append("| Snapshot | Registered | Added | Gone | Alias keys |")
     out.append("| --- | --- | --- | --- | --- |")
+    bare = bare_names(snaps)
     prev = set()
     for i, s in enumerate(snaps):
         cur = {("item", n) for n in s.items} | {("entity", n) for n in s.entities}
-        cur = {k for k in cur if NAME_RE.match(k[1]) and (s.items.get(k[1], ("", ""))[1] if k[0] == "item" else s.entities.get(k[1])) != "*builtin*"}
-        out.append("| %s | %d | %d | %d | %d |" % (s.label, len(cur), len(cur - prev), len(prev - cur) if i else 0, sum(1 for a in s.aliases if NAME_RE.match(a))))
+        cur = {k for k in cur if KEY_RE.match(k[1]) and (s.items.get(k[1], ("", ""))[1] if k[0] == "item" else s.entities.get(k[1])) != "*builtin*"}
+        out.append("| %s | %d | %d | %d | %d |" % (s.label, len(cur), len(cur - prev), len(prev - cur) if i else 0, sum(1 for a in s.aliases if NAME_RE.match(a) or a in bare)))
         prev = cur
     out.append("")
 

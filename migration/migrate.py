@@ -97,13 +97,15 @@ def old_alias_target(ctx, rec):
 
 
 def base_of(name):
-    """Part after the colon; None for names without one (builtins)."""
+    """Part after the colon; None for names without one."""
     return name.split(":", 1)[1] if ":" in name else None
 
 
 def same_base(ctx, name):
     """Unique HEAD item with the same base name in another mod, or None."""
     base = base_of(name)
+    if base is None:
+        return None
     found = [n for n in ctx.head.items if n != name and base_of(n) == base]
     return found[0] if len(found) == 1 else None
 
@@ -120,6 +122,8 @@ def suggest(ctx, row):
     target, label = old_alias_target(ctx, rec)
     if target:
         return "rename -> %s (was an alias to it in tag %s)" % (target, label)
+    if ":" not in row["name"]:
+        return "alias in code, core.register_alias(%r, TARGET): manifests need mod:name" % row["name"]
     target = same_base(ctx, row["name"])
     if target:
         return "rename -> %s? (same base name; check the texture and recipe)" % target
@@ -273,7 +277,7 @@ def old_names(ctx, name):
 
 def cmd_why(ctx, args):
     name = args.name
-    if not manifest.NAME_PAT.match(name):
+    if not manifest.NAME_PAT.match(name) and name not in history_names.bare_names(ctx.snaps):
         fail("not a mod:name string: " + name)
     blocks, known = [], False
     for ns in ("item", "entity"):

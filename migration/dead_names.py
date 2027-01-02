@@ -57,11 +57,12 @@ def fail(msg):
 def collect(snaps):
     """name key -> info dict with snapshot indexes, kinds and mods seen."""
     recs = {}
+    bare = history_names.bare_names(snaps)
     for i, s in enumerate(snaps):
         rows = [("item", n, k, m) for n, (k, m) in s.items.items()]
         rows += [("entity", n, "entity", m) for n, m in s.entities.items()]
         for ns, name, kind, mod in rows:
-            if not history_names.NAME_RE.match(name) or mod == "*builtin*":
+            if not history_names.KEY_RE.match(name) or mod == "*builtin*":
                 continue
             r = recs.setdefault((ns, name), {"reg": [], "ali": [], "kind": "", "mods": [], "mod": ""})
             r["reg"].append(i)
@@ -71,7 +72,7 @@ def collect(snaps):
                 if mod not in r["mods"]:
                     r["mods"].append(mod)
         for old in s.aliases:
-            if history_names.NAME_RE.match(old):
+            if history_names.NAME_RE.match(old) or old in bare:
                 recs.setdefault(("item", old), {"reg": [], "ali": [], "kind": "", "mods": [], "mod": ""})["ali"].append(i)
     for (_, name), r in recs.items():
         if not r["mod"]:

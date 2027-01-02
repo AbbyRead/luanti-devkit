@@ -183,14 +183,14 @@ class Release:
         self.crafts = bool(raw.get("crafts"))  # machine crafts are in the dump
         self.items, self.entities = {}, {}
         for name, (kind, mod) in snap.items.items():
-            if history_names.NAME_RE.match(name) and mod != "*builtin*":
+            if history_names.KEY_RE.match(name) and mod != "*builtin*":
                 self.items[name] = {"mod": mod, "kind": kind}
         for key in ITEM_KEYS:
             for name, entry in raw.get(key, {}).items():
                 if name in self.items:
                     self.items[name].update(entry)
         for name, mod in snap.entities.items():
-            if history_names.NAME_RE.match(name) and mod != "*builtin*":
+            if history_names.KEY_RE.match(name) and mod != "*builtin*":
                 self.entities[name] = {"mod": mod, "kind": "entity"}
         for key in ENTITY_KEYS:
             for name, entry in raw.get(key, {}).items():

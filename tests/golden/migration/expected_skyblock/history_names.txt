@@ -11,7 +11,7 @@ Names across 55 snapshots (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
 
 - Names that ever existed: 2793 (2719 ever registered, 74 only ever alias keys).
 - Class in HEAD: UNCOVERED 0, dropped 10, declared 0, alias 142, LBM 0, registered 2641.
-- Skipped: 19 builtin or non `mod:name` names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
+- Skipped: 19 builtin names (engine legacy aliases, `air`, `ignore`, `__builtin:*`).
 - Snapshots with groups (for `group:` LBM matching): 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 45.1, 46, 46.1, 47, 48, 48.1, 49, 50, 51, HEAD. Others match LBMs by exact name only.
 - `First` and `Last` are snapshot labels: registered range, or alias range for `alias only` names.
 - Registered names are summarized (counts, kind changes, gaps); `--all` lists them.
