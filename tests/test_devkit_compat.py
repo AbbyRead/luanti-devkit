@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -41,6 +42,54 @@ class Compat(unittest.TestCase):
     def test_the_result_line_says_so(self):
         res = {"outcome": "ok", "kind": "", "reason": "", "compat": "reused_defs"}
         self.assertIn("(with compat: reused_defs)", dr.format_line("1", "boot", res))
+
+
+# As much of builtin's register_item as the shim meets.
+ENGINE_STUB = """
+core = {registered_items = {}, registered_nodes = {}, registered_craftitems = {},
+        registered_tools = {}, nodedef_default = {}, log = function() end}
+function table.copy(t)
+    local out = {}
+    for k, v in pairs(t) do
+        out[k] = type(v) == "table" and table.copy(v) or v
+    end
+    return out
+end
+function core.register_item(name, def)
+    local mt = getmetatable(def)
+    assert(not (mt and mt.__index == core.nodedef_default), "reused")
+    def.name = name
+    setmetatable(def, {__index = core.nodedef_default, __newindex = function() end})
+    core.registered_items[name], core.registered_nodes[name] = def, def
+end
+"""
+
+REUSE = """
+local def = {type = "node", mesh = "one", groups = {a = 1}}
+core.register_item("m:a", def)
+def.mesh, def.groups.a = "two", 2
+core.register_item("m:b", def)
+def.mesh, def.groups.a = "three", 3
+core.register_item("m:c", def)
+def.mesh = "late"
+for _, name in ipairs({"m:a", "m:b", "m:c"}) do
+    local got = core.registered_items[name]
+    assert(got == core.registered_nodes[name])
+    print(got.name, got.mesh, got.groups.a)
+end
+"""
+
+
+@unittest.skipIf(not shutil.which("luajit"), "luajit is not installed")
+class ReusedDefs(unittest.TestCase):
+    def test_each_registration_keeps_what_it_had_then(self):
+        with open(os.path.join(devkit_compat.DIR, "reused_defs.lua")) as f:
+            shim = f.read()
+        with tempfile.NamedTemporaryFile("w", suffix=".lua") as script:
+            script.write(ENGINE_STUB + shim + REUSE)
+            script.flush()
+            out = subprocess.run(["luajit", script.name], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out.split("\n")[:3], ["m:a\tone\t1", "m:b\ttwo\t2", "m:c\tthree\t3"])
 
 
 class Suggest(unittest.TestCase):
