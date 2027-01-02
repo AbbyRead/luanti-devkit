@@ -10,8 +10,9 @@ Repo HEAD: `35b447c783fa8a5f89398302be44355563697dfc`
 One runtime registry dump per release, labelled by tag name. Written by `history_coverage.py` from the files in `dumps/`.
 
 Per name (nodes, craftitems, tools): description, groups, modname, stack_max, drawtype, tiles,
-inventory_image, wield_image, mesh, paramtype, paramtype2, `made_by` and `used_in` (core and
-machine crafts, recycle types included). Entities: visual props. Plus aliases, LBMs, ABMs, crafts.
+inventory_image, wield_image, mesh, paramtype, paramtype2, `made_by` and `used_in` (core,
+machine and inventory-guide recipes). Schema 3 dumps add overlay_tiles, special_tiles, node_box,
+selection_box, drop, light_source and callbacks. Entities: visual props. Plus aliases, LBMs, ABMs, crafts.
 
 Names = nodes + craftitems + tools + entities. 55 of 55 dumps ok.
 
