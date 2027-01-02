@@ -44,6 +44,7 @@ import dumplib  # noqa: E402
 import manifest  # noqa: E402
 import devroot  # noqa: F401,E402
 import paths  # noqa: E402
+import setting_gates  # noqa: E402
 
 ITEM_KINDS = {"nodes": "node", "craftitems": "craftitem", "tools": "tool", "other_items": "item"}
 ENTITY_KEYS = ("entities", "pipeworks_entities")
@@ -642,6 +643,14 @@ def main(argv=None):
     if not args.no_manifests and os.path.isdir(os.path.join(args.game_repo, "mods")):
         entries = bake.with_managed(args.game_repo, manifest.active(manifest.find_manifests(args.game_repo), args.gates_on))
 
+    # Only the newest dump is read: HEAD's gates explain what looks gone there.
+    newest = dumps[-1]
+    warnings = setting_gates.warnings(args.game_repo, (newest.get("meta") or {}).get("commit"),
+                                      set(flat_items(newest)) | set(flat_entities(newest)))
+    notes = ["## Warnings", ""] + ["- " + w for w in warnings] + [""] if warnings else []
+    for warning in warnings:
+        sys.stderr.write("registry_diff: warning: %s\n" % warning)
+
     n = len(dumps)
     plan = pair_plan(n, args.pairs)
     results, kinds = [], []
@@ -652,13 +661,14 @@ def main(argv=None):
         kinds.append(kind)
 
     if n == 2:
-        sys.stdout.write(render_pair(results[0], args.max_changed))
+        title, rest = render_pair(results[0], args.max_changed).split("\n", 1)
+        sys.stdout.write("\n".join([title, ""] + notes) + rest if notes else title + "\n" + rest)
         return 1 if results[0]["counts"]["UNCOVERED"] else 0
 
     labels = [d["_label"] for d in dumps]
     out = ["# Registry diff: %s" % " -> ".join(labels), ""]
     lines, fails = summarize(results, kinds, dumps[-1], entries, why)
-    out += lines
+    out += lines + ([""] + notes[:-1] if notes else [])
     for res, kind in zip(results, kinds):
         out += ["", render_pair(res, args.max_changed, 2).rstrip("\n")]
         out[-1] = out[-1].replace("## Registry diff: ", "## Pair (%s): " % kind, 1)

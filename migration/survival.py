@@ -36,6 +36,7 @@ import lua_supply  # noqa: E402
 import paths  # noqa: E402
 import registry_diff  # noqa: E402
 import repostamp  # noqa: E402
+import setting_gates  # noqa: E402
 
 STATUSES = ["live", "renamed", "changed", "inert", "disabled", "no-source", "dropped", "gone", "undetermined"]
 HIDDEN, CREATIVE, UNKNOWN, SURVIVAL = range(4)
@@ -119,8 +120,8 @@ class Source:
             fail("git: %s" % err)
         return res.stdout if res.returncode == 0 else None
 
-    def files(self, commit):
-        """[scanned lua_supply.File] at COMMIT, or None when git cannot show it."""
+    def listing(self, commit):
+        """[(path, sha, mod)] of the Lua files at COMMIT, or None when git cannot show it."""
         if not commit:
             return None
         listing = self.git("ls-tree", "-r", "--full-tree", "-z", commit, "--", self.mods_dir)
@@ -143,6 +144,21 @@ class Source:
             mod = os.path.basename(mod or os.path.dirname(path))
             if not self.skip & set(parts[:-1]):
                 wanted.append((path, sha, mod))
+        return wanted
+
+    def texts(self, commit):
+        """[(path, text, mod)] at COMMIT, or None."""
+        wanted = self.listing(commit)
+        if wanted is None:
+            return None
+        texts = self.blobs(sorted({sha for _, sha, _ in wanted}))
+        return [(path, texts.get(sha, ""), mod) for path, sha, mod in wanted]
+
+    def files(self, commit):
+        """[scanned lua_supply.File] at COMMIT, or None when git cannot show it."""
+        wanted = self.listing(commit)
+        if wanted is None:
+            return None
         missing = sorted({sha for path, sha, _ in wanted if (path, sha) not in self.cache})
         texts = self.blobs(missing)
         for path, sha, mod in wanted:
@@ -171,7 +187,7 @@ class Release:
     """The registry of one dump, with the supply sites of its source."""
 
     def __init__(self, snap, source):
-        self.label = snap.label
+        self.label, self.commit = snap.label, snap.commit
         try:
             with open(snap.path, encoding="utf-8") as f:
                 raw = json.load(f)
@@ -467,6 +483,9 @@ class Report:
         guide = (self.releases[-1].schema or 0) >= 3  # else their absence from HEAD means nothing
         self.results = [analyse(r, matching, cfg, guide) for r in self.releases]
         self.rows = [self.row(n) for n in names]
+        head = self.releases[-1]
+        commit = head.stand_in[1] if head.stand_in else head.commit
+        self.warnings = setting_gates.warnings(game_repo, commit, set(head.items) | set(head.entities))
 
     # ------------------------------------------------------------ reach
 
@@ -656,7 +675,8 @@ def to_json(report, rows):
         })
     return {
         "meta": {"head": report.head_commit, "releases": labels, "alias_only_names": report.alias_only,
-                 "counts": {s: len(groups[s]) for s in STATUSES}, "limitations": limits(report)},
+                 "counts": {s: len(groups[s]) for s in STATUSES}, "limitations": limits(report),
+                 "warnings": report.warnings},
         "statuses": groups,
     }
 
@@ -674,6 +694,8 @@ def to_markdown(report, rows, left_out):
     if left_out:
         out.append("- Left out by `--no-hidden`: %d names nobody could hold or see." % left_out)
     out.append("- `held` is an inventory, `seen` the world. Overall reach is the best of any release.")
+    if report.warnings:
+        out += ["", "## Warnings", ""] + ["- " + w for w in report.warnings]
     out += ["", "## Summary", "", "| Status | Names | Held: survival | creative | unknown | hidden |", "| --- | --- | --- | --- | --- | --- |"]
     for s in STATUSES:
         mine = [r for r in rows if r["status"] == s]
@@ -721,6 +743,8 @@ def main(argv=None, game_repo=None):
     report = Report(repo, dumps, cfg, proj)
     rows = [r for r in report.rows if not (args.no_hidden and nobody_meets(r))]
     md = repostamp.stamp_md(to_markdown(report, rows, len(report.rows) - len(rows)), repo=repo)
+    for warning in report.warnings:
+        sys.stderr.write("survival: warning: %s\n" % warning)
     if args.stdout:
         sys.stdout.write(md)
         return 0
