@@ -405,6 +405,15 @@ def analyse(rel, matching, cfg, guide):
 # ---------------------------------------------------------------- status
 
 
+def blank(entry):
+    """Is ENTRY a definition with no description and nothing of its own to do?
+
+    A growth stage has no description either, but it has callbacks or a drop table.
+    """
+    return (not entry.get("description", "").strip() and not entry.get("callbacks")
+            and not isinstance(entry.get("drop"), dict))
+
+
 def lost_in(old, new, cfg, schemas=(None, None)):
     """What NEW's definition lacks compared with OLD's; (list, unchecked list).
 
@@ -491,7 +500,7 @@ class Report:
                         entry = self.declared[ns].get(name)
                         if entry is not None and entry.spec.get("mech") in ("retire", "stub"):
                             why = "manifest %s `%s`" % (entry.spec["mech"], entry.label)
-                        elif (ns == "item" and e["mod"] != "*builtin*" and not e.get("description", "").strip()
+                        elif (ns == "item" and e["mod"] != "*builtin*" and blank(e)
                               and head.converter(name) is not None):
                             why = "blank definition, converted by LBM `%s`" % head.converter(name)
                         elif e["mod"] == self.baked:

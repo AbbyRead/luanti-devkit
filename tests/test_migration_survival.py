@@ -137,6 +137,10 @@ def head_nodes():
     nodes["g:deprecated"]["description"] = "Deprecated thing"
     nodes["g:wire"]["groups"] = {"legacy": 1}
     nodes["g:switched"]["groups"] = {"off": 1}
+    nodes["g:blank"] = hidden(desc="")
+    # Blank names too, but each does something of its own: not stand-ins.
+    nodes["g:sprout"] = hidden(desc="", callbacks=["on_timer"])
+    nodes["g:crop"] = hidden(desc="", drop={"items": [{"items": ["g:dirt"]}]})
     return nodes
 
 
@@ -198,7 +202,7 @@ class Game(unittest.TestCase):
         dumps = os.path.join(repo, "migration", "dumps")
         write(os.path.join(dumps, "registry_1.json"), json.dumps(dump("1", first, old_nodes(), entities)))
         write(os.path.join(dumps, "registry_HEAD.json"),
-              json.dumps(dump("HEAD", head, head_nodes(), now, aliases, lbms=["g:lbm_only"])))
+              json.dumps(dump("HEAD", head, head_nodes(), now, aliases, lbms=["g:lbm_only", "g:blank", "g:sprout", "g:crop"])))
 
         cls.out = os.path.join(cls.tmp, "out")
         cls.rc, cls.stdout, cls.stderr = call(["--game-repo", repo, "--out-dir", cls.out])
@@ -256,6 +260,12 @@ class Game(unittest.TestCase):
         self.check_status("inert", deprecated="description matches", wire="group `legacy`",
                           stub="only removes the object", helped="only removes the object",
                           declared="stand-in at mods/h/migrations.lua")
+
+    def test_a_blank_definition_with_an_lbm_is_inert(self):
+        self.check_status("inert", blank="blank definition")
+
+    def test_an_undescribed_growth_stage_with_an_lbm_is_live(self):
+        self.check_status("live", sprout="registered", crop="registered")
 
     def test_disabled(self):
         self.check_status("disabled", switched="group `off`")

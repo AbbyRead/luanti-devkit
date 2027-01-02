@@ -23,7 +23,7 @@ One per name, about HEAD. For a name still registered, the first match wins.
 
 | Status | Registered in HEAD | Meaning |
 | --- | --- | --- |
-| `inert` | yes | Marked by config; a manifest stub or retire; a blank definition an LBM converts; from the baked mod; or an entity that only removes itself. |
+| `inert` | yes | Marked by config; a manifest stub or retire; a blank definition (no description, callbacks or drop table) an LBM converts; from the baked mod; or an entity that only removes itself. |
 | `disabled` | yes | Marked by config. |
 | `no-source` | yes | A dump of an earlier release has a recipe or machine output and HEAD has none. |
 | `live` | yes | None of the above. |
