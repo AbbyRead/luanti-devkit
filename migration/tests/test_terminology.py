@@ -11,8 +11,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS_DIR = os.path.dirname(HERE)
 
 GENERATORS = [
-    "abandoned_report.py", "dead_names.py", "history_names.py", "registry_diff.py",
-    "revival_candidates.py", "migration_index.py", "migrate.py",
+    "dead_names.py", "history_names.py", "registry_diff.py", "migration_index.py",
+    "migrate.py", "census.py",
 ]
 
 # phrase -> glossary term to use (mods/migrate/docs/GLOSSARY.md)

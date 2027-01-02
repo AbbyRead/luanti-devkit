@@ -35,6 +35,7 @@ DEFAULTS = {
     "reports": "migration/reports",
     "lbm_ledger": "migration/lbm_ledger.txt",
     "ignore": "migration/ignore.txt",
+    "census": "migration/census.json",
     "progress": "migration/PROGRESS.md",
     "mods_dir": "mods",
     "index_dir": "migration/index",

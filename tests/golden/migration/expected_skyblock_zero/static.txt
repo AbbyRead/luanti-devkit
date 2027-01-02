@@ -1250,8 +1250,7 @@ Regenerate (nothing was changed by this check; run in this order, then commit th
   devkit migration dump REF... (dumps only; no command writes this report)   [needs the headless engine]
   python3 <devkit>/migration/history_coverage.py
   devkit migration manifest --history > util/migration/reports/history_names.md
-  python3 util/migration/revival_candidates.py
-  devkit run HEAD census, then python3 util/migration/inventory_census.py RESULT.json   [needs the headless engine]
+  devkit run HEAD census, then devkit migration census RESULT.json   [needs the headless engine]
   devkit migration verify probe . RESULT_DIR   [needs the headless engine]
   <devkit>/migration/headless/legacy_tips.sh   [needs the headless engine]
   devkit scan run or reopen, then devkit scan index --file util/migration/worlds_index.md   [needs the headless engine]

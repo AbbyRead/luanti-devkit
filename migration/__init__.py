@@ -7,7 +7,7 @@ import textwrap
 import paths
 from devkit_run import EXIT
 
-from . import art, check_cmd, dump, lint_cmd, manifest_cmd, survival, verify
+from . import art, census, check_cmd, dump, lint_cmd, manifest_cmd, survival, verify
 
 USAGE = "devkit migration [--game-repo DIR] COMMAND ..."
 # name: (entry point, one-line description)
@@ -19,6 +19,7 @@ COMMANDS = {
     "verify": (verify.main, "check the game on a real server: boot, load, probe, textures, minimal"),
     "survival": (survival.main, "report the status and reach of every registered name"),
     "art": (art.main, "find art that releases used and HEAD no longer has"),
+    "census": (census.main, "report the nodes that hold a meta inventory"),
 }
 
 SURFACE = """\
@@ -31,6 +32,7 @@ SURFACE = """\
   verify [boot|load|probe|textures|minimal]
   art [--dumps DIR] --out DIR
   survival [--stdout] [--no-hidden] [--out-dir DIR]
+  census RESULT.json [--out-dir DIR]
   help [COMMAND]"""
 
 

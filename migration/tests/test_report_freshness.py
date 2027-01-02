@@ -184,10 +184,10 @@ class FreshnessTest(unittest.TestCase):
         return rc, buf.getvalue()
 
     def test_regeneration_order_and_engine_flag(self):
-        for n in ("revival_candidates.md", "dead_names.md", "history_dumps.md"):
+        for n in ("inventory_nodes.md", "dead_names.md", "history_dumps.md"):
             self.md(n, None)
         _, out = self.main()
-        i = [out.index(k) for k in ("devkit migration dump", "dead_names.py", "revival_candidates.py")]
+        i = [out.index(k) for k in ("devkit migration dump", "dead_names.py", "devkit migration census")]
         self.assertEqual(i, sorted(i))
         self.assertIn("[needs the headless engine]", out)
 

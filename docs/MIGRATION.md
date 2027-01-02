@@ -18,6 +18,7 @@ public yet) loads. To declare an outcome, start with the mod's own docs
     devkit migration verify [boot|load|probe|textures|minimal]
     devkit migration survival [--stdout] [--no-hidden] [--out-dir DIR]
     devkit migration art [--dumps DIR] --out DIR
+    devkit migration census RESULT.json [--out-dir DIR]
 
 `devkit migration help COMMAND` shows each command's options.
 
@@ -27,7 +28,7 @@ public yet) loads. To declare an outcome, start with the mod's own docs
 registry dumps, so it sees plain `core.register_alias` calls and LBMs. See
 [the walkthrough](WALKTHROUGH.md#a-break-that-boot-misses).
 
-`dump`, `survival`, `art`, `manifest --todo`, `--why` and `--history`, `lint` and `check`
+`dump`, `survival`, `art`, `census`, `manifest --todo`, `--why` and `--history`, `lint` and `check`
 also run on a game without it (`check` after the `--index` and `--ledger write` of
 [step 4](#adopting-on-an-existing-game)). `--bake` needs the mod. `verify boot`
 (the default) exits 1 without it, because its `migrate_status` suite needs the
@@ -43,6 +44,7 @@ mod's chat commands; run `devkit run HEAD boot_migrate` instead.
 | Check a real server | [Verify](migration/VERIFY.md) |
 | See what is left of every old name | [Survival Report](migration/SURVIVAL.md) |
 | Recover art that releases had | [Lost Art](migration/ART.md) |
+| Find the nodes that hold inventories | [Inventory Census](migration/CENSUS.md) |
 | Port Skyblock Zero compat code | [Skyblock Zero Data](../games/skyblock_zero/README.md) |
 
 ## Which Command Answers Which Question?
@@ -58,6 +60,7 @@ mod's chat commands; run `devkit run HEAD boot_migrate` instead.
 | Does the game boot and register what is declared? | `devkit migration verify` |
 | What became of each name, and who can still get it? | `devkit migration survival` |
 | Which old textures and meshes are gone? | `devkit migration art --out DIR` |
+| Which nodes hold an inventory? | `devkit migration census RESULT.json` |
 
 ## Game Setup
 
