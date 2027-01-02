@@ -21,6 +21,8 @@ is every alias key of OLD that is gone from NEW (neither registered nor aliased)
 Names in both dumps are listed as "changed" when groups, description, stack_max
 (both dumps must carry it), entity flags or `initial_properties` differ. Crafts
 and the `migrate` section are compared when the dumps carry them (newer dumps).
+Crafts covers machine crafts (the dump's `crafts`) and lost recipe lines (the
+items' `made_by`, schema 2 and later).
 Source manifests (mods/*/migrations.lua) describe the newest dump, so they are
 applied only to pairs that end at the newest dump. Markdown goes to stdout.
 
@@ -50,6 +52,8 @@ STUB_CALLBACKS = {"on_activate", "on_deactivate", "on_step", "get_staticdata"}
 CLASS_ORDER = ["UNCOVERED", "declared", "dropped", "aliased", "stubbed entity", "LBM"]
 # Entity fields compared when both dumps carry them (newer dumps).
 ENTITY_FLAGS = ("physical", "pointable", "is_visible")
+# Guide entries made from drops and mapgen, not crafting recipes.
+WORLD_RECIPES = ("ui:digging", "ui:mapgen_")
 
 
 def fail(msg):
@@ -301,6 +305,82 @@ def craft_diff(old, new):
     return {"added": added, "removed": removed, "changed": changed}, lines
 
 
+def made_by(entry, ui):
+    """The crafting recipe lines of a dumped item; UI includes the `ui:` ones."""
+    return {r for r in entry.get("made_by") or () if not r.startswith(WORLD_RECIPES) and (ui or not r.startswith("ui:"))}
+
+
+def machine_key(line):
+    """A made_by line as (type, output, (items, count)), the shape of a craft_groups() row."""
+    kind, _, rest = line.partition(": ")
+    items, _, outputs = rest.rpartition(" -> ")
+    outputs = outputs.split(" + ")
+    return kind, outputs[0], (tuple(items.split(" + ")), len(outputs))
+
+
+def recipe_diff(old, new):
+    """Recipe lines lost by names that OLD and NEW both register.
+
+    Machine crafts that craft_diff() lists as gone are counted, not repeated.
+    """
+    schemas = [(d.get("meta") or {}).get("schema") or 1 for d in (old, new)]
+    missing = [d["_label"] for d, s in zip((old, new), schemas) if s < 2]
+    if missing:
+        return {"missing": missing}
+    ui_missing = [d["_label"] for d, s in zip((old, new), schemas) if s < 3]
+    a, b = craft_groups(old), craft_groups(new)
+    if a is None or b is None:
+        a = b = {}  # machine crafts are not compared: nothing to skip or count
+    listed = {(k[0], k[1], sig) for k in a for sig in a[k] - b.get(k, set())}  # shown as gone
+    had_machine, has_machine = ({k[1].split(" ")[0] for k in c} for c in (a, b))
+    old_items, new_items = flat_items(old), flat_items(new)
+    rows = []  # (recipes left, name, lines to list, machine lines not repeated)
+    for name in sorted(set(old_items) & set(new_items)):
+        before = made_by(old_items[name][1], not ui_missing)
+        after = made_by(new_items[name][1], not ui_missing)
+        # A `ui:` line or a machine craft that only NEW records still makes the name.
+        left = len(made_by(new_items[name][1], True)) or int(name in has_machine)
+        lost = before - after
+        lines = sorted(r for r in lost if machine_key(r) not in listed)
+        none_left = not left and (bool(before) or name in had_machine)
+        if lines or none_left:
+            rows.append((left, name, lines, len(lost) - len(lines)))
+    rows.sort(key=lambda r: (bool(r[0]), r[1]))
+    return {"missing": [], "ui_missing": ui_missing, "rows": rows}
+
+
+def render_recipes(res, max_changed):
+    """Markdown lines for the recipe_diff() result."""
+    if res["missing"]:
+        return ["Recipes not compared: no `made_by` data in %s (dump schema 2 or later carries it; dump again)."
+                % ", ".join(res["missing"])]
+    rows = res["rows"]
+    scope = "of names registered in both dumps"
+    if res["ui_missing"]:
+        none, left = "no core or machine recipe left", "no recipe lines lost in core and machine recipes"
+    else:
+        none, left = "no recipe left", "no recipe lines lost"
+    if rows:
+        out = ["Lost recipes %s: %d names, %d with %s." % (scope, len(rows), sum(not r[0] for r in rows), none)]
+    else:
+        out = ["Recipes: %s %s." % (left, scope)]
+    if res["ui_missing"]:
+        out.append("Inventory-guide (`ui:`) recipes not compared: %s older than dump schema 3." % ", ".join(res["ui_missing"]))
+    if not rows:
+        return out
+    out.append("")
+    shown = rows if not max_changed else rows[:max_changed]
+    for count, name, lines, machine in shown:
+        parts = ["`%s`" % r for r in lines]
+        if machine:
+            parts.append("%d machine craft%s listed above" % (machine, "" if machine == 1 else "s"))
+        head = "%d left" % count if count else "**%s**" % none
+        out.append("- `%s` (%s)%s" % (name, head, ": " + "; ".join(parts) if parts else ""))
+    if len(shown) < len(rows):
+        out.append("- ... %d more (use --max-changed 0 for all)" % (len(rows) - len(shown)))
+    return out
+
+
 def migrate_diff(old, new):
     """Lines describing changes of the `migrate` section, or None when neither dump has one."""
     mo, mn = old.get("migrate") or {}, new.get("migrate") or {}
@@ -388,7 +468,7 @@ def diff_pair(old, new, strict, entries):
     rows = changed_entities(flat_entities(old), flat_entities(new)) + changed_items(flat_items(old), flat_items(new), strict)
     return {
         "old": old["_label"], "new": new["_label"], "removed": removed, "changed": rows,
-        "counts": Counter(r[0] for r in removed), "crafts": craft_diff(old, new), "migrate": migrate_diff(old, new),
+        "counts": Counter(r[0] for r in removed), "crafts": craft_diff(old, new), "recipes": recipe_diff(old, new), "migrate": migrate_diff(old, new),
         "crafts_missing": [d["_label"] for d in (old, new) if not isinstance(d.get("crafts"), list)],
         "old_dump": old,
     }
@@ -433,6 +513,7 @@ def render_pair(res, max_changed, level=1):
         out += shown
         if len(shown) < len(lines):
             out.append("- ... %d more (use --max-changed 0 for all)" % (len(lines) - len(shown)))
+    out += [""] + render_recipes(res["recipes"], max_changed)
     out += ["", "%s Migrate section" % sub, ""]
     if res["migrate"] is None:
         out.append("Not compared: neither dump has a live `migrate` section (newer dumps, taken with migrate loaded).")

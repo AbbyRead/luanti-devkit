@@ -104,6 +104,26 @@ never fire for an unregistered node. The engine follows one alias hop for
 saved nodes, so a chain is not coverage. `--history` reports `registered`,
 `dropped`, `alias to X`, `LBM`, `declared` or `UNCOVERED` per name.
 
+The report's Crafts section has two parts. Neither changes the exit code.
+
+- Machine crafts: added, removed and changed rows of the dumps' `crafts` list.
+- Lost recipes: `made_by` lines that OLD had and NEW lacks, for names that both
+  register. It shows how many recipes each name has left in NEW and marks those
+  with none. A machine craft listed as gone is counted there, not repeated.
+
+A part that a dump has no data for says "not compared". Recipes need dump
+schema 2 or later; `ui:` recipes need schema 3 in both dumps. `ui:digging` and
+`ui:mapgen_*` lines are not crafting recipes and are skipped.
+
+Limits of the recipe comparison:
+
+- A recipe line has the ingredients in grid order, without the gaps or the
+  output count. A change of only the gaps or the count does not show.
+- Identical lines, such as two shapes that flatten alike, count once.
+- A renamed ingredient shows as a lost line.
+- Names gone from NEW are in the removed table; their recipes are not compared.
+- Added recipes are not listed.
+
 For three or more dumps, or other pair choices, run
 `python3 <devkit>/migration/registry_diff.py DIR` (`--help`). To list only
 dead names with a finer HEAD state, run
