@@ -193,6 +193,25 @@ class ArtTest(unittest.TestCase):
                          ("1", "3", "1-3", "no"))
         self.assertIn("refs/tags/3:", row["restore"])
 
+    def test_a_name_twice_in_a_mod_is_the_file_the_engine_serves(self):
+        tex = "mods/a/textures/"
+        self.put("mods/a/mod.conf", b"name = a\n")
+        self.put(tex + "x.png", png(RED))
+        self.put(tex + "alternates/x.png", png(BLUE))
+        # The engine reads no folder that starts with `_` or `.`.
+        self.put(tex + "_drafts/y.png", png(GREY))
+        self.put(tex + "z/y.png", png(GREEN))
+        self.commit("1")
+        self.dump("1", nodes={"a:x": item(["x.png"]), "a:y": item(["y.png"])})
+        os.remove(os.path.join(self.game, tex + "x.png"))
+        shutil.rmtree(os.path.join(self.game, tex + "_drafts"))
+        shutil.rmtree(os.path.join(self.game, tex + "z"))
+        self.commit()
+        self.dump("HEAD")
+        self.assertEqual(self.run_art("--out", self.out)[0], 0)
+        # x.png: the top file is lost, though the copy below it stays.
+        self.assertEqual(sorted(self.manifest()), [tex + "x.png", tex + "z/y.png"])
+
     def test_sheet_shows_the_first_frame(self):
         strip = Image.new("RGBA", (4, 16), BLUE)
         strip.paste(RED, (0, 0, 4, 4))

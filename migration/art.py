@@ -52,7 +52,7 @@ BAD_INPUT = 2
 
 IMAGE_EXT = ("png", "jpg", "jpeg", "tga", "bmp")
 MESH_EXT = ("obj", "b3d", "x", "gltf", "glb", "ms3d")
-MEDIA_DIRS = ("textures", "models", "media")
+MEDIA_DIRS = ("textures", "media", "models")  # the engine's order within a mod
 # A file name inside a texture string; modifiers use other characters around it.
 FILE_RE = re.compile(r"[A-Za-z0-9_.-]+\.(?:%s)(?![A-Za-z0-9_-])" % "|".join(IMAGE_EXT + MESH_EXT), re.I)
 INLINE_RE = re.compile(r"\[png:[A-Za-z0-9+/=]*")
@@ -182,10 +182,18 @@ class Tree:
         self.roots = {posixpath.dirname(p) for p in self.files if posixpath.basename(p) in ("mod.conf", "init.lua")}
         self.blobs, self.mod_names = blobs, mod_names
         self.by_name = {}
+        order = {}
         for path in sorted(self.files):
             root = self.root_of(path)
-            if root and path[len(root) + 1:].split("/")[0] in MEDIA_DIRS:
-                self.by_name.setdefault(posixpath.basename(path), []).append(path)
+            if not root:
+                continue
+            top, *folders = path[len(root) + 1:].split("/")[:-1] or [""]
+            # Like the engine, skip folders that start with `_` or `.`.
+            if top in MEDIA_DIRS and not any(f.startswith(("_", ".")) for f in folders):
+                # A folder's own files come before those of its subfolders.
+                order[path] = (MEDIA_DIRS.index(top), folders)
+        for path in sorted(order, key=order.get):
+            self.by_name.setdefault(posixpath.basename(path), []).append(path)
 
     def root_of(self, path):
         parts = path.split("/")
