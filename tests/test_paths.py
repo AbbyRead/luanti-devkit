@@ -103,6 +103,12 @@ class PathsCliTest(ProjectTest):
         self.assertEqual(p.mods_dir, os.path.join(self.game_repo, "content", "mods"))
         self.assertEqual(p.rel(p.index_dir), "manual")
 
+    def test_root_is_a_read_only_alias(self):
+        p = paths.load(game_repo=self.game_repo)
+        self.assertEqual(p.root, p.game_repo)
+        with self.assertRaises(AttributeError):
+            p.root = self.sub
+
 
 @unittest.skipUnless(shutil.which("bash"), "needs bash")
 class HeadlessDefaultsTest(unittest.TestCase):

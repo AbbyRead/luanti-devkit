@@ -160,6 +160,11 @@ class Project:
             own = {k: getattr(self, k) for k in HEADLESS_ITEMS}
             self.overlay_headless = _overlay_headless(overlay, own, overlay_data or {})
 
+    @property
+    def root(self):
+        """Read-only alias of game_repo, for game scripts that still use it."""
+        return self.game_repo
+
     def layers(self, key):
         """Paths of headless KEY, lowest priority first: the overlay's, then the game's."""
         base = self.overlay_headless.get(key)
